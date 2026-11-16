@@ -1,0 +1,836 @@
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import dotenv from 'dotenv';
+import express, { NextFunction, Request, Response } from 'express';
+import nodemailer from 'nodemailer';
+import Razorpay from 'razorpay';
+
+dotenv.config();
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
+const PORT = Number(process.env.PORT || 3000);
+const ADMIN_EMAIL = 'nyanviecoclean@gmail.com';
+const COD_FEE_INR = 99;
+const COD_MAX_ORDER_INR = 50000;
+
+interface FirebaseAppletConfig {
+  apiKey?: string;
+  projectId?: string;
+  firestoreDatabaseId?: string;
+}
+
+function loadFirebaseAppletConfig(): FirebaseAppletConfig {
+  try {
+    const configPath = path.join(__dirname, 'firebase-applet-config.json');
+    if (fs.existsSync(configPath)) {
+      return JSON.parse(fs.readFileSync(configPath, 'utf-8')) as FirebaseAppletConfig;
+    }
+  } catch {
+    // ignore
+  }
+  return {};
+}
+
+const firebaseAppletConfig = loadFirebaseAppletConfig();
+
+function decodeFirestoreValue(val: Record<string, unknown> | undefined): unknown {
+  if (!val || typeof val !== 'object') return undefined;
+  if ('stringValue' in val) return String(val.stringValue);
+  if ('integerValue' in val) return Number(val.integerValue);
+  if ('doubleValue' in val) return Number(val.doubleValue);
+  if ('booleanValue' in val) return Boolean(val.booleanValue);
+  if ('nullValue' in val) return null;
+  if ('timestampValue' in val) return Date.parse(String(val.timestampValue));
+  if ('arrayValue' in val) {
+    const arr = (val.arrayValue as { values?: Array<Record<string, unknown>> })?.values || [];
+    return arr.map((item) => decodeFirestoreValue(item));
+  }
+  if ('mapValue' in val) {
+    const fields = (val.mapValue as { fields?: Record<string, Record<string, unknown>> })?.fields || {};
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(fields)) {
+      out[k] = decodeFirestoreValue(v);
+    }
+    return out;
+  }
+  return undefined;
+}
+
+async function fetchFirestoreDoc(docPath: string, idToken?: string): Promise<Record<string, unknown> | null> {
+  if (!firebaseAppletConfig.projectId) return null;
+  const dbId = firebaseAppletConfig.firestoreDatabaseId || '(default)';
+  const url = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
+    firebaseAppletConfig.projectId
+  )}/databases/${encodeURIComponent(dbId)}/documents/${docPath}`;
+
+  try {
+    const headers: Record<string, string> = {};
+    if (idToken) {
+      headers.Authorization = `Bearer ${idToken}`;
+    }
+    const res = await fetch(url, { headers });
+    if (!res.ok) return null;
+    const json = (await res.json()) as { fields?: Record<string, Record<string, unknown>> };
+    if (!json.fields) return null;
+    const decoded: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(json.fields)) {
+      decoded[k] = decodeFirestoreValue(v);
+    }
+    return decoded;
+  } catch {
+    return null;
+  }
+}
+
+function getRazorpayCredentials() {
+  const keyId = (process.env.RAZORPAY_KEY_ID || '').trim();
+  const keySecret = (process.env.RAZORPAY_KEY_SECRET || '').trim();
+  const webhookSecret = (process.env.RAZORPAY_WEBHOOK_SECRET || '').trim();
+  const configured = Boolean(keyId && keySecret);
+  const mode = !configured
+    ? 'unconfigured'
+    : keyId.startsWith('rzp_live_')
+      ? 'live'
+      : 'test';
+  return { keyId, keySecret, webhookSecret, configured, mode };
+}
+
+function createRazorpayClient() {
+  const { keyId, keySecret, configured } = getRazorpayCredentials();
+  if (!configured) return null;
+  return new Razorpay({ key_id: keyId, key_secret: keySecret });
+}
+
+// Sliding-window IP rate limiter
+const rateBuckets = new Map<string, number[]>();
+function createRateLimiter(maxRequests: number, windowMs: number) {
+  return (req: Request, res: Response, next: NextFunction) => {
+    const key = `${req.ip || 'unknown'}:${req.path}`;
+    const now = Date.now();
+    const history = (rateBuckets.get(key) || []).filter((ts) => now - ts < windowMs);
+    if (history.length >= maxRequests) {
+      res.status(429).json({
+        ok: false,
+        message: 'Too many requests. Please wait a moment before trying again.',
+      });
+      return;
+    }
+    history.push(now);
+    rateBuckets.set(key, history);
+    next();
+  };
+}
+
+// Idempotency stores (prevent duplicate Razorpay orders & double payment verification)
+interface CachedOrderEntry {
+  orderId: string;
+  amountPaise: number;
+  currency: string;
+  receipt: string;
+  createdAtMs: number;
+}
+const orderIdempotencyStore = new Map<string, CachedOrderEntry>();
+const processedPaymentIds = new Map<string, { orderId: string; verifiedAtMs: number }>();
+
+async function verifyFirebaseAdminFromToken(
+  authHeader?: string
+): Promise<{ ok: boolean; uid?: string; email?: string; role?: string }> {
+  if (!authHeader?.startsWith('Bearer ') || !firebaseAppletConfig.apiKey) {
+    return { ok: false };
+  }
+  const idToken = authHeader.slice('Bearer '.length).trim();
+  if (!idToken) return { ok: false };
+
+  try {
+    const lookupRes = await fetch(
+      `https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${encodeURIComponent(
+        firebaseAppletConfig.apiKey
+      )}`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ idToken }),
+      }
+    );
+    if (!lookupRes.ok) return { ok: false };
+    const data = (await lookupRes.json()) as {
+      users?: Array<{ localId?: string; email?: string; emailVerified?: boolean }>;
+    };
+    const user = data.users?.[0];
+    if (!user?.email || !user.emailVerified || !user.localId) return { ok: false };
+    if (user.email.toLowerCase() === ADMIN_EMAIL.toLowerCase()) {
+      return { ok: true, uid: user.localId, email: user.email, role: 'Super Admin' };
+    }
+    const adminDoc = await fetchFirestoreDoc(`admins/${encodeURIComponent(user.localId)}`, idToken);
+    if (
+      adminDoc &&
+      adminDoc.active === true &&
+      ['Super Admin', 'Order Manager', 'Customer Support'].includes(String(adminDoc.role || ''))
+    ) {
+      return { ok: true, uid: user.localId, email: user.email, role: String(adminDoc.role) };
+    }
+    return { ok: false };
+  } catch {
+    return { ok: false };
+  }
+}
+
+async function startServer() {
+  const app = express();
+  app.set('trust proxy', 1);
+
+  // Webhook endpoint MUST receive raw body for HMAC-SHA256 verification
+  app.post(
+    '/api/payments/razorpay/webhook',
+    express.raw({ type: 'application/json' }),
+    (req: Request, res: Response) => {
+      const { webhookSecret } = getRazorpayCredentials();
+      if (!webhookSecret) {
+        res.status(503).json({
+          ok: false,
+          message: 'RAZORPAY_WEBHOOK_SECRET is not configured on the server.',
+        });
+        return;
+      }
+
+      const signature = req.header('x-razorpay-signature') || '';
+      if (!signature || !Buffer.isBuffer(req.body)) {
+        res.status(400).json({ ok: false, message: 'Missing webhook signature or payload.' });
+        return;
+      }
+
+      const expected = crypto
+        .createHmac('sha256', webhookSecret)
+        .update(req.body)
+        .digest('hex');
+
+      const sigBuf = Buffer.from(signature);
+      const expBuf = Buffer.from(expected);
+      if (sigBuf.length !== expBuf.length || !crypto.timingSafeEqual(sigBuf, expBuf)) {
+        res.status(401).json({ ok: false, message: 'Invalid Razorpay webhook signature.' });
+        return;
+      }
+
+      try {
+        const event = JSON.parse(req.body.toString('utf-8')) as {
+          event?: string;
+          payload?: { payment?: { entity?: { id?: string; order_id?: string; status?: string } } };
+        };
+        const paymentEntity = event.payload?.payment?.entity;
+        if (event.event === 'payment.captured' && paymentEntity?.id && paymentEntity?.order_id) {
+          processedPaymentIds.set(paymentEntity.id, {
+            orderId: paymentEntity.order_id,
+            verifiedAtMs: Date.now(),
+          });
+        }
+        res.json({ ok: true, receivedEvent: event.event || 'unknown' });
+      } catch {
+        res.status(400).json({ ok: false, message: 'Invalid webhook JSON.' });
+      }
+    }
+  );
+
+  app.use(express.json({ limit: '1mb' }));
+
+  const generalApiLimiter = createRateLimiter(90, 60_000);
+  const paymentApiLimiter = createRateLimiter(20, 60_000);
+  app.use('/api', generalApiLimiter);
+
+  app.get('/api/health', (_req: Request, res: Response) => {
+    res.json({ ok: true, service: 'swargrani-storefront' });
+  });
+
+  // Safe configuration inspection (never leaks secret keys)
+  app.get('/api/payments/config', (_req: Request, res: Response) => {
+    const rzp = getRazorpayCredentials();
+    const smtpConfigured = Boolean(
+      process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASS
+    );
+    const smsConfigured = Boolean(process.env.SMS_WEBHOOK_URL);
+
+    res.json({
+      ok: true,
+      razorpayConfigured: rzp.configured,
+      razorpayKeyId: rzp.configured ? rzp.keyId : '',
+      mode: rzp.mode,
+      smtpConfigured,
+      smsConfigured,
+      codFeeInr: COD_FEE_INR,
+      codMaxOrderInr: COD_MAX_ORDER_INR,
+    });
+  });
+
+  // Create Razorpay Order on Server
+  app.post('/api/payments/razorpay/create-order', paymentApiLimiter, async (req: Request, res: Response) => {
+    const rzpCreds = getRazorpayCredentials();
+    const client = createRazorpayClient();
+
+    if (!rzpCreds.configured || !client) {
+      res.status(503).json({
+        ok: false,
+        configured: false,
+        message:
+          'Razorpay Test Mode keys (RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET) are not configured on the server. Add them to Environment Secrets to accept UPI, Card, Net Banking, or Wallet payments, or select Cash on Delivery.',
+      });
+      return;
+    }
+
+    const { amountInr, receipt, idempotencyKey, notes } = req.body as {
+      amountInr?: number;
+      receipt?: string;
+      idempotencyKey?: string;
+      notes?: Record<string, string>;
+    };
+
+    if (typeof amountInr !== 'number' || !Number.isFinite(amountInr) || amountInr <= 0 || amountInr > 1000000) {
+      res.status(400).json({ ok: false, message: 'Invalid payable amount in INR.' });
+      return;
+    }
+
+    const amountPaise = Math.round(amountInr * 100);
+    const safeReceipt = (receipt || `SWG-${Date.now()}`).replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 40);
+    const safeIdemKey = (idempotencyKey || '').trim().slice(0, 100);
+
+    if (safeIdemKey) {
+      const cached = orderIdempotencyStore.get(safeIdemKey);
+      if (cached && cached.amountPaise === amountPaise && Date.now() - cached.createdAtMs < 15 * 60_000) {
+        res.json({
+          ok: true,
+          reused: true,
+          keyId: rzpCreds.keyId,
+          orderId: cached.orderId,
+          amountPaise: cached.amountPaise,
+          currency: cached.currency,
+          receipt: cached.receipt,
+          mode: rzpCreds.mode,
+        });
+        return;
+      }
+    }
+
+    try {
+      const order = await client.orders.create({
+        amount: amountPaise,
+        currency: 'INR',
+        receipt: safeReceipt,
+        notes: {
+          brand: 'SWARGRANI',
+          ...(notes || {}),
+        },
+      });
+
+      if (safeIdemKey) {
+        orderIdempotencyStore.set(safeIdemKey, {
+          orderId: order.id,
+          amountPaise,
+          currency: order.currency,
+          receipt: safeReceipt,
+          createdAtMs: Date.now(),
+        });
+      }
+
+      res.json({
+        ok: true,
+        reused: false,
+        keyId: rzpCreds.keyId,
+        orderId: order.id,
+        amountPaise: order.amount,
+        currency: order.currency,
+        receipt: safeReceipt,
+        mode: rzpCreds.mode,
+      });
+    } catch (error) {
+      const message =
+        error instanceof Error ? error.message : 'Unable to create Razorpay payment order.';
+      res.status(502).json({ ok: false, message });
+    }
+  });
+
+  // Verify Razorpay Signature & Payment Capture on Server
+  app.post('/api/payments/razorpay/verify', paymentApiLimiter, async (req: Request, res: Response) => {
+    const rzpCreds = getRazorpayCredentials();
+    const client = createRazorpayClient();
+
+    if (!rzpCreds.configured || !client) {
+      res.status(503).json({
+        ok: false,
+        message: 'Razorpay credentials are not configured on the server.',
+      });
+      return;
+    }
+
+    const { razorpay_order_id, razorpay_payment_id, razorpay_signature } = req.body as {
+      razorpay_order_id?: string;
+      razorpay_payment_id?: string;
+      razorpay_signature?: string;
+    };
+
+    if (!razorpay_order_id || !razorpay_payment_id || !razorpay_signature) {
+      res.status(400).json({
+        ok: false,
+        paymentStatus: 'Failed',
+        message: 'Missing Razorpay order ID, payment ID, or signature.',
+      });
+      return;
+    }
+
+    if (processedPaymentIds.has(razorpay_payment_id)) {
+      res.status(409).json({
+        ok: false,
+        duplicate: true,
+        message: 'This Razorpay payment ID has already been verified and processed.',
+      });
+      return;
+    }
+
+    const expectedSignature = crypto
+      .createHmac('sha256', rzpCreds.keySecret)
+      .update(`${razorpay_order_id}|${razorpay_payment_id}`)
+      .digest('hex');
+
+    const providedBuf = Buffer.from(razorpay_signature);
+    const expectedBuf = Buffer.from(expectedSignature);
+
+    if (providedBuf.length !== expectedBuf.length || !crypto.timingSafeEqual(providedBuf, expectedBuf)) {
+      res.status(400).json({
+        ok: false,
+        verified: false,
+        paymentStatus: 'Failed',
+        message: 'Payment signature verification failed. Order was not marked paid.',
+      });
+      return;
+    }
+
+    try {
+      const payment = await client.payments.fetch(razorpay_payment_id);
+      if (payment.order_id !== razorpay_order_id) {
+        res.status(400).json({
+          ok: false,
+          verified: false,
+          paymentStatus: 'Failed',
+          message: 'Payment order mismatch detected during server verification.',
+        });
+        return;
+      }
+
+      const gatewayStatus = String(payment.status || '').toLowerCase();
+      if (gatewayStatus === 'captured' || gatewayStatus === 'authorized') {
+        processedPaymentIds.set(razorpay_payment_id, {
+          orderId: razorpay_order_id,
+          verifiedAtMs: Date.now(),
+        });
+        res.json({
+          ok: true,
+          verified: true,
+          paymentStatus: 'Paid',
+          gatewayStatus,
+          razorpayOrderId: razorpay_order_id,
+          razorpayPaymentId: razorpay_payment_id,
+          method: payment.method || 'online',
+          amountInr: Number(payment.amount || 0) / 100,
+        });
+        return;
+      }
+
+      if (gatewayStatus === 'created') {
+        res.status(202).json({
+          ok: false,
+          verified: true,
+          paymentStatus: 'Pending',
+          gatewayStatus,
+          message: 'Payment is currently pending confirmation from your bank/UPI app.',
+        });
+        return;
+      }
+
+      res.status(400).json({
+        ok: false,
+        verified: false,
+        paymentStatus: 'Failed',
+        gatewayStatus,
+        message: `Payment not completed (gateway status: ${gatewayStatus}).`,
+      });
+    } catch (error) {
+      res.status(502).json({
+        ok: false,
+        verified: false,
+        paymentStatus: 'Pending',
+        message:
+          error instanceof Error
+            ? `Gateway verification error: ${error.message}`
+            : 'Unable to confirm payment with Razorpay.',
+      });
+    }
+  });
+
+  // Admin-authorized Refund Initiation
+  app.post('/api/payments/razorpay/refund', paymentApiLimiter, async (req: Request, res: Response) => {
+    const authResult = await verifyFirebaseAdminFromToken(req.header('authorization'));
+    if (!authResult.ok) {
+      res.status(403).json({
+        ok: false,
+        message: 'Administrator Firebase ID token required to process refunds.',
+      });
+      return;
+    }
+
+    const { paymentId, amountInr, reason } = req.body as {
+      paymentId?: string;
+      amountInr?: number;
+      reason?: string;
+    };
+
+    if (!paymentId || typeof amountInr !== 'number' || amountInr <= 0) {
+      res.status(400).json({ ok: false, message: 'Valid paymentId and positive refund amount required.' });
+      return;
+    }
+
+    const client = createRazorpayClient();
+    if (!client) {
+      res.status(503).json({
+        ok: false,
+        configured: false,
+        message: 'Razorpay credentials not configured on server; initiate refund in Razorpay Dashboard.',
+      });
+      return;
+    }
+
+    try {
+      const refund = await client.payments.refund(paymentId, {
+        amount: Math.round(amountInr * 100),
+        notes: {
+          reason: (reason || 'Customer Return Approved').slice(0, 200),
+          approvedBy: authResult.email || 'admin',
+        },
+      });
+      res.json({
+        ok: true,
+        refundId: refund.id,
+        status: refund.status,
+        amountInr: Number(refund.amount || 0) / 100,
+      });
+    } catch (error) {
+      res.status(502).json({
+        ok: false,
+        message: error instanceof Error ? error.message : 'Razorpay refund API call failed.',
+      });
+    }
+  });
+
+  // Server-Side Coupon & Campaign Validation
+  const FALLBACK_COUPONS: Record<
+    string,
+    {
+      code: string;
+      discountType: 'percent' | 'flat';
+      value: number;
+      minOrderInr: number;
+      description: string;
+      active: boolean;
+    }
+  > = {
+    SWARGRANI10: {
+      code: 'SWARGRANI10',
+      discountType: 'percent',
+      value: 10,
+      minOrderInr: 4999,
+      description: '10% off orders above ₹4,999',
+      active: true,
+    },
+    FESTIVE15: {
+      code: 'FESTIVE15',
+      discountType: 'percent',
+      value: 15,
+      minOrderInr: 12000,
+      description: '15% Festive Privilege on orders above ₹12,000',
+      active: true,
+    },
+    FESTIVE500: {
+      code: 'FESTIVE500',
+      discountType: 'flat',
+      value: 500,
+      minOrderInr: 3500,
+      description: 'Flat ₹500 off orders above ₹3,500',
+      active: true,
+    },
+    WELCOME15: {
+      code: 'WELCOME15',
+      discountType: 'percent',
+      value: 15,
+      minOrderInr: 3999,
+      description: '15% Welcome Offer on orders above ₹3,999',
+      active: true,
+    },
+    ROYAL1000: {
+      code: 'ROYAL1000',
+      discountType: 'flat',
+      value: 1000,
+      minOrderInr: 10000,
+      description: 'Flat ₹1,000 off orders above ₹10,000',
+      active: true,
+    },
+  };
+
+  app.post('/api/coupons/validate', generalApiLimiter, async (req: Request, res: Response) => {
+    const {
+      code,
+      subtotalInr,
+      cartCategories = [],
+      uid,
+      customerOrderCount = 0,
+    } = req.body as {
+      code?: string;
+      subtotalInr?: number;
+      cartCategories?: string[];
+      uid?: string;
+      customerOrderCount?: number;
+    };
+
+    const normalized = String(code || '').trim().toUpperCase();
+    if (!normalized) {
+      res.status(400).json({ ok: false, message: 'Please enter a coupon code.' });
+      return;
+    }
+    if (typeof subtotalInr !== 'number' || subtotalInr <= 0) {
+      res.status(400).json({ ok: false, message: 'Add items to your bag before applying a coupon.' });
+      return;
+    }
+
+    const authHeader = req.header('authorization');
+    const idToken = authHeader?.startsWith('Bearer ') ? authHeader.slice(7).trim() : undefined;
+
+    const remoteCoupon = await fetchFirestoreDoc(`coupons/${encodeURIComponent(normalized)}`, idToken);
+    const coupon = (remoteCoupon || FALLBACK_COUPONS[normalized]) as
+      | Record<string, unknown>
+      | undefined;
+
+    if (!coupon || coupon.active !== true) {
+      res.status(404).json({
+        ok: false,
+        message: `Coupon "${normalized}" is invalid or inactive.`,
+      });
+      return;
+    }
+
+    const now = Date.now();
+    const startAtMs = typeof coupon.startAtMs === 'number' ? coupon.startAtMs : 0;
+    const expiresAtMs = typeof coupon.expiresAtMs === 'number' ? coupon.expiresAtMs : 0;
+
+    if (startAtMs > 0 && now < startAtMs) {
+      res.status(400).json({
+        ok: false,
+        message: `Coupon ${normalized} activates on ${new Date(startAtMs).toLocaleDateString('en-IN')}.`,
+      });
+      return;
+    }
+    if (expiresAtMs > 0 && now > expiresAtMs) {
+      res.status(400).json({
+        ok: false,
+        message: `Coupon ${normalized} expired on ${new Date(expiresAtMs).toLocaleDateString('en-IN')}.`,
+      });
+      return;
+    }
+
+    const minOrderInr = Number(coupon.minOrderInr ?? 0);
+    if (subtotalInr < minOrderInr) {
+      res.status(400).json({
+        ok: false,
+        message: `Add ₹${(minOrderInr - subtotalInr).toLocaleString('en-IN')} more to meet minimum order ₹${minOrderInr.toLocaleString('en-IN')}.`,
+      });
+      return;
+    }
+
+    const usageLimit = Number(coupon.usageLimit ?? 0);
+    const usedCount = Number(coupon.usedCount ?? 0);
+    if (usageLimit > 0 && usedCount >= usageLimit) {
+      res.status(400).json({
+        ok: false,
+        message: `Coupon ${normalized} has reached its maximum redemption limit.`,
+      });
+      return;
+    }
+
+    const perCustomerLimit = Number(coupon.perCustomerLimit ?? 0);
+    if (perCustomerLimit > 0 && uid && idToken) {
+      const usageDoc = await fetchFirestoreDoc(`couponUsage/${encodeURIComponent(`${normalized}_${uid}`)}`, idToken);
+      const userUsed = Number(usageDoc?.count ?? 0);
+      if (userUsed >= perCustomerLimit) {
+        res.status(400).json({
+          ok: false,
+          message: `You have already used coupon ${normalized} (${userUsed}/${perCustomerLimit} times).`,
+        });
+        return;
+      }
+    }
+
+    const eligibleCategories = Array.isArray(coupon.eligibleCategories)
+      ? coupon.eligibleCategories.map(String).filter(Boolean)
+      : [];
+    if (eligibleCategories.length > 0 && cartCategories.length > 0) {
+      const hasMatch = cartCategories.some((cat) => eligibleCategories.includes(cat));
+      if (!hasMatch) {
+        res.status(400).json({
+          ok: false,
+          message: `Coupon ${normalized} applies only to selected categories (${eligibleCategories.join(', ')}).`,
+        });
+        return;
+      }
+    }
+
+    const eligibleGroup = String(coupon.eligibleCustomerGroup || 'all');
+    if ((eligibleGroup === 'first_order' || eligibleGroup === 'new_customer') && customerOrderCount > 0) {
+      res.status(400).json({
+        ok: false,
+        message: `Coupon ${normalized} is reserved exclusively for first-time SWARGRANI patrons.`,
+      });
+      return;
+    }
+
+    const discountType = coupon.discountType === 'flat' ? 'flat' : 'percent';
+    const value = Number(coupon.value ?? 0);
+    const maxDiscountInr = Number(coupon.maxDiscountInr ?? 0);
+
+    let discountInr =
+      discountType === 'percent' ? Math.round((subtotalInr * value) / 100) : Math.min(subtotalInr, value);
+
+    if (maxDiscountInr > 0) {
+      discountInr = Math.min(discountInr, maxDiscountInr);
+    }
+    discountInr = Math.max(0, Math.min(subtotalInr, discountInr));
+
+    res.json({
+      ok: true,
+      discountInr,
+      coupon: {
+        code: normalized,
+        discountType,
+        value,
+        minOrderInr,
+        maxDiscountInr: maxDiscountInr || undefined,
+        description: String(coupon.description || ''),
+        campaignTag: coupon.campaignTag ? String(coupon.campaignTag) : undefined,
+        eligibleCategories,
+        eligibleCustomerGroup: eligibleGroup,
+        active: true,
+      },
+      message: `Coupon ${normalized} verified on server: saved ₹${discountInr.toLocaleString('en-IN')}.`,
+    });
+  });
+
+  // Order & Account Notifications (Email via Nodemailer + SMS via Webhook if configured)
+  app.post('/api/notifications/dispatch', generalApiLimiter, async (req: Request, res: Response) => {
+    const { event, recipientEmail, recipientPhone, subject, message } = req.body as {
+      event?: string;
+      recipientEmail?: string;
+      recipientPhone?: string;
+      subject?: string;
+      message?: string;
+    };
+
+    if (!event || !subject || !message) {
+      res.status(400).json({ ok: false, message: 'Missing notification event, subject, or message.' });
+      return;
+    }
+
+    let emailStatus: 'sent' | 'not_configured' | 'failed' = 'not_configured';
+    let emailDetail = 'SMTP credentials not configured.';
+
+    if (
+      recipientEmail &&
+      process.env.SMTP_HOST &&
+      process.env.SMTP_USER &&
+      process.env.SMTP_PASS
+    ) {
+      try {
+        const transporter = nodemailer.createTransport({
+          host: process.env.SMTP_HOST,
+          port: Number(process.env.SMTP_PORT || 587),
+          secure: Number(process.env.SMTP_PORT || 587) === 465,
+          auth: {
+            user: process.env.SMTP_USER,
+            pass: process.env.SMTP_PASS,
+          },
+        });
+        await transporter.sendMail({
+          from: process.env.SMTP_FROM || process.env.SMTP_USER,
+          to: recipientEmail,
+          subject: subject.slice(0, 160),
+          text: message.slice(0, 4000),
+        });
+        emailStatus = 'sent';
+        emailDetail = `Dispatched to ${recipientEmail}`;
+      } catch (error) {
+        emailStatus = 'failed';
+        emailDetail = error instanceof Error ? error.message : 'SMTP delivery failed';
+      }
+    }
+
+    let smsStatus: 'sent' | 'not_configured' | 'failed' = 'not_configured';
+    let smsDetail = 'SMS webhook provider not configured.';
+
+    if (recipientPhone && process.env.SMS_WEBHOOK_URL) {
+      try {
+        const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+        if (process.env.SMS_API_KEY) {
+          headers.Authorization = `Bearer ${process.env.SMS_API_KEY}`;
+        }
+        const smsRes = await fetch(process.env.SMS_WEBHOOK_URL, {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({
+            to: recipientPhone,
+            event,
+            message: `${subject}: ${message}`.slice(0, 480),
+          }),
+        });
+        if (smsRes.ok) {
+          smsStatus = 'sent';
+          smsDetail = `SMS queued for ${recipientPhone}`;
+        } else {
+          smsStatus = 'failed';
+          smsDetail = `SMS provider returned HTTP ${smsRes.status}`;
+        }
+      } catch (error) {
+        smsStatus = 'failed';
+        smsDetail = error instanceof Error ? error.message : 'SMS dispatch error';
+      }
+    }
+
+    res.json({
+      ok: true,
+      emailStatus,
+      emailDetail,
+      smsStatus,
+      smsDetail,
+    });
+  });
+
+  // Vite Dev Middleware or Static Production Build
+  if (process.env.NODE_ENV !== 'production') {
+    const { createServer: createViteServer } = await import('vite');
+    const vite = await createViteServer({
+      server: { middlewareMode: true },
+      appType: 'spa',
+    });
+    app.use(vite.middlewares);
+  } else {
+    const distDir = path.join(__dirname, 'dist');
+    app.use(express.static(distDir));
+    app.get('*', (_req: Request, res: Response) => {
+      res.sendFile(path.join(distDir, 'index.html'));
+    });
+  }
+
+  app.listen(PORT, '0.0.0.0', () => {
+    console.log(`SWARGRANI server running on http://0.0.0.0:${PORT}`);
+  });
+}
+
+startServer().catch((err) => {
+  console.error('Failed to start SWARGRANI server:', err);
+  process.exit(1);
+});

@@ -1,0 +1,586 @@
+{
+  "entities": {
+    "Product": {
+      "title": "Product",
+      "description": "A luxury Indian Indo-Western stitched, unstitched, or designer ensemble in the SWARGRANI catalog.",
+      "type": "object",
+      "properties": {
+        "sku": { "type": "string", "minLength": 3, "maxLength": 40, "pattern": "^[A-Za-z0-9\\-]+$" },
+        "slug": { "type": "string", "minLength": 3, "maxLength": 140, "pattern": "^[a-z0-9\\-]+$" },
+        "name": { "type": "string", "minLength": 3, "maxLength": 140 },
+        "subtitle": { "type": "string", "minLength": 3, "maxLength": 200 },
+        "category": {
+          "type": "string",
+          "enum": [
+            "stitched-suits",
+            "unstitched-suits",
+            "indo-western",
+            "designer-suits",
+            "party-wear",
+            "festive-collection",
+            "casual-wear"
+          ]
+        },
+        "subcategory": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "categoryLabel": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "productType": { "type": "string", "enum": ["Stitched", "Unstitched", "Indo-Western"] },
+        "description": { "type": "string", "minLength": 10, "maxLength": 2500 },
+        "images": { "type": "array", "description": "Bounded list of 1 to 8 product image URLs or compressed thumbnails" },
+        "price": { "type": "number" },
+        "discountPrice": { "type": "number" },
+        "discountPercent": { "type": "number" },
+        "costPrice": { "type": "number", "description": "Optional actual COGS per unit entered by admin" },
+        "fabric": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "occasion": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "workType": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "colors": { "type": "array", "description": "Bounded list of 1 to 6 available color objects" },
+        "sizes": { "type": "array", "description": "Bounded list of 1 to 8 size or yardage options" },
+        "stockQuantity": { "type": "number" },
+        "reservedQuantity": { "type": "number" },
+        "soldQuantity": { "type": "number" },
+        "specifications": { "type": "object" },
+        "rating": { "type": "number" },
+        "reviewCount": { "type": "number" },
+        "salesCount": { "type": "number" },
+        "featuredStatus": { "type": "boolean" },
+        "bestSeller": { "type": "boolean" },
+        "isNewArrival": { "type": "boolean" },
+        "activeStatus": { "type": "boolean" },
+        "scheduledPublishAtMs": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "sku", "slug", "name", "subtitle", "category", "subcategory", "categoryLabel",
+        "productType", "description", "images", "price", "discountPrice", "discountPercent",
+        "fabric", "occasion", "workType", "colors", "sizes", "stockQuantity", "specifications",
+        "rating", "reviewCount", "salesCount", "featuredStatus", "bestSeller", "isNewArrival",
+        "activeStatus", "createdAt", "updatedAt"
+      ]
+    },
+    "InventoryVariant": {
+      "title": "InventoryVariant",
+      "description": "Per-size and per-color stock record linked to a Product.",
+      "type": "object",
+      "properties": {
+        "productId": { "type": "string", "minLength": 2, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "sku": { "type": "string", "minLength": 3, "maxLength": 50 },
+        "size": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "colorName": { "type": "string", "minLength": 2, "maxLength": 64 },
+        "stockQuantity": { "type": "number" },
+        "reservedQuantity": { "type": "number" },
+        "soldQuantity": { "type": "number" },
+        "lowStockThreshold": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["productId", "sku", "size", "colorName", "stockQuantity", "updatedAt"]
+    },
+    "StockHistory": {
+      "title": "StockHistory",
+      "description": "Immutable inventory ledger recording every stock reservation, deduction, restock, and manual adjustment.",
+      "type": "object",
+      "properties": {
+        "variantId": { "type": "string", "maxLength": 128 },
+        "productId": { "type": "string", "minLength": 2, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "sku": { "type": "string", "minLength": 2, "maxLength": 50 },
+        "productName": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "size": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "colorName": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "previousQty": { "type": "number" },
+        "newQty": { "type": "number" },
+        "delta": { "type": "number" },
+        "changeType": { "type": "string", "enum": ["Order Reserved", "Order Confirmed", "Order Cancelled Restock", "Return Restock", "Manual Adjustment", "Bulk Upload"] },
+        "reason": { "type": "string", "maxLength": 240 },
+        "orderNumber": { "type": "string", "maxLength": 32 },
+        "actorEmail": { "type": "string", "maxLength": 160 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["productId", "sku", "productName", "size", "colorName", "previousQty", "newQty", "delta", "changeType", "reason", "actorEmail", "createdAt"]
+    },
+    "UserPreferences": {
+      "title": "UserPreferences",
+      "description": "Customer preferences, status, and recently viewed product IDs.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "recentlyViewed": { "type": "array" },
+        "accountStatus": { "type": "string", "enum": ["active", "suspended"] },
+        "suspensionReason": { "type": "string", "maxLength": 300 },
+        "registeredAtMs": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "recentlyViewed", "updatedAt"]
+    },
+    "UserPrivateInfo": {
+      "title": "UserPrivateInfo",
+      "description": "Isolated PII profile record accessible to the owning user and authorized admin roles.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "email": { "type": "string", "minLength": 0, "maxLength": 160 },
+        "phone": { "type": "string", "maxLength": 32 },
+        "city": { "type": "string", "maxLength": 80 },
+        "address": { "type": "string", "maxLength": 400 },
+        "pincode": { "type": "string", "maxLength": 12 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "updatedAt"]
+    },
+    "CustomerAddress": {
+      "title": "CustomerAddress",
+      "description": "Customer saved delivery address.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "fullName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "mobile": { "type": "string", "minLength": 10, "maxLength": 20 },
+        "pincode": { "type": "string", "minLength": 6, "maxLength": 6, "pattern": "^[1-9][0-9]{5}$" },
+        "houseNo": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "street": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "landmark": { "type": "string", "maxLength": 120 },
+        "city": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "state": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "addressType": { "type": "string", "enum": ["Home", "Office", "Other"] },
+        "isDefault": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "uid", "fullName", "mobile", "pincode", "houseNo", "street",
+        "city", "state", "addressType", "isDefault", "createdAt", "updatedAt"
+      ]
+    },
+    "CartLineItem": {
+      "title": "CartLineItem",
+      "description": "Persistent shopping cart item scoped to the signed-in user.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "productId": { "type": "string", "minLength": 2, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "sku": { "type": "string", "minLength": 2, "maxLength": 50 },
+        "productName": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "productSlug": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "productImage": { "type": "string", "minLength": 2, "maxLength": 200000 },
+        "productType": { "type": "string", "enum": ["Stitched", "Unstitched", "Indo-Western"] },
+        "selectedSize": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "selectedColorName": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "selectedColorHex": { "type": "string", "minLength": 4, "maxLength": 16 },
+        "unitPrice": { "type": "number" },
+        "originalPrice": { "type": "number" },
+        "quantity": { "type": "number" },
+        "availableSizes": { "type": "array" },
+        "availableColors": { "type": "array" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "uid", "productId", "sku", "productName", "productSlug", "productImage",
+        "productType", "selectedSize", "selectedColorName", "selectedColorHex",
+        "unitPrice", "originalPrice", "quantity", "updatedAt"
+      ]
+    },
+    "WishlistItem": {
+      "title": "WishlistItem",
+      "description": "Saved favourite product scoped to the signed-in user.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "productId": { "type": "string", "minLength": 2, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "addedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "productId", "addedAt"]
+    },
+    "CustomSizeEnquiry": {
+      "title": "CustomSizeEnquiry",
+      "description": "Optional custom measurement inquiry for eligible stitched products.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "productId": { "type": "string", "minLength": 2, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "productName": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "customerName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "measurementsNote": { "type": "string", "minLength": 5, "maxLength": 1000 },
+        "status": { "type": "string", "enum": ["submitted", "reviewed", "closed"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "productId", "productName", "customerName", "measurementsNote", "status", "createdAt"]
+    },
+    "Order": {
+      "title": "Order",
+      "description": "Customer order with line items, GST breakup, payment verification metadata, tracking stages, and activity audit log.",
+      "type": "object",
+      "properties": {
+        "orderNumber": { "type": "string", "minLength": 8, "maxLength": 32, "pattern": "^SWG-[0-9]{4}-[0-9]{6}$" },
+        "invoiceNumber": { "type": "string", "minLength": 8, "maxLength": 32 },
+        "customerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "customerName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "customerEmail": { "type": "string", "maxLength": 160 },
+        "customerPhone": { "type": "string", "minLength": 10, "maxLength": 24 },
+        "deliveryAddress": { "type": "object" },
+        "items": { "type": "array" },
+        "subtotalInr": { "type": "number" },
+        "discountInr": { "type": "number" },
+        "couponCode": { "type": "string", "maxLength": 32 },
+        "shippingFeeInr": { "type": "number" },
+        "codFeeInr": { "type": "number" },
+        "taxBreakup": { "type": "object" },
+        "totalInr": { "type": "number" },
+        "paymentMethod": { "type": "string", "enum": ["RAZORPAY", "COD"] },
+        "paymentStatus": { "type": "string", "enum": ["Pending", "Paid", "Failed", "Cancelled", "Refunded", "Partially Refunded"] },
+        "paymentGateway": { "type": "object" },
+        "orderStatus": {
+          "type": "string",
+          "enum": [
+            "Order Placed",
+            "Payment Confirmed",
+            "Processing",
+            "Packed",
+            "Shipped",
+            "Out for Delivery",
+            "Delivered",
+            "Cancelled"
+          ]
+        },
+        "courierName": { "type": "string", "maxLength": 80 },
+        "trackingNumber": { "type": "string", "maxLength": 80 },
+        "estimatedDelivery": { "type": "string", "maxLength": 80 },
+        "trackingEvents": { "type": "array" },
+        "activityLog": { "type": "array" },
+        "deliveredAtMs": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "orderNumber", "invoiceNumber", "customerId", "customerName", "customerEmail",
+        "customerPhone", "deliveryAddress", "items", "subtotalInr", "discountInr",
+        "shippingFeeInr", "codFeeInr", "taxBreakup", "totalInr", "paymentMethod",
+        "paymentStatus", "paymentGateway", "orderStatus", "trackingEvents", "activityLog",
+        "createdAt", "updatedAt"
+      ]
+    },
+    "ReturnRequest": {
+      "title": "ReturnRequest",
+      "description": "Customer return or exchange request linked to a delivered order.",
+      "type": "object",
+      "properties": {
+        "returnNumber": { "type": "string", "minLength": 6, "maxLength": 32 },
+        "orderId": { "type": "string", "minLength": 2, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "orderNumber": { "type": "string", "minLength": 8, "maxLength": 32 },
+        "customerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "customerName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "customerEmail": { "type": "string", "maxLength": 160 },
+        "items": { "type": "array" },
+        "requestType": { "type": "string", "enum": ["Return", "Exchange"] },
+        "reason": { "type": "string", "minLength": 3, "maxLength": 160 },
+        "comments": { "type": "string", "maxLength": 1000 },
+        "photos": { "type": "array" },
+        "status": {
+          "type": "string",
+          "enum": [
+            "Requested",
+            "Under Review",
+            "Approved",
+            "Rejected",
+            "Pickup Scheduled",
+            "Received",
+            "Refund Processing",
+            "Completed"
+          ]
+        },
+        "refundAmountInr": { "type": "number" },
+        "refundStatus": { "type": "string", "enum": ["None", "Pending", "Processed"] },
+        "refundReference": { "type": "string", "maxLength": 120 },
+        "adminNotes": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "returnNumber", "orderId", "orderNumber", "customerId", "customerName",
+        "customerEmail", "items", "requestType", "reason", "photos", "status",
+        "refundAmountInr", "refundStatus", "createdAt", "updatedAt"
+      ]
+    },
+    "NotificationLog": {
+      "title": "NotificationLog",
+      "description": "Audit log of email and SMS notifications dispatched for account and order updates.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "orderNumber": { "type": "string", "maxLength": 32 },
+        "event": { "type": "string", "minLength": 2, "maxLength": 64 },
+        "subject": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "message": { "type": "string", "minLength": 2, "maxLength": 600 },
+        "emailStatus": { "type": "string", "enum": ["sent", "not_configured", "failed"] },
+        "smsStatus": { "type": "string", "enum": ["sent", "not_configured", "failed"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "event", "subject", "message", "emailStatus", "smsStatus", "createdAt"]
+    },
+    "OrderCounter": {
+      "title": "OrderCounter",
+      "description": "Sequential counter used in transactions to issue unique SWG-2026-XXXXXX order numbers.",
+      "type": "object",
+      "properties": {
+        "seq": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["seq", "updatedAt"]
+    },
+    "Coupon": {
+      "title": "Coupon",
+      "description": "Promotional discount coupon with campaign, expiry, usage limits, and category rules.",
+      "type": "object",
+      "properties": {
+        "code": { "type": "string", "minLength": 3, "maxLength": 32, "pattern": "^[A-Z0-9]+$" },
+        "discountType": { "type": "string", "enum": ["percent", "flat"] },
+        "value": { "type": "number" },
+        "minOrderInr": { "type": "number" },
+        "maxDiscountInr": { "type": "number" },
+        "startAtMs": { "type": "number" },
+        "expiresAtMs": { "type": "number" },
+        "usageLimit": { "type": "number" },
+        "perCustomerLimit": { "type": "number" },
+        "usedCount": { "type": "number" },
+        "eligibleCategories": { "type": "array" },
+        "eligibleCustomerGroup": { "type": "string", "enum": ["all", "new_customer", "first_order", "vip"] },
+        "campaignTag": { "type": "string", "maxLength": 64 },
+        "description": { "type": "string", "maxLength": 180 },
+        "active": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["code", "discountType", "value", "minOrderInr", "description", "active"]
+    },
+    "CouponUsage": {
+      "title": "CouponUsage",
+      "description": "Tracks per-customer coupon redemptions for usage limit enforcement.",
+      "type": "object",
+      "properties": {
+        "couponCode": { "type": "string", "minLength": 3, "maxLength": 32 },
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "count": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["couponCode", "uid", "count", "updatedAt"]
+    },
+    "Banner": {
+      "title": "Banner",
+      "description": "Homepage hero and promotional banner content managed by admin.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "subtitle": { "type": "string", "maxLength": 260 },
+        "ctaText": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "destinationType": { "type": "string", "enum": ["category", "product", "contact"] },
+        "destinationValue": { "type": "string", "maxLength": 140 },
+        "imageUrl": { "type": "string", "maxLength": 300000 },
+        "placement": { "type": "string", "enum": ["hero", "promo_strip"] },
+        "scheduledStartMs": { "type": "number" },
+        "scheduledEndMs": { "type": "number" },
+        "sortOrder": { "type": "number" },
+        "active": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "subtitle", "ctaText", "destinationType", "destinationValue", "imageUrl", "placement", "sortOrder", "active", "updatedAt"]
+    },
+    "StoreSettings": {
+      "title": "StoreSettings",
+      "description": "Website branding, contact details, GST, shipping, policies, and notification template configuration.",
+      "type": "object",
+      "properties": {
+        "brandName": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "tagline": { "type": "string", "maxLength": 140 },
+        "logoUrl": { "type": "string", "maxLength": 200000 },
+        "faviconUrl": { "type": "string", "maxLength": 200000 },
+        "supportEmail": { "type": "string", "maxLength": 160 },
+        "supportPhone": { "type": "string", "maxLength": 32 },
+        "businessAddress": { "type": "string", "maxLength": 240 },
+        "instagramUrl": { "type": "string", "maxLength": 200 },
+        "facebookUrl": { "type": "string", "maxLength": 200 },
+        "whatsappNumber": { "type": "string", "maxLength": 32 },
+        "currency": { "type": "string", "enum": ["INR"] },
+        "timezone": { "type": "string", "enum": ["Asia/Kolkata"] },
+        "gstin": { "type": "string", "maxLength": 32 },
+        "originState": { "type": "string", "maxLength": 80 },
+        "gstRateBelow1000": { "type": "number" },
+        "gstRateAbove1000": { "type": "number" },
+        "flatShippingFeeInr": { "type": "number" },
+        "freeShippingThresholdInr": { "type": "number" },
+        "codEnabled": { "type": "boolean" },
+        "codFeeInr": { "type": "number" },
+        "codMaxOrderInr": { "type": "number" },
+        "courierPartners": { "type": "array" },
+        "blockedPincodes": { "type": "array" },
+        "announcementEnabled": { "type": "boolean" },
+        "announcementText": { "type": "string", "maxLength": 180 },
+        "featuredSectionTitle": { "type": "string", "maxLength": 100 },
+        "featuredLimit": { "type": "number" },
+        "showStitchedSection": { "type": "boolean" },
+        "showUnstitchedSection": { "type": "boolean" },
+        "returnPolicyText": { "type": "string", "maxLength": 2500 },
+        "privacyPolicyText": { "type": "string", "maxLength": 2500 },
+        "termsText": { "type": "string", "maxLength": 2500 },
+        "notificationTemplates": { "type": "object" },
+        "updatedBy": { "type": "string", "maxLength": 160 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "brandName", "tagline", "supportEmail", "supportPhone", "businessAddress",
+        "currency", "timezone", "originState", "flatShippingFeeInr", "freeShippingThresholdInr",
+        "codEnabled", "codFeeInr", "codMaxOrderInr", "updatedAt"
+      ]
+    },
+    "SupportTicket": {
+      "title": "SupportTicket",
+      "description": "Customer enquiries, contact submissions, order complaints, and refund tickets.",
+      "type": "object",
+      "properties": {
+        "ticketNumber": { "type": "string", "minLength": 6, "maxLength": 32 },
+        "type": { "type": "string", "enum": ["Enquiry", "Contact Form", "Order Complaint", "Return Query", "Exchange Query", "Refund Enquiry"] },
+        "customerId": { "type": "string", "maxLength": 128 },
+        "customerName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "customerEmail": { "type": "string", "maxLength": 160 },
+        "customerPhone": { "type": "string", "maxLength": 32 },
+        "orderNumber": { "type": "string", "maxLength": 32 },
+        "subject": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "message": { "type": "string", "minLength": 4, "maxLength": 2000 },
+        "status": { "type": "string", "enum": ["Open", "In Progress", "Waiting for Customer", "Resolved", "Closed"] },
+        "adminNotes": { "type": "string", "maxLength": 1000 },
+        "responses": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ticketNumber", "type", "customerName", "customerEmail", "subject", "message", "status", "responses", "createdAt", "updatedAt"]
+    },
+    "AdminRole": {
+      "title": "AdminRole",
+      "description": "Trusted admin role mapping document.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "maxLength": 160 },
+        "name": { "type": "string", "maxLength": 100 },
+        "role": { "type": "string", "enum": ["Super Admin", "Product Manager", "Order Manager", "Inventory Manager", "Customer Support"] },
+        "active": { "type": "boolean" },
+        "grantedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["email", "role", "active", "grantedAt"]
+    },
+    "StaffInvite": {
+      "title": "StaffInvite",
+      "description": "Pre-authorized admin staff role assignment created by Super Admin.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "minLength": 3, "maxLength": 160 },
+        "name": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "role": { "type": "string", "enum": ["Super Admin", "Product Manager", "Order Manager", "Inventory Manager", "Customer Support"] },
+        "active": { "type": "boolean" },
+        "invitedBy": { "type": "string", "maxLength": 160 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["email", "name", "role", "active", "invitedBy", "updatedAt"]
+    },
+    "AdminActivityLog": {
+      "title": "AdminActivityLog",
+      "description": "Immutable admin audit trail recording actions, actors, and before/after values.",
+      "type": "object",
+      "properties": {
+        "adminUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "adminEmail": { "type": "string", "minLength": 3, "maxLength": 160 },
+        "adminRole": { "type": "string", "minLength": 2, "maxLength": 48 },
+        "action": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "module": { "type": "string", "minLength": 2, "maxLength": 48 },
+        "relatedId": { "type": "string", "maxLength": 128 },
+        "relatedLabel": { "type": "string", "maxLength": 160 },
+        "previousValue": { "type": "string", "maxLength": 500 },
+        "updatedValue": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["adminUid", "adminEmail", "adminRole", "action", "module", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/products/{productId}": {
+      "schema": { "$ref": "#/entities/Product" },
+      "description": "Master product catalog for SWARGRANI stitched, unstitched, and Indo-Western suits."
+    },
+    "/inventory/{variantId}": {
+      "schema": { "$ref": "#/entities/InventoryVariant" },
+      "description": "Separate per-variant stock inventory records linked to parent products."
+    },
+    "/stockHistory/{entryId}": {
+      "schema": { "$ref": "#/entities/StockHistory" },
+      "description": "Immutable stock movement and reservation history."
+    },
+    "/coupons/{couponCode}": {
+      "schema": { "$ref": "#/entities/Coupon" },
+      "description": "Active boutique discount coupons and promotional campaigns."
+    },
+    "/couponUsage/{usageId}": {
+      "schema": { "$ref": "#/entities/CouponUsage" },
+      "description": "Per-customer coupon redemption counters."
+    },
+    "/banners/{bannerId}": {
+      "schema": { "$ref": "#/entities/Banner" },
+      "description": "Visual homepage hero and promotional banners."
+    },
+    "/storeSettings/{docId}": {
+      "schema": { "$ref": "#/entities/StoreSettings" },
+      "description": "Website branding, GST, shipping, policies, and notification template settings."
+    },
+    "/supportTickets/{ticketId}": {
+      "schema": { "$ref": "#/entities/SupportTicket" },
+      "description": "Customer enquiries, contact submissions, and order complaints."
+    },
+    "/admins/{userId}": {
+      "schema": { "$ref": "#/entities/AdminRole" },
+      "description": "Trusted administrator role directory keyed by UID."
+    },
+    "/staffInvites/{emailLower}": {
+      "schema": { "$ref": "#/entities/StaffInvite" },
+      "description": "Pre-authorized admin invitations managed strictly by Super Admin."
+    },
+    "/adminLogs/{logId}": {
+      "schema": { "$ref": "#/entities/AdminActivityLog" },
+      "description": "Immutable admin audit log."
+    },
+    "/counters/{counterId}": {
+      "schema": { "$ref": "#/entities/OrderCounter" },
+      "description": "Transactional order number counter."
+    },
+    "/orders/{orderId}": {
+      "schema": { "$ref": "#/entities/Order" },
+      "description": "Customer orders, payment metadata, GST invoice values, and 7-stage tracking."
+    },
+    "/returns/{returnId}": {
+      "schema": { "$ref": "#/entities/ReturnRequest" },
+      "description": "Customer return and exchange requests linked to delivered orders."
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserPreferences" },
+      "description": "Customer account status, registration metadata, and preferences."
+    },
+    "/users/{userId}/private/{docId}": {
+      "schema": { "$ref": "#/entities/UserPrivateInfo" },
+      "description": "Customer PII profile accessible to owner and authorized support/order admins."
+    },
+    "/users/{userId}/addresses/{addressId}": {
+      "schema": { "$ref": "#/entities/CustomerAddress" },
+      "description": "Saved customer delivery addresses."
+    },
+    "/users/{userId}/cart/{cartItemId}": {
+      "schema": { "$ref": "#/entities/CartLineItem" },
+      "description": "Persistent shopping cart line items per authenticated customer."
+    },
+    "/users/{userId}/wishlist/{productId}": {
+      "schema": { "$ref": "#/entities/WishlistItem" },
+      "description": "Persistent wishlist entries per authenticated customer."
+    },
+    "/users/{userId}/inquiries/{inquiryId}": {
+      "schema": { "$ref": "#/entities/CustomSizeEnquiry" },
+      "description": "Optional custom-size enquiries submitted for eligible stitched suits."
+    },
+    "/users/{userId}/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/NotificationLog" },
+      "description": "Notification audit trail for the customer."
+    }
+  }
+}

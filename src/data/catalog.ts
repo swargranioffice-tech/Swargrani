@@ -1,0 +1,9 @@
+export {
+  CATEGORIES,
+  CATEGORY_TAXONOMY,
+  DEFAULT_COUPONS,
+  IMAGES,
+  SEED_PRODUCTS as PRODUCTS,
+  TESTIMONIALS,
+  formatInr,
+} from './seedCatalog';

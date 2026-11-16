@@ -1,0 +1,1956 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import {
+  AlertCircle,
+  AlertTriangle,
+  Boxes,
+  CalendarClock,
+  CheckCircle2,
+  Copy,
+  Database,
+  Download,
+  Edit3,
+  Eye,
+  EyeOff,
+  FileSpreadsheet,
+  History,
+  ImagePlus,
+  Loader2,
+  PackageCheck,
+  Plus,
+  Search,
+  Star,
+  Trash2,
+  Upload,
+  X,
+} from 'lucide-react';
+import { CATEGORY_TAXONOMY, IMAGES, formatInr } from '../../data/seedCatalog';
+import { useStore } from '../../context/StoreContext';
+import { adminService } from '../../services/adminService';
+import { firestoreService } from '../../services/firestoreService';
+import {
+  downloadSampleProductTemplateXlsx,
+  parseBulkProductFile,
+} from '../../services/reportExportService';
+import {
+  InventoryVariant,
+  Product,
+  ProductColor,
+  ProductType,
+  StockHistoryEntry,
+} from '../../types/store';
+import { ResilientImage } from '../ui/ResilientImage';
+
+const AVAILABLE_ATELIER_IMAGES = [
+  { label: 'Maroon Zardozi Cape', url: IMAGES.heroMaroonCape },
+  { label: 'Blush Chanderi Stitched', url: IMAGES.stitchedBlush },
+  { label: 'Ivory Banarasi Unstitched', url: IMAGES.unstitchedFlatlay },
+  { label: 'Ivory Couture Jacket', url: IMAGES.designerIvoryJacket },
+  { label: 'Maroon Peplum Palazzo', url: IMAGES.partyMaroonPeplum },
+  { label: 'Champagne Anarkali', url: IMAGES.festiveChampagneAnarkali },
+  { label: 'Blush Sharara Suit', url: IMAGES.shararaBlush },
+  { label: 'Ivory Straight Suit', url: IMAGES.straightIvory },
+  { label: 'Maroon Georgette Unstitched', url: IMAGES.unstitchedGeorgette },
+  { label: 'Wedding Heritage Fusion', url: IMAGES.weddingIndoWestern },
+  { label: 'Handloom Linen Co-ord', url: IMAGES.casualIvoryCoord },
+];
+
+const STITCHED_SIZE_PRESETS = ['XS', 'S', 'M', 'L', 'XL', 'XXL'];
+const PAGE_SIZE = 12;
+
+async function compressImageFile(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        const maxWidth = 640;
+        const scale = img.width > maxWidth ? maxWidth / img.width : 1;
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.round(img.width * scale);
+        canvas.height = Math.round(img.height * scale);
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          reject(new Error('Canvas context unavailable'));
+          return;
+        }
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        resolve(canvas.toDataURL('image/jpeg', 0.78));
+      };
+      img.onerror = () => reject(new Error('Invalid image file'));
+      img.src = String(reader.result);
+    };
+    reader.onerror = () => reject(new Error('Unable to read image file'));
+    reader.readAsDataURL(file);
+  });
+}
+
+function createBlankProduct(): Product {
+  const randomCode = Math.floor(200 + Math.random() * 799);
+  return {
+    id: `swg-${Date.now()}`,
+    sku: `SWG-NEW-${randomCode}`,
+    slug: `new-ensemble-${Date.now()}`,
+    name: '',
+    subtitle: '',
+    category: 'stitched-suits',
+    subcategory: 'Ready-made suits',
+    categoryLabel: 'Stitched Suits',
+    productType: 'Stitched',
+    description: '',
+    images: [IMAGES.stitchedBlush],
+    price: 9990,
+    discountPrice: 7990,
+    discountPercent: 20,
+    fabric: 'Chanderi Silk',
+    occasion: 'Festive',
+    workType: 'Zari',
+    colors: [{ name: 'Blush Pink', hex: '#E3B4B8', image: IMAGES.stitchedBlush }],
+    sizes: ['XS', 'S', 'M', 'L', 'XL'],
+    stockQuantity: 15,
+    specifications: {
+      craftsmanship: 'Hand-finished zari neckline border with mulmul lining',
+      care: 'Dry Clean Only',
+      deliveryEstimate: 'Dispatches within 3–5 business days',
+      customTailoringSupported: false,
+      piecesCount: 3,
+      bottomIncluded: true,
+      dupattaIncluded: true,
+      fabricComposition: '100% Pure Silk Blend',
+      fabricLength: 'Kurta: 2.5m · Bottom: 2.5m · Dupatta: 2.5m',
+      embroideryDetails: 'Antique zari floral border',
+    },
+    rating: 4.8,
+    reviewCount: 0,
+    salesCount: 0,
+    featuredStatus: false,
+    bestSeller: false,
+    isNewArrival: true,
+    activeStatus: true,
+  };
+}
+
+function toLocalDatetimeInput(ms?: number): string {
+  if (!ms) return '';
+  const d = new Date(ms);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+export const AdminProductsInventoryPanel: React.FC<{
+  mode: 'products' | 'inventory';
+  openCreateSignal?: number;
+}> = ({ mode, openCreateSignal = 0 }) => {
+  const {
+    userProfile,
+    products,
+    inventoryVariants,
+    isUsingSeedFallback,
+    seedDatabaseNow,
+    navigateToProduct,
+    logAdminActivity,
+    sendOrderNotification,
+    showToast,
+  } = useStore();
+
+  const canFullProductCrud =
+    userProfile.adminRole === 'Super Admin' || userProfile.adminRole === 'Product Manager';
+
+  // --- Product Catalogue States ---
+  const [searchTerm, setSearchTerm] = useState('');
+  const [categoryFilter, setCategoryFilter] = useState<string>('all');
+  const [stockStatusFilter, setStockStatusFilter] = useState<'all' | 'in_stock' | 'low_stock' | 'out_of_stock'>('all');
+  const [currentPage, setCurrentPage] = useState(1);
+
+  const [editingProduct, setEditingProduct] = useState<Product | null>(null);
+  const [originalProductSnapshot, setOriginalProductSnapshot] = useState<Product | null>(null);
+  const [isNewProduct, setIsNewProduct] = useState(false);
+  const [formError, setFormError] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [uploadingImages, setUploadingImages] = useState(false);
+  const [newImageUrl, setNewImageUrl] = useState('');
+  const [newColorName, setNewColorName] = useState('');
+  const [newColorHex, setNewColorHex] = useState('#5A1424');
+
+  // --- Bulk Import Modal States ---
+  const [bulkOpen, setBulkOpen] = useState(false);
+  const [bulkParsing, setBulkParsing] = useState(false);
+  const [bulkCommitting, setBulkCommitting] = useState(false);
+  const [bulkValidProducts, setBulkValidProducts] = useState<Product[]>([]);
+  const [bulkErrors, setBulkErrors] = useState<string[]>([]);
+
+  // --- Inventory & Ledger States ---
+  const [stockHistory, setStockHistory] = useState<StockHistoryEntry[]>([]);
+  const [invSearch, setInvSearch] = useState('');
+  const [invFilter, setInvFilter] = useState<'all' | 'low' | 'out'>('all');
+  const [adjustingVariant, setAdjustingVariant] = useState<InventoryVariant | null>(null);
+  const [adjustQty, setAdjustQty] = useState<number>(0);
+  const [adjustThreshold, setAdjustThreshold] = useState<number>(5);
+  const [adjustReason, setAdjustReason] = useState('');
+  const [savingAdjust, setSavingAdjust] = useState(false);
+
+  useEffect(() => {
+    const unsub = adminService.subscribeStockHistory(setStockHistory);
+    return () => unsub();
+  }, []);
+
+  useEffect(() => {
+    if (openCreateSignal > 0 && canFullProductCrud) {
+      setIsNewProduct(true);
+      setOriginalProductSnapshot(null);
+      setEditingProduct(createBlankProduct());
+      setFormError('');
+    }
+  }, [openCreateSignal, canFullProductCrud]);
+
+  const productLookup = useMemo(() => new Map(products.map((p) => [p.id, p])), [products]);
+
+  const filteredProducts = useMemo(() => {
+    const q = searchTerm.trim().toLowerCase();
+    return products.filter((p) => {
+      if (q) {
+        const match =
+          p.name.toLowerCase().includes(q) ||
+          p.sku.toLowerCase().includes(q) ||
+          p.subcategory.toLowerCase().includes(q) ||
+          p.fabric.toLowerCase().includes(q);
+        if (!match) return false;
+      }
+      if (categoryFilter !== 'all' && p.category !== categoryFilter) return false;
+      if (stockStatusFilter === 'in_stock' && p.stockQuantity <= 0) return false;
+      if (stockStatusFilter === 'low_stock' && (p.stockQuantity <= 0 || p.stockQuantity > 10)) return false;
+      if (stockStatusFilter === 'out_of_stock' && p.stockQuantity > 0) return false;
+      return true;
+    });
+  }, [products, searchTerm, categoryFilter, stockStatusFilter]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredProducts.length / PAGE_SIZE));
+  const paginatedProducts = useMemo(() => {
+    const safePage = Math.min(currentPage, totalPages);
+    const start = (safePage - 1) * PAGE_SIZE;
+    return filteredProducts.slice(start, start + PAGE_SIZE);
+  }, [filteredProducts, currentPage, totalPages]);
+
+  const filteredVariants = useMemo(() => {
+    const q = invSearch.trim().toLowerCase();
+    return inventoryVariants.filter((v) => {
+      const parent = productLookup.get(v.productId);
+      if (q) {
+        const match =
+          v.sku.toLowerCase().includes(q) ||
+          v.size.toLowerCase().includes(q) ||
+          v.colorName.toLowerCase().includes(q) ||
+          (parent?.name.toLowerCase().includes(q) ?? false);
+        if (!match) return false;
+      }
+      const threshold = v.lowStockThreshold ?? 5;
+      if (invFilter === 'low' && (v.stockQuantity <= 0 || v.stockQuantity > threshold)) return false;
+      if (invFilter === 'out' && v.stockQuantity > 0) return false;
+      return true;
+    });
+  }, [inventoryVariants, productLookup, invSearch, invFilter]);
+
+  const openCreateModal = () => {
+    setIsNewProduct(true);
+    setOriginalProductSnapshot(null);
+    setEditingProduct(createBlankProduct());
+    setFormError('');
+  };
+
+  const openEditModal = (product: Product) => {
+    setIsNewProduct(false);
+    const clone = JSON.parse(JSON.stringify(product)) as Product;
+    setOriginalProductSnapshot(product);
+    setEditingProduct(clone);
+    setFormError('');
+  };
+
+  const handleDuplicateProduct = (product: Product) => {
+    const clone = JSON.parse(JSON.stringify(product)) as Product;
+    const copySuffix = Math.floor(100 + Math.random() * 899);
+    clone.id = `swg-${Date.now()}`;
+    clone.sku = `${product.sku}-COPY-${copySuffix}`.slice(0, 32);
+    clone.slug = `${product.slug}-copy-${copySuffix}`;
+    clone.name = `${product.name} (Copy)`;
+    clone.salesCount = 0;
+    clone.soldQuantity = 0;
+    clone.reservedQuantity = 0;
+    clone.activeStatus = false;
+    setIsNewProduct(true);
+    setOriginalProductSnapshot(null);
+    setEditingProduct(clone);
+    setFormError('');
+  };
+
+  const handleFilesUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (!editingProduct || !e.target.files?.length) return;
+    setUploadingImages(true);
+    setFormError('');
+    try {
+      const files = Array.from(e.target.files).slice(0, 6);
+      const encoded: string[] = [];
+      for (const file of files) {
+        const compressed = await compressImageFile(file);
+        encoded.push(compressed);
+      }
+      setEditingProduct((prev) =>
+        prev
+          ? {
+              ...prev,
+              images: [...prev.images, ...encoded].slice(0, 8),
+            }
+          : prev
+      );
+      showToast(`Uploaded ${encoded.length} compressed product image(s).`, 'success');
+    } catch {
+      setFormError('Could not process one or more selected image files.');
+    } finally {
+      setUploadingImages(false);
+      e.target.value = '';
+    }
+  };
+
+  const handleSaveProduct = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingProduct) return;
+
+    const p = editingProduct;
+    if (!p.name.trim() || p.name.trim().length < 3) {
+      setFormError('Product name must be at least 3 characters.');
+      return;
+    }
+    if (!/^[A-Za-z0-9-]+$/.test(p.sku.trim())) {
+      setFormError('SKU must contain only letters, numbers, and hyphens (e.g. SWG-ST-201).');
+      return;
+    }
+    if (!p.subtitle.trim() || p.description.trim().length < 10) {
+      setFormError('Please provide a subtitle and description (at least 10 characters).');
+      return;
+    }
+    if (p.price <= 0 || p.discountPrice <= 0 || p.discountPrice > p.price) {
+      setFormError('Selling price must be greater than ₹0 and less than or equal to Original MRP.');
+      return;
+    }
+    if (p.images.length === 0) {
+      setFormError('Please upload or select at least 1 product image.');
+      return;
+    }
+    if (p.sizes.length === 0 || p.colors.length === 0) {
+      setFormError('Please select at least 1 size/yardage option and 1 colour.');
+      return;
+    }
+
+    const discountPercent = Math.max(0, Math.round(((p.price - p.discountPrice) / p.price) * 100));
+    const cleanSlug =
+      p.slug.trim() ||
+      p.name
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-+|-+$/g, '');
+
+    const categoryLabelMap: Record<Product['category'], string> = {
+      'stitched-suits': 'Stitched Suits',
+      'unstitched-suits': 'Unstitched Suits',
+      'indo-western': 'Indo-Western',
+      'designer-suits': 'Designer Suits',
+      'party-wear': 'Party Wear',
+      'festive-collection': 'Festive Collection',
+      'casual-wear': 'Casual Wear',
+    };
+
+    const payload: Product = {
+      ...p,
+      sku: p.sku.trim().toUpperCase(),
+      slug: cleanSlug,
+      name: p.name.trim(),
+      subtitle: p.subtitle.trim(),
+      categoryLabel: categoryLabelMap[p.category],
+      discountPercent,
+      costPrice: typeof p.costPrice === 'number' && p.costPrice > 0 ? p.costPrice : undefined,
+      scheduledPublishAtMs:
+        typeof p.scheduledPublishAtMs === 'number' && p.scheduledPublishAtMs > 0
+          ? p.scheduledPublishAtMs
+          : undefined,
+      colors: p.colors.map((c, idx) => ({
+        ...c,
+        image: c.image || p.images[idx % p.images.length] || p.images[0],
+      })),
+    };
+
+    setSaving(true);
+    setFormError('');
+    try {
+      await firestoreService.upsertProduct(payload, isNewProduct);
+      await logAdminActivity({
+        action: isNewProduct ? 'Created Product' : 'Updated Product',
+        module: 'Products',
+        relatedId: payload.id,
+        relatedLabel: `${payload.sku} · ${payload.name}`,
+        previousValue: originalProductSnapshot
+          ? `Price ₹${originalProductSnapshot.discountPrice}, Stock ${originalProductSnapshot.stockQuantity}`
+          : undefined,
+        updatedValue: `Price ₹${payload.discountPrice}, Stock ${payload.stockQuantity}, Active: ${payload.activeStatus}`,
+      });
+      showToast(
+        isNewProduct
+          ? `${payload.name} saved to SWARGRANI catalogue.`
+          : `${payload.name} updated in Firestore.`,
+        'success'
+      );
+      setEditingProduct(null);
+    } catch (err) {
+      setFormError(err instanceof Error ? err.message : 'Unable to save product to Firestore.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleDelete = async (product: Product) => {
+    try {
+      await firestoreService.deleteProduct(product.id);
+      await logAdminActivity({
+        action: 'Deleted Product',
+        module: 'Products',
+        relatedId: product.id,
+        relatedLabel: `${product.sku} · ${product.name}`,
+      });
+      showToast(`Deleted ${product.name} from Firestore.`, 'info');
+    } catch {
+      showToast('Failed to delete product. Check role permissions.', 'error');
+    }
+  };
+
+  const handleTogglePublish = async (product: Product) => {
+    try {
+      await firestoreService.patchProduct(product.id, { activeStatus: !product.activeStatus });
+      await logAdminActivity({
+        action: !product.activeStatus ? 'Published Product' : 'Unpublished Product',
+        module: 'Products',
+        relatedId: product.id,
+        relatedLabel: product.sku,
+        previousValue: String(product.activeStatus),
+        updatedValue: String(!product.activeStatus),
+      });
+      showToast(
+        !product.activeStatus
+          ? `${product.name} is now published live.`
+          : `${product.name} unpublished from storefront.`,
+        'success'
+      );
+    } catch {
+      showToast('Failed to update publish status.', 'error');
+    }
+  };
+
+  const handleToggleBestSeller = async (product: Product) => {
+    try {
+      await firestoreService.patchProduct(product.id, { bestSeller: !product.bestSeller });
+      showToast('Best seller flag updated.', 'info');
+    } catch {
+      showToast('Failed to update best seller status.', 'error');
+    }
+  };
+
+  const handleBulkFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setBulkParsing(true);
+    try {
+      const result = await parseBulkProductFile(file);
+      setBulkValidProducts(result.validProducts);
+      setBulkErrors(result.errors);
+    } catch {
+      setBulkValidProducts([]);
+      setBulkErrors(['Unable to parse uploaded spreadsheet. Use the provided .xlsx template.']);
+    } finally {
+      setBulkParsing(false);
+      e.target.value = '';
+    }
+  };
+
+  const handleCommitBulkImport = async () => {
+    if (bulkValidProducts.length === 0) return;
+    setBulkCommitting(true);
+    try {
+      const imported = await adminService.bulkImportProducts(bulkValidProducts, userProfile.email);
+      await logAdminActivity({
+        action: 'Bulk Product Import',
+        module: 'Products',
+        relatedLabel: `${imported} products`,
+        updatedValue: bulkValidProducts.map((p) => p.sku).slice(0, 10).join(', '),
+      });
+      showToast(`Imported ${imported} products and initialized variant inventory.`, 'success');
+      setBulkValidProducts([]);
+      setBulkErrors([]);
+      setBulkOpen(false);
+    } catch {
+      showToast('Bulk import failed. Ensure all SKUs are unique and valid.', 'error');
+    } finally {
+      setBulkCommitting(false);
+    }
+  };
+
+  const openAdjustModal = (variant: InventoryVariant) => {
+    setAdjustingVariant(variant);
+    setAdjustQty(variant.stockQuantity);
+    setAdjustThreshold(variant.lowStockThreshold ?? 5);
+    setAdjustReason('');
+  };
+
+  const handleSaveVariantAdjustment = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!adjustingVariant) return;
+    setSavingAdjust(true);
+    try {
+      const parentProduct = productLookup.get(adjustingVariant.productId);
+      const siblings = inventoryVariants.filter((v) => v.productId === adjustingVariant.productId);
+      await adminService.adjustVariantStockAtomic({
+        variant: adjustingVariant,
+        product: parentProduct,
+        nextQty: adjustQty,
+        lowStockThreshold: adjustThreshold,
+        reason: adjustReason || 'Manual inventory reconciliation',
+        actorEmail: userProfile.email,
+        allVariantsForProduct: siblings,
+      });
+
+      await logAdminActivity({
+        action: 'Stock Adjusted',
+        module: 'Inventory',
+        relatedId: adjustingVariant.id,
+        relatedLabel: `${adjustingVariant.sku} (${adjustingVariant.size} / ${adjustingVariant.colorName})`,
+        previousValue: String(adjustingVariant.stockQuantity),
+        updatedValue: String(adjustQty),
+      });
+
+      if (adjustQty <= adjustThreshold && parentProduct) {
+        await sendOrderNotification({
+          event: 'low_stock_alert',
+          recipientEmail: userProfile.email,
+          subject: `Low Stock Alert: ${parentProduct.name} (${adjustingVariant.sku})`,
+          message: `Variant ${adjustingVariant.size} · ${adjustingVariant.colorName} now has ${adjustQty} unit(s) available (threshold: ${adjustThreshold}).`,
+        });
+      }
+
+      showToast(`Updated stock for ${adjustingVariant.sku} to ${adjustQty} unit(s).`, 'success');
+      setAdjustingVariant(null);
+    } catch {
+      showToast('Failed to update variant stock.', 'error');
+    } finally {
+      setSavingAdjust(false);
+    }
+  };
+
+  if (mode === 'inventory') {
+    const totalAvailableUnits = inventoryVariants.reduce((s, v) => s + v.stockQuantity, 0);
+    const totalReservedUnits = inventoryVariants.reduce((s, v) => s + (v.reservedQuantity ?? 0), 0);
+    const totalSoldUnits = inventoryVariants.reduce((s, v) => s + (v.soldQuantity ?? 0), 0);
+    const lowStockVariants = inventoryVariants.filter((v) => {
+      const t = v.lowStockThreshold ?? 5;
+      return v.stockQuantity > 0 && v.stockQuantity <= t;
+    }).length;
+    const outOfStockVariants = inventoryVariants.filter((v) => v.stockQuantity <= 0).length;
+
+    return (
+      <div className="space-y-6">
+        {/* Inventory KPI Summary */}
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+          {[
+            { label: 'Tracked SKUs', value: inventoryVariants.length, tone: 'text-[#1F1718]' },
+            { label: 'Available Units', value: totalAvailableUnits, tone: 'text-[#1F5132]' },
+            { label: 'Reserved (COD)', value: totalReservedUnits, tone: 'text-[#8B5E1A]' },
+            { label: 'Sold Units', value: totalSoldUnits, tone: 'text-[#5A1424]' },
+            { label: 'Low Stock Variants', value: lowStockVariants, tone: 'text-[#8B5E1A]' },
+            { label: 'Out of Stock', value: outOfStockVariants, tone: 'text-[#8B1E2B]' },
+          ].map((stat) => (
+            <div key={stat.label} className="bg-white border border-[#E5DACB] rounded-xl p-4">
+              <p className="text-[11px] uppercase tracking-wider text-[#6B5D5F] font-semibold">
+                {stat.label}
+              </p>
+              <p className={`mt-1 font-serif text-2xl font-bold tabular-nums ${stat.tone}`}>
+                {stat.value.toLocaleString('en-IN')}
+              </p>
+            </div>
+          ))}
+        </div>
+
+        {/* Filter Bar */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="relative flex-1 max-w-md">
+            <Search className="w-4 h-4 text-[#6B5D5F] absolute left-3 top-1/2 -translate-y-1/2" />
+            <input
+              type="search"
+              value={invSearch}
+              onChange={(e) => setInvSearch(e.target.value)}
+              placeholder="Search SKU, garment name, size or colour..."
+              className="w-full min-h-[40px] pl-9 pr-3 bg-white border border-[#E5DACB] rounded-lg text-xs"
+            />
+          </div>
+
+          <div className="flex items-center gap-2 text-xs">
+            {(
+              [
+                { id: 'all', label: `All Variants (${inventoryVariants.length})` },
+                { id: 'low', label: `Low Stock (${lowStockVariants})` },
+                { id: 'out', label: `Out of Stock (${outOfStockVariants})` },
+              ] as const
+            ).map((btn) => (
+              <button
+                key={btn.id}
+                type="button"
+                onClick={() => setInvFilter(btn.id)}
+                className={`px-3.5 py-2 rounded-lg border font-semibold ${
+                  invFilter === btn.id
+                    ? 'bg-[#5A1424] text-[#FAF7F2] border-[#5A1424]'
+                    : 'bg-white text-[#3B2E30] border-[#E5DACB]'
+                }`}
+              >
+                {btn.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Variant Inventory Table */}
+        <div className="bg-white border border-[#E5DACB] rounded-xl overflow-hidden shadow-xs">
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr className="bg-[#F3EDE2] border-b border-[#E5DACB] text-[11px] uppercase tracking-wider text-[#5A1424]">
+                  <th className="py-3.5 px-4">Product &amp; SKU</th>
+                  <th className="py-3.5 px-3">Variant (Size / Colour)</th>
+                  <th className="py-3.5 px-3 text-right">Available</th>
+                  <th className="py-3.5 px-3 text-right">Reserved</th>
+                  <th className="py-3.5 px-3 text-right">Sold</th>
+                  <th className="py-3.5 px-3">Health</th>
+                  <th className="py-3.5 px-4 text-right">Adjust</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#E9DFD0]">
+                {filteredVariants.length === 0 ? (
+                  <tr>
+                    <td colSpan={7} className="py-10 text-center text-[#6B5D5F]">
+                      No inventory variants match the selected filter.
+                    </td>
+                  </tr>
+                ) : (
+                  filteredVariants.slice(0, 80).map((variant) => {
+                    const parent = productLookup.get(variant.productId);
+                    const threshold = variant.lowStockThreshold ?? 5;
+                    const isOut = variant.stockQuantity <= 0;
+                    const isLow = !isOut && variant.stockQuantity <= threshold;
+                    return (
+                      <tr key={variant.id} className="hover:bg-[#FAF7F2]">
+                        <td className="py-3 px-4">
+                          <p className="font-semibold text-[#1F1718]">
+                            {parent?.name || variant.productId}
+                          </p>
+                          <p className="text-[11px] text-[#6B5D5F] tabular-nums">
+                            {variant.sku} · {parent?.productType || 'Apparel'}
+                          </p>
+                        </td>
+                        <td className="py-3 px-3">
+                          <span className="font-medium text-[#1F1718]">{variant.size}</span>
+                          <span className="text-[#6B5D5F]"> · {variant.colorName}</span>
+                        </td>
+                        <td className="py-3 px-3 text-right font-bold tabular-nums text-[#1F1718]">
+                          {variant.stockQuantity}
+                        </td>
+                        <td className="py-3 px-3 text-right tabular-nums text-[#8B5E1A]">
+                          {variant.reservedQuantity ?? 0}
+                        </td>
+                        <td className="py-3 px-3 text-right tabular-nums text-[#5A1424]">
+                          {variant.soldQuantity ?? 0}
+                        </td>
+                        <td className="py-3 px-3">
+                          {isOut ? (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#F6EAEC] text-[#8B1E2B] font-semibold text-[11px]">
+                              <AlertTriangle className="w-3 h-3" /> Out of Stock
+                            </span>
+                          ) : isLow ? (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#FDF4E7] text-[#8B5E1A] font-semibold text-[11px]">
+                              <AlertCircle className="w-3 h-3" /> Low (&le;{threshold})
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#EAF4EE] text-[#1F5132] font-semibold text-[11px]">
+                              <PackageCheck className="w-3 h-3" /> Healthy
+                            </span>
+                          )}
+                        </td>
+                        <td className="py-3 px-4 text-right">
+                          <button
+                            type="button"
+                            onClick={() => openAdjustModal(variant)}
+                            className="px-3 py-1.5 rounded-md border border-[#E5DACB] hover:border-[#5A1424] font-semibold text-[#5A1424]"
+                          >
+                            Adjust Stock
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        {/* Immutable Stock History Ledger */}
+        <div className="bg-white border border-[#E5DACB] rounded-xl overflow-hidden shadow-xs">
+          <div className="px-5 py-4 border-b border-[#E5DACB] bg-[#F3EDE2]/60 flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <History className="w-4 h-4 text-[#5A1424]" />
+              <h3 className="font-serif text-lg font-semibold text-[#1F1718]">
+                Stock Movement Ledger
+              </h3>
+            </div>
+            <span className="text-[11px] text-[#6B5D5F]">
+              Immutable audit trail across checkout, cancellations, returns &amp; manual edits
+            </span>
+          </div>
+          <div className="overflow-x-auto max-h-80">
+            <table className="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr className="bg-[#FAF7F2] border-b border-[#E5DACB] text-[11px] uppercase tracking-wider text-[#6B5D5F]">
+                  <th className="py-2.5 px-4">Timestamp</th>
+                  <th className="py-2.5 px-3">SKU &amp; Variant</th>
+                  <th className="py-2.5 px-3">Event</th>
+                  <th className="py-2.5 px-3 text-right">Change</th>
+                  <th className="py-2.5 px-3">Reason / Reference</th>
+                  <th className="py-2.5 px-4">Actor</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#E9DFD0]">
+                {stockHistory.length === 0 ? (
+                  <tr>
+                    <td colSpan={6} className="py-8 text-center text-[#6B5D5F]">
+                      No stock movements recorded yet.
+                    </td>
+                  </tr>
+                ) : (
+                  stockHistory.map((h) => (
+                    <tr key={h.id}>
+                      <td className="py-2.5 px-4 tabular-nums text-[11px] text-[#6B5D5F]">
+                        {new Date(h.createdAtMs).toLocaleString('en-IN', {
+                          day: '2-digit',
+                          month: 'short',
+                          hour: '2-digit',
+                          minute: '2-digit',
+                        })}
+                      </td>
+                      <td className="py-2.5 px-3">
+                        <span className="font-semibold text-[#1F1718]">{h.sku}</span>
+                        <span className="text-[#6B5D5F]">
+                          {' '}
+                          ({h.size} · {h.colorName})
+                        </span>
+                      </td>
+                      <td className="py-2.5 px-3 font-medium text-[#5A1424]">{h.changeType}</td>
+                      <td className="py-2.5 px-3 text-right tabular-nums font-bold">
+                        <span className={h.delta >= 0 ? 'text-[#1F5132]' : 'text-[#8B1E2B]'}>
+                          {h.delta >= 0 ? `+${h.delta}` : h.delta}
+                        </span>{' '}
+                        <span className="text-[11px] font-normal text-[#6B5D5F]">
+                          ({h.previousQty} &rarr; {h.newQty})
+                        </span>
+                      </td>
+                      <td className="py-2.5 px-3 text-[#3B2E30]">
+                        {h.reason}
+                        {h.orderNumber ? ` (${h.orderNumber})` : ''}
+                      </td>
+                      <td className="py-2.5 px-4 text-[11px] text-[#6B5D5F]">{h.actorEmail}</td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        {/* Adjust Variant Stock Modal */}
+        {adjustingVariant && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+            <div
+              onClick={() => setAdjustingVariant(null)}
+              className="fixed inset-0 bg-[#1F1718]/55 backdrop-blur-xs"
+            />
+            <form
+              onSubmit={handleSaveVariantAdjustment}
+              className="relative z-10 w-full max-w-md bg-[#FAF7F2] border border-[#C8A464]/50 rounded-xl shadow-2xl p-6 space-y-4 text-xs"
+            >
+              <div className="flex items-center justify-between pb-3 border-b border-[#E5DACB]">
+                <div>
+                  <h3 className="font-serif text-xl font-semibold text-[#1F1718]">
+                    Adjust Variant Stock
+                  </h3>
+                  <p className="text-[11px] text-[#6B5D5F]">
+                    {adjustingVariant.sku} · {adjustingVariant.size} · {adjustingVariant.colorName}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setAdjustingVariant(null)}
+                  className="text-[#6B5D5F] font-semibold"
+                >
+                  Close
+                </button>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="font-semibold text-[#1F1718]">Available Stock Qty</label>
+                  <input
+                    type="number"
+                    min={0}
+                    value={adjustQty}
+                    onChange={(e) => setAdjustQty(Math.max(0, Number(e.target.value)))}
+                    className="mt-1 w-full min-h-[40px] px-3 bg-white border border-[#E5DACB] rounded-md tabular-nums"
+                  />
+                </div>
+                <div>
+                  <label className="font-semibold text-[#1F1718]">Low Stock Alert At</label>
+                  <input
+                    type="number"
+                    min={1}
+                    value={adjustThreshold}
+                    onChange={(e) => setAdjustThreshold(Math.max(1, Number(e.target.value)))}
+                    className="mt-1 w-full min-h-[40px] px-3 bg-white border border-[#E5DACB] rounded-md tabular-nums"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="font-semibold text-[#1F1718]">Audit Reason *</label>
+                <input
+                  type="text"
+                  required
+                  value={adjustReason}
+                  onChange={(e) => setAdjustReason(e.target.value)}
+                  placeholder="e.g. Fresh atelier batch received from New Market workshop"
+                  className="mt-1 w-full min-h-[40px] px-3 bg-white border border-[#E5DACB] rounded-md"
+                />
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setAdjustingVariant(null)}
+                  className="px-4 py-2 rounded-md border border-[#E5DACB] bg-white font-semibold"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingAdjust}
+                  className="inline-flex items-center gap-2 px-5 py-2 rounded-md bg-[#5A1424] text-[#FAF7F2] font-semibold"
+                >
+                  {savingAdjust && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                  <span>Commit Stock Update</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  // --- Products Mode ---
+  const subcatOptions =
+    editingProduct && editingProduct.category in CATEGORY_TAXONOMY
+      ? CATEGORY_TAXONOMY[editingProduct.category as keyof typeof CATEGORY_TAXONOMY].subcategories
+      : ['Designer suits', 'Party wear suits', 'Festive wear', 'Casual wear'];
+
+  return (
+    <div className="space-y-5">
+      {/* Toolbar */}
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-2.5 flex-1">
+          <div className="relative flex-1 min-w-[220px] max-w-sm">
+            <Search className="w-4 h-4 text-[#6B5D5F] absolute left-3 top-1/2 -translate-y-1/2" />
+            <input
+              type="search"
+              value={searchTerm}
+              onChange={(e) => {
+                setSearchTerm(e.target.value);
+                setCurrentPage(1);
+              }}
+              placeholder="Search name, SKU, fabric..."
+              className="w-full min-h-[40px] pl-9 pr-3 bg-white border border-[#E5DACB] rounded-lg text-xs"
+            />
+          </div>
+
+          <select
+            value={categoryFilter}
+            onChange={(e) => {
+              setCategoryFilter(e.target.value);
+              setCurrentPage(1);
+            }}
+            className="min-h-[40px] px-3 bg-white border border-[#E5DACB] rounded-lg text-xs"
+          >
+            <option value="all">All Categories</option>
+            <option value="stitched-suits">Stitched Suits</option>
+            <option value="unstitched-suits">Unstitched Suits</option>
+            <option value="indo-western">Indo-Western</option>
+            <option value="designer-suits">Designer Suits</option>
+            <option value="party-wear">Party Wear</option>
+            <option value="festive-collection">Festive Collection</option>
+            <option value="casual-wear">Casual Wear</option>
+          </select>
+
+          <select
+            value={stockStatusFilter}
+            onChange={(e) => {
+              setStockStatusFilter(e.target.value as typeof stockStatusFilter);
+              setCurrentPage(1);
+            }}
+            className="min-h-[40px] px-3 bg-white border border-[#E5DACB] rounded-lg text-xs"
+          >
+            <option value="all">All Stock States</option>
+            <option value="in_stock">In Stock (&gt;0)</option>
+            <option value="low_stock">Low Stock (&le;10)</option>
+            <option value="out_of_stock">Out of Stock (0)</option>
+          </select>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2.5">
+          {isUsingSeedFallback && (
+            <button
+              type="button"
+              onClick={seedDatabaseNow}
+              className="inline-flex items-center gap-2 min-h-[40px] px-4 py-2 bg-[#C8A464] text-[#1F1718] text-xs font-semibold rounded-md"
+            >
+              <Database className="w-4 h-4" />
+              <span>Seed Catalogue</span>
+            </button>
+          )}
+          {canFullProductCrud && (
+            <>
+              <button
+                type="button"
+                onClick={() => setBulkOpen(true)}
+                className="inline-flex items-center gap-2 min-h-[40px] px-4 py-2 border border-[#C8A464] bg-white hover:bg-[#F3EDE2] text-[#1F1718] text-xs font-semibold rounded-md"
+              >
+                <FileSpreadsheet className="w-4 h-4 text-[#5A1424]" />
+                <span>Bulk Import (.xlsx/.csv)</span>
+              </button>
+              <button
+                type="button"
+                onClick={openCreateModal}
+                className="inline-flex items-center gap-2 min-h-[40px] px-5 py-2 bg-[#5A1424] hover:bg-[#440D19] text-[#FAF7F2] text-xs font-semibold uppercase tracking-wider rounded-md"
+              >
+                <Plus className="w-4 h-4" />
+                <span>Add Product</span>
+              </button>
+            </>
+          )}
+        </div>
+      </div>
+
+      {!canFullProductCrud && (
+        <div className="p-3 rounded-lg bg-[#F3EDE2] border border-[#E5DACB] text-xs text-[#5A1424] flex items-center gap-2">
+          <Boxes className="w-4 h-4 shrink-0" />
+          <span>
+            Signed in as <strong>{userProfile.adminRole}</strong>. Use the{' '}
+            <strong>Inventory &amp; Ledger</strong> section to adjust variant stock levels. Full
+            catalogue edits require Product Manager or Super Admin permissions.
+          </span>
+        </div>
+      )}
+
+      {/* Products Table */}
+      <div className="bg-white border border-[#E5DACB] rounded-xl overflow-hidden shadow-xs">
+        <div className="overflow-x-auto">
+          <table className="w-full text-left border-collapse text-xs">
+            <thead>
+              <tr className="bg-[#F3EDE2] border-b border-[#E5DACB] text-[11px] uppercase tracking-wider text-[#5A1424]">
+                <th className="py-3.5 px-4 font-semibold">Product</th>
+                <th className="py-3.5 px-3 font-semibold">Category</th>
+                <th className="py-3.5 px-3 font-semibold">Pricing (INR)</th>
+                <th className="py-3.5 px-3 font-semibold">Stock</th>
+                <th className="py-3.5 px-3 font-semibold">Merchandising</th>
+                <th className="py-3.5 px-3 font-semibold">Visibility</th>
+                <th className="py-3.5 px-4 font-semibold text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[#E9DFD0]">
+              {paginatedProducts.map((product) => {
+                const isScheduledFuture =
+                  typeof product.scheduledPublishAtMs === 'number' &&
+                  product.scheduledPublishAtMs > Date.now();
+                return (
+                  <tr key={product.id} className="hover:bg-[#FAF7F2]">
+                    <td className="py-3.5 px-4">
+                      <div className="flex items-center gap-3 min-w-[220px]">
+                        <div className="w-12 h-14 rounded-md overflow-hidden bg-[#F3EDE2] shrink-0">
+                          <ResilientImage
+                            src={product.images[0]}
+                            alt={product.name}
+                            className="w-full h-full object-cover object-top"
+                          />
+                        </div>
+                        <div>
+                          <button
+                            type="button"
+                            onClick={() => navigateToProduct(product.slug)}
+                            className="font-serif text-base font-semibold text-[#1F1718] hover:text-[#5A1424] text-left"
+                          >
+                            {product.name}
+                          </button>
+                          <p className="text-[11px] text-[#6B5D5F] tabular-nums">
+                            {product.sku} · {product.productType} · {product.fabric}
+                          </p>
+                        </div>
+                      </div>
+                    </td>
+
+                    <td className="py-3.5 px-3 whitespace-nowrap">
+                      <p className="font-medium text-[#1F1718]">{product.categoryLabel}</p>
+                      <p className="text-[11px] text-[#6B5D5F]">{product.subcategory}</p>
+                    </td>
+
+                    <td className="py-3.5 px-3 whitespace-nowrap tabular-nums">
+                      <p className="font-semibold text-[#1F1718]">
+                        {formatInr(product.discountPrice)}
+                      </p>
+                      <p className="text-[11px] text-[#6B5D5F]">
+                        MRP {formatInr(product.price)} ({product.discountPercent}% off)
+                      </p>
+                      {typeof product.costPrice === 'number' && (
+                        <p className="text-[10px] text-[#1F5132]">
+                          Cost {formatInr(product.costPrice)}
+                        </p>
+                      )}
+                    </td>
+
+                    <td className="py-3.5 px-3 whitespace-nowrap tabular-nums">
+                      <span
+                        className={`font-bold ${
+                          product.stockQuantity <= 0
+                            ? 'text-[#8B1E2B]'
+                            : product.stockQuantity <= 10
+                              ? 'text-[#8B5E1A]'
+                              : 'text-[#1F5132]'
+                        }`}
+                      >
+                        {product.stockQuantity} units
+                      </span>
+                      <p className="text-[11px] text-[#6B5D5F]">
+                        Sold: {product.salesCount}
+                      </p>
+                    </td>
+
+                    <td className="py-3.5 px-3 whitespace-nowrap">
+                      <button
+                        type="button"
+                        disabled={!canFullProductCrud}
+                        onClick={() => handleToggleBestSeller(product)}
+                        className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md border text-[11px] font-semibold disabled:opacity-60 ${
+                          product.bestSeller
+                            ? 'bg-[#C8A464]/25 border-[#C8A464] text-[#5A1424]'
+                            : 'border-[#E5DACB] text-[#6B5D5F]'
+                        }`}
+                      >
+                        <Star
+                          className={`w-3 h-3 ${
+                            product.bestSeller ? 'fill-[#C8A464] text-[#C8A464]' : ''
+                          }`}
+                        />
+                        <span>{product.bestSeller ? 'Best Seller' : 'Standard'}</span>
+                      </button>
+                    </td>
+
+                    <td className="py-3.5 px-3 whitespace-nowrap">
+                      <div className="space-y-1">
+                        <button
+                          type="button"
+                          disabled={!canFullProductCrud}
+                          onClick={() => handleTogglePublish(product)}
+                          className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border text-[11px] font-semibold disabled:opacity-60 ${
+                            product.activeStatus
+                              ? 'bg-[#EAF4EE] border-[#1F5132]/30 text-[#1F5132]'
+                              : 'bg-[#F6EAEC] border-[#8B1E2B]/30 text-[#8B1E2B]'
+                          }`}
+                        >
+                          {product.activeStatus ? (
+                            <>
+                              <Eye className="w-3 h-3" />
+                              <span>Published</span>
+                            </>
+                          ) : (
+                            <>
+                              <EyeOff className="w-3 h-3" />
+                              <span>Draft</span>
+                            </>
+                          )}
+                        </button>
+                        {isScheduledFuture && (
+                          <p className="text-[10px] text-[#8B5E1A] flex items-center gap-1">
+                            <CalendarClock className="w-3 h-3" />
+                            <span>
+                              Go-live:{' '}
+                              {new Date(product.scheduledPublishAtMs!).toLocaleDateString('en-IN')}
+                            </span>
+                          </p>
+                        )}
+                      </div>
+                    </td>
+
+                    <td className="py-3.5 px-4 text-right whitespace-nowrap">
+                      {canFullProductCrud && (
+                        <div className="inline-flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => openEditModal(product)}
+                            aria-label={`Edit ${product.name}`}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md border border-[#E5DACB] hover:border-[#5A1424] text-[#1F1718]"
+                          >
+                            <Edit3 className="w-3.5 h-3.5" />
+                            <span>Edit</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDuplicateProduct(product)}
+                            title="Duplicate product"
+                            aria-label={`Duplicate ${product.name}`}
+                            className="p-1.5 rounded-md border border-[#E5DACB] hover:border-[#C8A464] text-[#5A1424]"
+                          >
+                            <Copy className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDelete(product)}
+                            aria-label={`Delete ${product.name}`}
+                            className="p-1.5 rounded-md border border-[#E5DACB] hover:border-[#8B1E2B] text-[#8B1E2B]"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+
+        {/* Pagination Bar */}
+        {totalPages > 1 && (
+          <div className="px-4 py-3 border-t border-[#E5DACB] bg-[#FAF7F2] flex items-center justify-between text-xs">
+            <span className="text-[#6B5D5F]">
+              Showing {paginatedProducts.length} of {filteredProducts.length} products
+            </span>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                disabled={currentPage <= 1}
+                onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                className="px-3 py-1 rounded border border-[#E5DACB] bg-white disabled:opacity-40"
+              >
+                Prev
+              </button>
+              <span className="font-semibold text-[#5A1424] tabular-nums">
+                Page {currentPage} / {totalPages}
+              </span>
+              <button
+                type="button"
+                disabled={currentPage >= totalPages}
+                onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                className="px-3 py-1 rounded border border-[#E5DACB] bg-white disabled:opacity-40"
+              >
+                Next
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Bulk Product Upload Modal */}
+      {bulkOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div
+            onClick={() => setBulkOpen(false)}
+            className="fixed inset-0 bg-[#1F1718]/55 backdrop-blur-xs"
+          />
+          <div className="relative z-10 w-full max-w-2xl max-h-[90vh] bg-[#FAF7F2] border border-[#C8A464]/50 rounded-xl shadow-2xl flex flex-col overflow-hidden text-xs">
+            <div className="px-6 py-4 border-b border-[#E5DACB] bg-[#F3EDE2]/60 flex items-center justify-between">
+              <div>
+                <h3 className="font-serif text-2xl font-semibold text-[#1F1718]">
+                  Bulk Product Import (.xlsx / .csv)
+                </h3>
+                <p className="text-[11px] text-[#6B5D5F]">
+                  Upload multiple stitched, unstitched, or Indo-Western SKUs in a single validated batch.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setBulkOpen(false)}
+                className="p-2 rounded-full hover:bg-[#E5DACB]/60"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto p-6 space-y-5">
+              <div className="flex flex-wrap items-center justify-between gap-3 p-4 rounded-lg bg-white border border-[#E5DACB]">
+                <div>
+                  <p className="font-semibold text-[#1F1718]">Step 1: Download Sample Template</p>
+                  <p className="text-[11px] text-[#6B5D5F]">
+                    Includes required SKU, Category, MRP, Selling Price, Fabric &amp; Variant columns.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={downloadSampleProductTemplateXlsx}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md border border-[#C8A464] bg-[#F3EDE2] text-[#5A1424] font-semibold"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  <span>Download .xlsx Template</span>
+                </button>
+              </div>
+
+              <label className="flex flex-col items-center justify-center p-6 rounded-xl border-2 border-dashed border-[#C8A464] bg-white hover:bg-[#F3EDE2]/30 cursor-pointer text-center space-y-2">
+                {bulkParsing ? (
+                  <Loader2 className="w-7 h-7 animate-spin text-[#5A1424]" />
+                ) : (
+                  <Upload className="w-7 h-7 text-[#5A1424]" />
+                )}
+                <span className="font-semibold text-[#1F1718]">
+                  Step 2: Select .xlsx, .xls, or .csv Catalogue File
+                </span>
+                <span className="text-[11px] text-[#6B5D5F]">
+                  Rows are validated locally before committing to Firestore.
+                </span>
+                <input
+                  type="file"
+                  accept=".xlsx,.xls,.csv"
+                  onChange={handleBulkFileChange}
+                  className="sr-only"
+                />
+              </label>
+
+              {bulkErrors.length > 0 && (
+                <div className="p-4 rounded-lg bg-[#F6EAEC] border border-[#8B1E2B]/30 text-[#8B1E2B] space-y-1 max-h-40 overflow-y-auto">
+                  <p className="font-semibold">Validation Errors ({bulkErrors.length}):</p>
+                  {bulkErrors.map((err, idx) => (
+                    <p key={idx} className="text-[11px]">
+                      • {err}
+                    </p>
+                  ))}
+                </div>
+              )}
+
+              {bulkValidProducts.length > 0 && (
+                <div className="p-4 rounded-lg bg-[#EAF4EE] border border-[#1F5132]/30 text-[#1F5132] space-y-2">
+                  <p className="font-semibold">
+                    {bulkValidProducts.length} Valid Product(s) Ready to Import
+                  </p>
+                  <div className="max-h-36 overflow-y-auto space-y-1 text-[11px] text-[#1F1718]">
+                    {bulkValidProducts.map((p) => (
+                      <div key={p.id} className="flex justify-between">
+                        <span>
+                          <strong>{p.sku}</strong> — {p.name} ({p.categoryLabel})
+                        </span>
+                        <span className="tabular-nums font-semibold">
+                          {formatInr(p.discountPrice)} · {p.stockQuantity} qty
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <div className="px-6 py-4 border-t border-[#E5DACB] bg-[#F3EDE2]/60 flex justify-end gap-3">
+              <button
+                type="button"
+                onClick={() => setBulkOpen(false)}
+                className="px-4 py-2 rounded-md border border-[#E5DACB] bg-white font-semibold"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={bulkValidProducts.length === 0 || bulkCommitting}
+                onClick={handleCommitBulkImport}
+                className="inline-flex items-center gap-2 px-5 py-2 rounded-md bg-[#5A1424] text-[#FAF7F2] font-semibold disabled:opacity-50"
+              >
+                {bulkCommitting && <Loader2 className="w-4 h-4 animate-spin" />}
+                <span>Import {bulkValidProducts.length} Products</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Add / Edit Product Modal */}
+      {editingProduct && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div
+            onClick={() => setEditingProduct(null)}
+            className="fixed inset-0 bg-[#1F1718]/55 backdrop-blur-xs"
+          />
+
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={isNewProduct ? 'Add New Product' : 'Edit Product'}
+            className="relative z-10 w-full max-w-4xl max-h-[90vh] bg-[#FAF7F2] border border-[#C8A464]/50 rounded-xl shadow-2xl flex flex-col overflow-hidden"
+          >
+            <div className="px-6 py-4 border-b border-[#E5DACB] flex items-center justify-between bg-[#F3EDE2]/60">
+              <h2 className="font-serif text-2xl font-semibold text-[#1F1718]">
+                {isNewProduct ? 'Add New Boutique Ensemble' : `Edit ${editingProduct.name}`}
+              </h2>
+              <button
+                type="button"
+                onClick={() => setEditingProduct(null)}
+                aria-label="Close product form"
+                className="w-9 h-9 rounded-full flex items-center justify-center hover:bg-[#E5DACB]/60"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form
+              id="admin-product-form"
+              onSubmit={handleSaveProduct}
+              className="flex-1 overflow-y-auto p-6 space-y-6 text-xs"
+            >
+              {/* Basic Info */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                <div className="sm:col-span-2">
+                  <label className="font-semibold text-[#1F1718]">Product Name *</label>
+                  <input
+                    type="text"
+                    value={editingProduct.name}
+                    onChange={(e) =>
+                      setEditingProduct({ ...editingProduct, name: e.target.value })
+                    }
+                    placeholder="e.g. Zarina Maroon Velvet Sharara Suit"
+                    className="mt-1 w-full min-h-[40px] px-3 py-2 bg-white border border-[#E5DACB] rounded-md"
+                  />
+                </div>
+
+                <div>
+                  <label className="font-semibold text-[#1F1718]">SKU *</label>
+                  <input
+                    type="text"
+                    value={editingProduct.sku}
+                    onChange={(e) =>
+                      setEditingProduct({ ...editingProduct, sku: e.target.value })
+                    }
+                    placeholder="SWG-ST-201"
+                    className="mt-1 w-full min-h-[40px] px-3 py-2 bg-white border border-[#E5DACB] rounded-md uppercase"
+                  />
+                </div>
+
+                <div className="sm:col-span-3">
+                  <label className="font-semibold text-[#1F1718]">Subtitle *</label>
+                  <input
+                    type="text"
+                    value={editingProduct.subtitle}
+                    onChange={(e) =>
+                      setEditingProduct({ ...editingProduct, subtitle: e.target.value })
+                    }
+                    placeholder="e.g. Ready-made Embroidered Kurti, Flared Sharara & Organza Dupatta"
+                    className="mt-1 w-full min-h-[40px] px-3 py-2 bg-white border border-[#E5DACB] rounded-md"
+                  />
+                </div>
+              </div>
+
+              {/* Category, Subcategory, Suit Type */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <div>
+                  <label className="font-semibold text-[#1F1718]">Product Type</label>
+                  <select
+                    value={editingProduct.productType}
+                    onChange={(e) => {
+                      const nextType = e.target.value as ProductType;
+                      setEditingProduct({
+                        ...editingProduct,
+                        productType: nextType,
+                        sizes:
+                          nextType === 'Unstitched'
+                            ? ['Unstitched (Free Size)']
+                            : ['XS', 'S', 'M', 'L', 'XL'],
+                      });
+                    }}
+                    className="mt-1 w-full min-h-[40px] px-3 py-2 bg-white border border-[#E5DACB] rounded-md"
+                  >
+                    <option value="Stitched">Stitched</option>
+                    <option value="Unstitched">Unstitched</option>
+                    <option value="Indo-Western">Indo-Western</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="font-semibold text-[#1F1718]">Primary Category</label>
+                  <select
+                    value={editingProduct.category}
+                    onChange={(e) =>
+                      setEditingProduct({
+                        ...editingProduct,
+                        category: e.target.value as Product['category'],
+                      })
+                    }
+                    className="mt-1 w-full min-h-[40px] px-3 py-2 bg-white border border-[#E5DACB] rounded-md"
+                  >
+                    <option value="stitched-suits">Stitched Suits</option>
+                    <option value="unstitched-suits">Unstitched Suits</option>
+                    <option value="indo-western">Indo-Western</option>
+                    <option value="designer-suits">Designer Suits</option>
+                    <option value="party-wear">Party Wear</option>
+                    <option value="festive-collection">Festive Collection</option>
+                    <option value="casual-wear">Casual Wear</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="font-semibold text-[#1F1718]">Subcategory</label>
+                  <select
+                    value={editingProduct.subcategory}
+                    onChange={(e) =>
+                      setEditingProduct({ ...editingProduct, subcategory: e.target.value })
+                    }
+                    className="mt-1 w-full min-h-[40px] px-3 py-2 bg-white border border-[#E5DACB] rounded-md"
+                  >
+                    {subcatOptions.map((opt) => (
+                      <option key={opt} value={opt}>
+                        {opt}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              {/* Pricing, Optional Cost Price, Stock, Fabric, Occasion, Work, Schedule */}
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                <div>
+                  <label className="font-semibold text-[#1F1718]">Original MRP (₹)</label>
+                  <input
+                    type="number"
+                    min={1}
+                    value={editingProduct.price}
+                    onChange={(e) =>
+                      setEditingProduct({ ...editingProduct, price: Number(e.target.value) })
+                    }
+                    className="mt-1 w-full min-h-[40px] px-3 py-2 bg-white border border-[#E5DACB] rounded-md tabular-nums"
+                  />
+                </div>
+                <div>
+                  <label className="font-semibold text-[#1F1718]">Selling Price (₹)</label>
+                  <input
+                    type="number"
+                    min={1}
+                    value={editingProduct.discountPrice}
+                    onChange={(e) =>
+                      setEditingProduct({
+                        ...editingProduct,
+                        discountPrice: Number(e.target.value),
+                      })
+                    }
+                    className="mt-1 w-full min-h-[40px] px-3 py-2 bg-white border border-[#E5DACB] rounded-md tabular-nums"
+                  />
+                </div>
+                <div>
+                  <label className="font-semibold text-[#1F1718]">
+                    Cost Price (₹) <span className="font-normal text-[#6B5D5F]">(Optional)</span>
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    value={editingProduct.costPrice ?? ''}
+                    onChange={(e) =>
+                      setEditingProduct({
+                        ...editingProduct,
+                        costPrice: e.target.value === '' ? undefined : Number(e.target.value),
+                      })
+                    }
+                    placeholder="Leave blank if untracked"
+                    className="mt-1 w-full min-h-[40px] px-3 py-2 bg-white border border-[#E5DACB] rounded-md tabular-nums"
+                  />
+                </div>
+                <div>
+                  <label className="font-semibold text-[#1F1718]">Total Stock Qty</label>
+                  <input
+                    type="number"
+                    min={0}
+                    value={editingProduct.stockQuantity}
+                    onChange={(e) =>
+                      setEditingProduct({
+                        ...editingProduct,
+                        stockQuantity: Number(e.target.value),
+                      })
+                    }
+                    className="mt-1 w-full min-h-[40px] px-3 py-2 bg-white border border-[#E5DACB] rounded-md tabular-nums"
+                  />
+                </div>
+                <div>
+                  <label className="font-semibold text-[#1F1718]">Fabric</label>
+                  <input
+                    type="text"
+                    value={editingProduct.fabric}
+                    onChange={(e) =>
+                      setEditingProduct({ ...editingProduct, fabric: e.target.value })
+                    }
+                    className="mt-1 w-full min-h-[40px] px-3 py-2 bg-white border border-[#E5DACB] rounded-md"
+                  />
+                </div>
+                <div>
+                  <label className="font-semibold text-[#1F1718]">Occasion</label>
+                  <input
+                    type="text"
+                    value={editingProduct.occasion}
+                    onChange={(e) =>
+                      setEditingProduct({ ...editingProduct, occasion: e.target.value })
+                    }
+                    className="mt-1 w-full min-h-[40px] px-3 py-2 bg-white border border-[#E5DACB] rounded-md"
+                  />
+                </div>
+                <div>
+                  <label className="font-semibold text-[#1F1718]">Work Type</label>
+                  <input
+                    type="text"
+                    value={editingProduct.workType}
+                    onChange={(e) =>
+                      setEditingProduct({ ...editingProduct, workType: e.target.value })
+                    }
+                    className="mt-1 w-full min-h-[40px] px-3 py-2 bg-white border border-[#E5DACB] rounded-md"
+                  />
+                </div>
+                <div>
+                  <label className="font-semibold text-[#1F1718]">Scheduled Go-Live</label>
+                  <input
+                    type="datetime-local"
+                    value={toLocalDatetimeInput(editingProduct.scheduledPublishAtMs)}
+                    onChange={(e) =>
+                      setEditingProduct({
+                        ...editingProduct,
+                        scheduledPublishAtMs: e.target.value
+                          ? new Date(e.target.value).getTime()
+                          : undefined,
+                      })
+                    }
+                    className="mt-1 w-full min-h-[40px] px-2.5 py-2 bg-white border border-[#E5DACB] rounded-md"
+                  />
+                </div>
+              </div>
+
+              {/* Description */}
+              <div>
+                <label className="font-semibold text-[#1F1718]">Description *</label>
+                <textarea
+                  rows={3}
+                  value={editingProduct.description}
+                  onChange={(e) =>
+                    setEditingProduct({ ...editingProduct, description: e.target.value })
+                  }
+                  placeholder="Describe silhouette, drape, embroidery craft, and styling occasion..."
+                  className="mt-1 w-full p-3 bg-white border border-[#E5DACB] rounded-md"
+                />
+              </div>
+
+              {/* Multiple Images Upload + Atelier Picker */}
+              <div className="p-4 rounded-lg bg-[#F3EDE2]/60 border border-[#E5DACB] space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <label className="font-semibold text-[#1F1718]">
+                    Product Images ({editingProduct.images.length}/8)
+                  </label>
+                  <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-[#5A1424] text-[#FAF7F2] font-semibold cursor-pointer">
+                    {uploadingImages ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <ImagePlus className="w-3.5 h-3.5" />
+                    )}
+                    <span>Upload Multiple Images</span>
+                    <input
+                      type="file"
+                      multiple
+                      accept="image/*"
+                      onChange={handleFilesUpload}
+                      className="sr-only"
+                    />
+                  </label>
+                </div>
+
+                <div className="flex flex-wrap gap-3">
+                  {editingProduct.images.map((imgUrl, idx) => (
+                    <div
+                      key={`${imgUrl}-${idx}`}
+                      className="relative w-20 h-24 rounded-md overflow-hidden border border-[#C8A464]/50 bg-white"
+                    >
+                      <ResilientImage
+                        src={imgUrl}
+                        alt={`Product preview ${idx + 1}`}
+                        className="w-full h-full object-cover"
+                      />
+                      <button
+                        type="button"
+                        aria-label="Remove image"
+                        onClick={() =>
+                          setEditingProduct({
+                            ...editingProduct,
+                            images: editingProduct.images.filter((_, i) => i !== idx),
+                          })
+                        }
+                        className="absolute top-1 right-1 w-5 h-5 rounded-full bg-[#1F1718]/80 text-[#FAF7F2] flex items-center justify-center"
+                      >
+                        <X className="w-3 h-3" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2 pt-1">
+                  <select
+                    value=""
+                    onChange={(e) => {
+                      if (!e.target.value) return;
+                      setEditingProduct({
+                        ...editingProduct,
+                        images: Array.from(
+                          new Set([...editingProduct.images, e.target.value])
+                        ).slice(0, 8),
+                      });
+                    }}
+                    className="min-h-[36px] px-2.5 py-1 bg-white border border-[#E5DACB] rounded-md"
+                  >
+                    <option value="">+ Add from Atelier Photography...</option>
+                    {AVAILABLE_ATELIER_IMAGES.map((img) => (
+                      <option key={img.url} value={img.url}>
+                        {img.label}
+                      </option>
+                    ))}
+                  </select>
+
+                  <div className="flex items-center gap-1.5 flex-1 min-w-[200px]">
+                    <input
+                      type="url"
+                      value={newImageUrl}
+                      onChange={(e) => setNewImageUrl(e.target.value)}
+                      placeholder="Or paste image URL..."
+                      className="flex-1 min-h-[36px] px-2.5 py-1 bg-white border border-[#E5DACB] rounded-md"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (!newImageUrl.trim()) return;
+                        setEditingProduct({
+                          ...editingProduct,
+                          images: [...editingProduct.images, newImageUrl.trim()].slice(0, 8),
+                        });
+                        setNewImageUrl('');
+                      }}
+                      className="min-h-[36px] px-3 py-1 bg-[#1F1718] text-[#FAF7F2] rounded-md"
+                    >
+                      Add URL
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              {/* Sizes & Colours */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="p-4 rounded-lg bg-[#F3EDE2]/45 border border-[#E5DACB] space-y-2.5">
+                  <p className="font-semibold text-[#1F1718]">Sizes / Yardage</p>
+                  <div className="flex flex-wrap gap-2">
+                    {[...STITCHED_SIZE_PRESETS, 'Unstitched (Free Size)'].map((sz) => {
+                      const active = editingProduct.sizes.includes(sz);
+                      return (
+                        <button
+                          key={sz}
+                          type="button"
+                          onClick={() =>
+                            setEditingProduct({
+                              ...editingProduct,
+                              sizes: active
+                                ? editingProduct.sizes.filter((s) => s !== sz)
+                                : [...editingProduct.sizes, sz],
+                            })
+                          }
+                          className={`px-3 py-1.5 rounded-md border font-semibold ${
+                            active
+                              ? 'bg-[#5A1424] text-[#FAF7F2] border-[#5A1424]'
+                              : 'bg-white border-[#E5DACB]'
+                          }`}
+                        >
+                          {sz}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="p-4 rounded-lg bg-[#F3EDE2]/45 border border-[#E5DACB] space-y-2.5">
+                  <p className="font-semibold text-[#1F1718]">Available Colours</p>
+                  <div className="flex flex-wrap gap-2">
+                    {editingProduct.colors.map((c: ProductColor, idx: number) => (
+                      <span
+                        key={`${c.name}-${idx}`}
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-white border border-[#E5DACB]"
+                      >
+                        <span
+                          className="w-3 h-3 rounded-full border border-[#C8A464]"
+                          style={{ backgroundColor: c.hex }}
+                        />
+                        <span>{c.name}</span>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setEditingProduct({
+                              ...editingProduct,
+                              colors: editingProduct.colors.filter((_, i) => i !== idx),
+                            })
+                          }
+                          className="text-[#6B5D5F] hover:text-[#8B1E2B]"
+                        >
+                          <X className="w-3 h-3" />
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                  <div className="flex items-center gap-2 pt-1">
+                    <input
+                      type="color"
+                      value={newColorHex}
+                      onChange={(e) => setNewColorHex(e.target.value)}
+                      aria-label="Choose colour hex"
+                      className="w-8 h-8 rounded border border-[#E5DACB] cursor-pointer"
+                    />
+                    <input
+                      type="text"
+                      value={newColorName}
+                      onChange={(e) => setNewColorName(e.target.value)}
+                      placeholder="Colour name (e.g. Champagne Gold)"
+                      className="flex-1 min-h-[34px] px-2.5 py-1 bg-white border border-[#E5DACB] rounded-md"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (!newColorName.trim()) return;
+                        setEditingProduct({
+                          ...editingProduct,
+                          colors: [
+                            ...editingProduct.colors,
+                            {
+                              name: newColorName.trim(),
+                              hex: newColorHex,
+                              image: editingProduct.images[0],
+                            },
+                          ].slice(0, 6),
+                        });
+                        setNewColorName('');
+                      }}
+                      className="min-h-[34px] px-3 py-1 bg-[#1F1718] text-[#FAF7F2] rounded-md"
+                    >
+                      Add
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              {/* Unstitched Specs */}
+              {editingProduct.productType === 'Unstitched' && (
+                <div className="p-4 rounded-lg bg-[#EBD2D4]/30 border border-[#E5DACB] space-y-3">
+                  <p className="font-semibold text-[#5A1424]">Unstitched Piece Specifications</p>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div>
+                      <label className="font-medium">Number of Pieces</label>
+                      <select
+                        value={editingProduct.specifications.piecesCount ?? 3}
+                        onChange={(e) =>
+                          setEditingProduct({
+                            ...editingProduct,
+                            specifications: {
+                              ...editingProduct.specifications,
+                              piecesCount: Number(e.target.value),
+                            },
+                          })
+                        }
+                        className="mt-1 w-full min-h-[36px] px-2.5 bg-white border border-[#E5DACB] rounded-md"
+                      >
+                        <option value={2}>2-Piece</option>
+                        <option value={3}>3-Piece</option>
+                      </select>
+                    </div>
+                    <label className="flex items-center gap-2 pt-5">
+                      <input
+                        type="checkbox"
+                        checked={editingProduct.specifications.dupattaIncluded !== false}
+                        onChange={(e) =>
+                          setEditingProduct({
+                            ...editingProduct,
+                            specifications: {
+                              ...editingProduct.specifications,
+                              dupattaIncluded: e.target.checked,
+                            },
+                          })
+                        }
+                        className="w-4 h-4 accent-[#5A1424]"
+                      />
+                      <span>Dupatta Included</span>
+                    </label>
+                    <label className="flex items-center gap-2 pt-5">
+                      <input
+                        type="checkbox"
+                        checked={editingProduct.specifications.bottomIncluded !== false}
+                        onChange={(e) =>
+                          setEditingProduct({
+                            ...editingProduct,
+                            specifications: {
+                              ...editingProduct.specifications,
+                              bottomIncluded: e.target.checked,
+                            },
+                          })
+                        }
+                        className="w-4 h-4 accent-[#5A1424]"
+                      />
+                      <span>Bottom Fabric Included</span>
+                    </label>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <input
+                      type="text"
+                      value={editingProduct.specifications.fabricLength || ''}
+                      onChange={(e) =>
+                        setEditingProduct({
+                          ...editingProduct,
+                          specifications: {
+                            ...editingProduct.specifications,
+                            fabricLength: e.target.value,
+                          },
+                        })
+                      }
+                      placeholder="Fabric Length (e.g. Kurta: 2.5m · Bottom: 2.5m · Dupatta: 2.5m)"
+                      className="min-h-[38px] px-3 bg-white border border-[#E5DACB] rounded-md"
+                    />
+                    <input
+                      type="text"
+                      value={editingProduct.specifications.embroideryDetails || ''}
+                      onChange={(e) =>
+                        setEditingProduct({
+                          ...editingProduct,
+                          specifications: {
+                            ...editingProduct.specifications,
+                            embroideryDetails: e.target.value,
+                          },
+                        })
+                      }
+                      placeholder="Embroidery Details"
+                      className="min-h-[38px] px-3 bg-white border border-[#E5DACB] rounded-md"
+                    />
+                  </div>
+                </div>
+              )}
+
+              {/* Flags */}
+              <div className="flex flex-wrap gap-5 pt-2">
+                <label className="flex items-center gap-2 font-medium text-[#1F1718]">
+                  <input
+                    type="checkbox"
+                    checked={editingProduct.activeStatus}
+                    onChange={(e) =>
+                      setEditingProduct({ ...editingProduct, activeStatus: e.target.checked })
+                    }
+                    className="w-4 h-4 accent-[#5A1424]"
+                  />
+                  <span>Publish to Website</span>
+                </label>
+                <label className="flex items-center gap-2 font-medium text-[#1F1718]">
+                  <input
+                    type="checkbox"
+                    checked={editingProduct.bestSeller}
+                    onChange={(e) =>
+                      setEditingProduct({ ...editingProduct, bestSeller: e.target.checked })
+                    }
+                    className="w-4 h-4 accent-[#5A1424]"
+                  />
+                  <span>Mark Best Seller</span>
+                </label>
+                <label className="flex items-center gap-2 font-medium text-[#1F1718]">
+                  <input
+                    type="checkbox"
+                    checked={editingProduct.featuredStatus}
+                    onChange={(e) =>
+                      setEditingProduct({ ...editingProduct, featuredStatus: e.target.checked })
+                    }
+                    className="w-4 h-4 accent-[#5A1424]"
+                  />
+                  <span>Featured on Homepage</span>
+                </label>
+                <label className="flex items-center gap-2 font-medium text-[#1F1718]">
+                  <input
+                    type="checkbox"
+                    checked={editingProduct.isNewArrival}
+                    onChange={(e) =>
+                      setEditingProduct({ ...editingProduct, isNewArrival: e.target.checked })
+                    }
+                    className="w-4 h-4 accent-[#5A1424]"
+                  />
+                  <span>New Arrival</span>
+                </label>
+                {editingProduct.productType !== 'Unstitched' && (
+                  <label className="flex items-center gap-2 font-medium text-[#1F1718]">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(editingProduct.specifications.customTailoringSupported)}
+                      onChange={(e) =>
+                        setEditingProduct({
+                          ...editingProduct,
+                          specifications: {
+                            ...editingProduct.specifications,
+                            customTailoringSupported: e.target.checked,
+                          },
+                        })
+                      }
+                      className="w-4 h-4 accent-[#5A1424]"
+                    />
+                    <span>Supports Custom-Size Enquiry</span>
+                  </label>
+                )}
+              </div>
+
+              {formError && (
+                <div
+                  role="alert"
+                  className="flex items-center gap-2 p-3 rounded-md bg-[#F6EAEC] text-[#8B1E2B] font-medium"
+                >
+                  <AlertCircle className="w-4 h-4 shrink-0" />
+                  <span>{formError}</span>
+                </div>
+              )}
+            </form>
+
+            <div className="px-6 py-4 border-t border-[#E5DACB] bg-[#F3EDE2]/70 flex items-center justify-end gap-3">
+              <button
+                type="button"
+                onClick={() => setEditingProduct(null)}
+                className="min-h-[42px] px-5 py-2 border border-[#E5DACB] bg-white rounded-md text-xs font-semibold"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                form="admin-product-form"
+                disabled={saving}
+                className="inline-flex items-center gap-2 min-h-[42px] px-6 py-2 bg-[#5A1424] hover:bg-[#440D19] text-[#FAF7F2] rounded-md text-xs font-semibold uppercase tracking-wider"
+              >
+                {saving ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    <span>Saving to Firestore</span>
+                  </>
+                ) : (
+                  <>
+                    <CheckCircle2 className="w-4 h-4" />
+                    <span>{isNewProduct ? 'Save Product' : 'Save Changes'}</span>
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
