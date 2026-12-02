@@ -148,6 +148,7 @@ export const AdminProductsInventoryPanel: React.FC<{
     seedDatabaseNow,
     navigateToProduct,
     logAdminActivity,
+    triggerSitemapRefresh,
     sendOrderNotification,
     showToast,
   } = useStore();
@@ -390,6 +391,9 @@ export const AdminProductsInventoryPanel: React.FC<{
           : undefined,
         updatedValue: `Price ₹${payload.discountPrice}, Stock ${payload.stockQuantity}, Active: ${payload.activeStatus}`,
       });
+      void triggerSitemapRefresh(
+        `${isNewProduct ? 'Product Created' : 'Product Updated'}: ${payload.sku}`
+      );
       showToast(
         isNewProduct
           ? `${payload.name} saved to SWARGRANI catalogue.`
@@ -413,6 +417,7 @@ export const AdminProductsInventoryPanel: React.FC<{
         relatedId: product.id,
         relatedLabel: `${product.sku} · ${product.name}`,
       });
+      void triggerSitemapRefresh(`Product Deleted: ${product.sku}`);
       showToast(`Deleted ${product.name} from Firestore.`, 'info');
     } catch {
       showToast('Failed to delete product. Check role permissions.', 'error');
@@ -430,6 +435,9 @@ export const AdminProductsInventoryPanel: React.FC<{
         previousValue: String(product.activeStatus),
         updatedValue: String(!product.activeStatus),
       });
+      void triggerSitemapRefresh(
+        `${!product.activeStatus ? 'Published' : 'Unpublished'} Product: ${product.sku}`
+      );
       showToast(
         !product.activeStatus
           ? `${product.name} is now published live.`
@@ -444,6 +452,7 @@ export const AdminProductsInventoryPanel: React.FC<{
   const handleToggleBestSeller = async (product: Product) => {
     try {
       await firestoreService.patchProduct(product.id, { bestSeller: !product.bestSeller });
+      void triggerSitemapRefresh(`Updated Best Seller Collection: ${product.sku}`);
       showToast('Best seller flag updated.', 'info');
     } catch {
       showToast('Failed to update best seller status.', 'error');
@@ -478,6 +487,7 @@ export const AdminProductsInventoryPanel: React.FC<{
         relatedLabel: `${imported} products`,
         updatedValue: bulkValidProducts.map((p) => p.sku).slice(0, 10).join(', '),
       });
+      void triggerSitemapRefresh(`Bulk Product Import: ${imported} items`);
       showToast(`Imported ${imported} products and initialized variant inventory.`, 'success');
       setBulkValidProducts([]);
       setBulkErrors([]);

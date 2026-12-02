@@ -1,0 +1,35 @@
+{
+  "id": "/",
+  "name": "SWARGRANI — Elegance in Every Thread",
+  "short_name": "SWARGRANI",
+  "description": "Luxury Indian Indo-Western women's fashion boutique. Shop stitched suits, unstitched designer dress materials, and festive couture at SWARGRANI.com.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
+  "orientation": "portrait-primary",
+  "theme_color": "#5A1424",
+  "background_color": "#FAF7F2",
+  "lang": "en-IN",
+  "categories": ["shopping", "lifestyle", "fashion"],
+  "icons": [
+    {
+      "src": "/pwa-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa-maskable-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

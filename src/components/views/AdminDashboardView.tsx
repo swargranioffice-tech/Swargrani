@@ -6,6 +6,8 @@ import {
   Boxes,
   ClipboardList,
   FileSpreadsheet,
+  Film,
+  Globe,
   Image as ImageIcon,
   LayoutDashboard,
   LogOut,
@@ -38,6 +40,8 @@ import { AdminProductsInventoryPanel } from '../admin/AdminProductsInventoryPane
 import { AdminCustomersPanel } from '../admin/AdminCustomersPanel';
 import { AdminMarketingCmsPanel } from '../admin/AdminMarketingCmsPanel';
 import { AdminReportsShippingPanel } from '../admin/AdminReportsShippingPanel';
+import { AdminSeoSitemapPanel } from '../admin/AdminSeoSitemapPanel';
+import { AdminSocialVideosPanel } from '../admin/AdminSocialVideosPanel';
 import { AdminSupportSettingsPanel } from '../admin/AdminSupportSettingsPanel';
 import { AdminOrdersPanel } from './AdminOrdersPanel';
 import { AdminLoginView } from './AdminLoginView';
@@ -76,6 +80,8 @@ const ADMIN_NAV_GROUPS: NavGroup[] = [
     items: [
       { id: 'coupons', label: 'Coupons & Campaigns', icon: Tag },
       { id: 'banners', label: 'Homepage & Banners CMS', icon: ImageIcon },
+      { id: 'videos', label: 'Social Video Gallery', icon: Film },
+      { id: 'seo', label: 'SEO & XML Sitemaps', icon: Globe },
     ],
   },
   {
@@ -516,6 +522,10 @@ export const AdminDashboardView: React.FC<{ initialSection?: AdminSection }> = (
           {effectiveSection === 'banners' && (
             <AdminMarketingCmsPanel mode="banners" coupons={coupons} banners={banners} />
           )}
+
+          {effectiveSection === 'videos' && <AdminSocialVideosPanel />}
+
+          {effectiveSection === 'seo' && <AdminSeoSitemapPanel />}
 
           {effectiveSection === 'reports' && (
             <AdminReportsShippingPanel

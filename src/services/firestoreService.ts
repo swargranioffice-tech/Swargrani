@@ -14,9 +14,10 @@ import {
   writeBatch,
   Timestamp,
 } from 'firebase/firestore';
-import { DEFAULT_COUPONS, SEED_PRODUCTS } from '../data/seedCatalog';
+import { DEFAULT_COUPONS, SEED_BLOGS, SEED_PRODUCTS } from '../data/seedCatalog';
 import { db, handleFirestoreError, OperationType } from '../lib/firebase';
 import {
+  BlogPost,
   CartItem,
   Coupon,
   CustomerAddress,
@@ -171,6 +172,26 @@ function mapReturnDoc(id: string, data: Record<string, unknown>): ReturnRequest 
     adminNotes: data.adminNotes ? String(data.adminNotes) : undefined,
     createdAtMs: toMs(data.createdAt),
     updatedAtMs: toMs(data.updatedAt),
+  };
+}
+
+function mapBlogDoc(id: string, data: Record<string, unknown>): BlogPost {
+  return {
+    id,
+    slug: String(data.slug ?? id),
+    title: String(data.title ?? ''),
+    excerpt: String(data.excerpt ?? ''),
+    content: String(data.content ?? ''),
+    coverImage: String(data.coverImage ?? ''),
+    category: String(data.category ?? 'Editorial'),
+    author: String(data.author ?? 'SWARGRANI Atelier'),
+    readTimeMinutes: Number(data.readTimeMinutes ?? 3),
+    tags: Array.isArray(data.tags) ? data.tags.map(String) : [],
+    activeStatus: data.activeStatus !== false,
+    scheduledPublishAtMs:
+      typeof data.scheduledPublishAtMs === 'number' ? data.scheduledPublishAtMs : undefined,
+    createdAtMs: toMs(data.createdAt ?? data.createdAtMs),
+    updatedAtMs: toMs(data.updatedAt ?? data.updatedAtMs),
   };
 }
 
@@ -510,12 +531,29 @@ export const firestoreService = {
     }
   },
 
-  async seedCatalogIfEmpty(): Promise<{ seeded: boolean; count: number }> {
+  async seedCatalogIfEmpty(): Promise<{ seeded: boolean; count: number; blogsSeeded?: number }> {
     const path = 'products';
     try {
       const existingSnap = await getDocs(collection(db, path));
+      const existingBlogsSnap = await getDocs(collection(db, 'blogs')).catch(() => null);
+      let blogsSeeded = 0;
+
+      if (existingBlogsSnap && existingBlogsSnap.empty) {
+        const blogBatch = writeBatch(db);
+        for (const b of SEED_BLOGS) {
+          const { id, createdAtMs: _c, updatedAtMs: _u, ...rest } = b;
+          blogBatch.set(doc(db, 'blogs', id), {
+            ...rest,
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          });
+        }
+        await blogBatch.commit();
+        blogsSeeded = SEED_BLOGS.length;
+      }
+
       if (!existingSnap.empty) {
-        return { seeded: false, count: existingSnap.size };
+        return { seeded: blogsSeeded > 0, count: existingSnap.size, blogsSeeded };
       }
 
       const batch = writeBatch(db);
@@ -556,7 +594,7 @@ export const firestoreService = {
       }
       await invBatch.commit();
 
-      return { seeded: true, count: SEED_PRODUCTS.length };
+      return { seeded: true, count: SEED_PRODUCTS.length, blogsSeeded };
     } catch (error) {
       handleFirestoreError(error, OperationType.WRITE, path);
     }
@@ -1503,5 +1541,95 @@ export const firestoreService = {
         handleFirestoreError(error, OperationType.LIST, path);
       }
     );
+  },
+
+  // --- Editorial Blogs & Lookbook Stories (SEO / Sitemap) ---
+  subscribePublishedBlogs(
+    onData: (blogs: BlogPost[], fromEmptyDb: boolean) => void,
+    onError?: (err: unknown) => void
+  ) {
+    const path = 'blogs';
+    const q = query(collection(db, path), where('activeStatus', '==', true));
+    return onSnapshot(
+      q,
+      (snapshot) => {
+        if (snapshot.empty) {
+          onData([], true);
+          return;
+        }
+        const items = snapshot.docs.map((d) => mapBlogDoc(d.id, d.data() as Record<string, unknown>));
+        items.sort((a, b) => (b.updatedAtMs ?? 0) - (a.updatedAtMs ?? 0));
+        onData(items, false);
+      },
+      (error) => {
+        if (onError) onError(error);
+      }
+    );
+  },
+
+  subscribeAllBlogsAdmin(onData: (blogs: BlogPost[]) => void) {
+    const path = 'blogs';
+    return onSnapshot(
+      collection(db, path),
+      (snapshot) => {
+        const items = snapshot.docs.map((d) => mapBlogDoc(d.id, d.data() as Record<string, unknown>));
+        items.sort((a, b) => (b.updatedAtMs ?? 0) - (a.updatedAtMs ?? 0));
+        onData(items);
+      },
+      (error) => {
+        handleFirestoreError(error, OperationType.LIST, path);
+      }
+    );
+  },
+
+  async upsertBlogPost(post: BlogPost, isNew: boolean): Promise<void> {
+    const path = `blogs/${post.id}`;
+    try {
+      const payload: Record<string, unknown> = {
+        slug: post.slug.trim().toLowerCase().slice(0, 140),
+        title: post.title.trim().slice(0, 160),
+        excerpt: post.excerpt.trim().slice(0, 360),
+        content: post.content.trim().slice(0, 8000),
+        coverImage: post.coverImage.trim(),
+        category: post.category.trim().slice(0, 60) || 'Editorial',
+        author: post.author.trim().slice(0, 100) || 'SWARGRANI Atelier',
+        readTimeMinutes: Math.max(1, Math.min(60, Math.round(post.readTimeMinutes || 3))),
+        tags: post.tags.slice(0, 8),
+        activeStatus: Boolean(post.activeStatus),
+        updatedAt: serverTimestamp(),
+      };
+      if (typeof post.scheduledPublishAtMs === 'number' && post.scheduledPublishAtMs > 0) {
+        payload.scheduledPublishAtMs = post.scheduledPublishAtMs;
+      }
+      if (isNew) {
+        payload.createdAt = serverTimestamp();
+        await setDoc(doc(db, 'blogs', post.id), payload);
+      } else {
+        await updateDoc(doc(db, 'blogs', post.id), payload);
+      }
+    } catch (error) {
+      handleFirestoreError(error, isNew ? OperationType.CREATE : OperationType.UPDATE, path);
+    }
+  },
+
+  async patchBlogPost(postId: string, activeStatus: boolean): Promise<void> {
+    const path = `blogs/${postId}`;
+    try {
+      await updateDoc(doc(db, 'blogs', postId), {
+        activeStatus,
+        updatedAt: serverTimestamp(),
+      });
+    } catch (error) {
+      handleFirestoreError(error, OperationType.UPDATE, path);
+    }
+  },
+
+  async deleteBlogPost(postId: string): Promise<void> {
+    const path = `blogs/${postId}`;
+    try {
+      await deleteDoc(doc(db, 'blogs', postId));
+    } catch (error) {
+      handleFirestoreError(error, OperationType.DELETE, path);
+    }
   },
 };

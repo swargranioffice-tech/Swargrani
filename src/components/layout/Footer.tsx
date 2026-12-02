@@ -1,11 +1,13 @@
 import React from 'react';
 import { Instagram, Mail, MapPin, Phone, Globe } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
+import { PWAInstallButton } from '../pwa/PWAInstallComponents';
 
 export const Footer: React.FC = () => {
   const {
     navigateToHome,
     navigateToCategory,
+    navigateToBlogs,
     navigateToAbout,
     navigateToContact,
     navigateToDashboard,
@@ -65,6 +67,9 @@ export const Footer: React.FC = () => {
               >
                 <Mail className="w-4 h-4" />
               </button>
+            </div>
+            <div className="pt-2">
+              <PWAInstallButton variant="footer" />
             </div>
           </div>
 
@@ -142,6 +147,15 @@ export const Footer: React.FC = () => {
                   className="hover:text-[#FAF7F2] transition-colors"
                 >
                   About SWARGRANI
+                </button>
+              </li>
+              <li>
+                <button
+                  type="button"
+                  onClick={navigateToBlogs}
+                  className="hover:text-[#FAF7F2] transition-colors"
+                >
+                  The SWARGRANI Journal
                 </button>
               </li>
               <li>
@@ -232,7 +246,17 @@ export const Footer: React.FC = () => {
         {/* Bottom Copyright Bar */}
         <div className="mt-14 pt-8 border-t border-[#3E1822] flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-[#E9DFD0]/65">
           <p>© {currentYear} SWARGRANI.com. All rights reserved.</p>
-          <p>Handcrafted Indo-Western Couture · Pan-India & Worldwide Delivery</p>
+          <div className="flex flex-wrap items-center gap-4">
+            <span>Handcrafted Indo-Western Couture · Pan-India &amp; Worldwide Delivery</span>
+            <a
+              href="/sitemap_index.xml"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-[#E2CCA2]/80 hover:text-[#FAF7F2] underline underline-offset-4"
+            >
+              XML Sitemap
+            </a>
+          </div>
         </div>
       </div>
     </footer>

@@ -495,12 +495,87 @@
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["adminUid", "adminEmail", "adminRole", "action", "module", "createdAt"]
+    },
+    "BlogPost": {
+      "title": "BlogPost",
+      "description": "SWARGRANI editorial lookbook, craftsmanship story, or styling guide indexed in sitemap-blogs.xml.",
+      "type": "object",
+      "properties": {
+        "slug": { "type": "string", "minLength": 3, "maxLength": 140, "pattern": "^[a-z0-9\\-]+$" },
+        "title": { "type": "string", "minLength": 4, "maxLength": 160 },
+        "excerpt": { "type": "string", "minLength": 10, "maxLength": 360 },
+        "content": { "type": "string", "minLength": 20, "maxLength": 8000 },
+        "coverImage": { "type": "string", "minLength": 2, "maxLength": 300000 },
+        "category": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "author": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "readTimeMinutes": { "type": "number" },
+        "tags": { "type": "array", "description": "Bounded list of up to 8 editorial tags" },
+        "activeStatus": { "type": "boolean" },
+        "scheduledPublishAtMs": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["slug", "title", "excerpt", "content", "coverImage", "category", "author", "readTimeMinutes", "tags", "activeStatus", "createdAt", "updatedAt"]
+    },
+    "SeoSitemapStatus": {
+      "title": "SeoSitemapStatus",
+      "description": "Tracks automated XML sitemap regeneration, content change timestamps, URL counts, and Google Search Console discovery metadata.",
+      "type": "object",
+      "properties": {
+        "lastGeneratedAtMs": { "type": "number" },
+        "lastContentChangeAtMs": { "type": "number" },
+        "lastTriggerEvent": { "type": "string", "maxLength": 160 },
+        "totalUrls": { "type": "number" },
+        "counts": { "type": "object" },
+        "lastSearchConsolePingAtMs": { "type": "number" },
+        "lastSearchConsoleStatus": { "type": "string", "maxLength": 64 },
+        "lastSearchConsoleMessage": { "type": "string", "maxLength": 320 },
+        "gscVerificationToken": { "type": "string", "maxLength": 120 },
+        "recentEvents": { "type": "array" },
+        "updatedBy": { "type": "string", "maxLength": 160 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["lastGeneratedAtMs", "lastContentChangeAtMs", "lastTriggerEvent", "totalUrls", "counts", "recentEvents", "updatedBy", "updatedAt"]
+    },
+    "SocialVideo": {
+      "title": "SocialVideo",
+      "description": "Instagram Reel or Facebook video/Reel showcased in the homepage Watch Our Latest Videos gallery.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "description": { "type": "string", "maxLength": 500 },
+        "platform": { "type": "string", "enum": ["instagram", "facebook"] },
+        "videoUrl": {
+          "type": "string",
+          "minLength": 12,
+          "maxLength": 500,
+          "pattern": "^https://(www\\.|m\\.|web\\.|fb\\.)?(instagram\\.com|facebook\\.com|fb\\.watch)/.+"
+        },
+        "featured": { "type": "boolean" },
+        "published": { "type": "boolean" },
+        "sortOrder": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "description", "platform", "videoUrl", "featured", "published", "sortOrder", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
     "/products/{productId}": {
       "schema": { "$ref": "#/entities/Product" },
       "description": "Master product catalog for SWARGRANI stitched, unstitched, and Indo-Western suits."
+    },
+    "/blogs/{postId}": {
+      "schema": { "$ref": "#/entities/BlogPost" },
+      "description": "Editorial journal articles and lookbook guides published for SEO discovery."
+    },
+    "/seoStatus/{docId}": {
+      "schema": { "$ref": "#/entities/SeoSitemapStatus" },
+      "description": "Automated XML sitemap generation status, URL counts, and Google Search Console metadata."
+    },
+    "/socialVideos/{videoId}": {
+      "schema": { "$ref": "#/entities/SocialVideo" },
+      "description": "Published Instagram Reels and Facebook videos displayed in the homepage Watch Our Latest Videos section."
     },
     "/inventory/{variantId}": {
       "schema": { "$ref": "#/entities/InventoryVariant" },

@@ -545,6 +545,77 @@ service cloud.firestore {
         && data.createdAt is timestamp;
     }
 
+    function isValidBlogPost(data) {
+      return data.keys().hasAll([
+          'slug', 'title', 'excerpt', 'content', 'coverImage', 'category',
+          'author', 'readTimeMinutes', 'tags', 'activeStatus', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'slug', 'title', 'excerpt', 'content', 'coverImage', 'category',
+          'author', 'readTimeMinutes', 'tags', 'activeStatus',
+          'scheduledPublishAtMs', 'createdAt', 'updatedAt'
+        ])
+        && data.slug is string && data.slug.size() >= 3 && data.slug.size() <= 140
+        && data.title is string && data.title.size() >= 4 && data.title.size() <= 160
+        && data.excerpt is string && data.excerpt.size() >= 10 && data.excerpt.size() <= 360
+        && data.content is string && data.content.size() >= 20 && data.content.size() <= 8000
+        && data.coverImage is string && data.coverImage.size() >= 2 && data.coverImage.size() <= 300000
+        && data.category is string && data.category.size() >= 2 && data.category.size() <= 60
+        && data.author is string && data.author.size() >= 2 && data.author.size() <= 100
+        && data.readTimeMinutes is number && data.readTimeMinutes >= 1 && data.readTimeMinutes <= 60
+        && data.tags is list && data.tags.size() <= 8
+        && data.activeStatus is bool
+        && (!('scheduledPublishAtMs' in data) || data.scheduledPublishAtMs is number)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSeoSitemapStatus(data) {
+      return data.keys().hasAll([
+          'lastGeneratedAtMs', 'lastContentChangeAtMs', 'lastTriggerEvent',
+          'totalUrls', 'counts', 'recentEvents', 'updatedBy', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'lastGeneratedAtMs', 'lastContentChangeAtMs', 'lastTriggerEvent',
+          'totalUrls', 'counts', 'lastSearchConsolePingAtMs',
+          'lastSearchConsoleStatus', 'lastSearchConsoleMessage',
+          'gscVerificationToken', 'recentEvents', 'updatedBy', 'updatedAt'
+        ])
+        && data.lastGeneratedAtMs is number
+        && data.lastContentChangeAtMs is number
+        && data.lastTriggerEvent is string && data.lastTriggerEvent.size() <= 160
+        && data.totalUrls is number && data.totalUrls >= 0
+        && data.counts is map
+        && (!('lastSearchConsolePingAtMs' in data) || data.lastSearchConsolePingAtMs is number)
+        && (!('lastSearchConsoleStatus' in data) || (data.lastSearchConsoleStatus is string && data.lastSearchConsoleStatus.size() <= 64))
+        && (!('lastSearchConsoleMessage' in data) || (data.lastSearchConsoleMessage is string && data.lastSearchConsoleMessage.size() <= 320))
+        && (!('gscVerificationToken' in data) || (data.gscVerificationToken is string && data.gscVerificationToken.size() <= 120))
+        && data.recentEvents is list && data.recentEvents.size() <= 15
+        && data.updatedBy is string && data.updatedBy.size() <= 160
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSocialVideo(data) {
+      return data.keys().hasAll([
+          'title', 'description', 'platform', 'videoUrl',
+          'featured', 'published', 'sortOrder', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'title', 'description', 'platform', 'videoUrl',
+          'featured', 'published', 'sortOrder', 'createdAt', 'updatedAt'
+        ])
+        && data.title is string && data.title.size() >= 2 && data.title.size() <= 140
+        && data.description is string && data.description.size() <= 500
+        && data.platform in ['instagram', 'facebook']
+        && data.videoUrl is string && data.videoUrl.size() >= 12 && data.videoUrl.size() <= 500
+        && data.videoUrl.matches('^https://(www\\.|m\\.|web\\.|fb\\.)?(instagram\\.com|facebook\\.com|fb\\.watch)/.+')
+        && data.featured is bool
+        && data.published is bool
+        && data.sortOrder is number && data.sortOrder >= 0 && data.sortOrder <= 9999
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
     // 4. Collection Rules
 
     match /products/{productId} {
@@ -688,6 +759,50 @@ service cloud.firestore {
         && isSuperAdmin()
         && isValidStoreSettings(incoming())
         && incoming().updatedAt == request.time;
+    }
+
+    match /blogs/{postId} {
+      allow get: if isStrictDocId(postId) && (existing().activeStatus == true || isAdmin());
+      allow list: if resource.data.activeStatus == true || isAdmin();
+      allow create: if hasAdminRole(['Super Admin', 'Product Manager'])
+        && isStrictDocId(postId)
+        && isValidBlogPost(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if hasAdminRole(['Super Admin', 'Product Manager'])
+        && isStrictDocId(postId)
+        && isValidBlogPost(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if hasAdminRole(['Super Admin', 'Product Manager']) && isStrictDocId(postId);
+    }
+
+    match /seoStatus/{docId} {
+      allow get: if docId == 'main';
+      allow create, update: if docId == 'main'
+        && hasAdminRole(['Super Admin', 'Product Manager'])
+        && isValidSeoSitemapStatus(incoming())
+        && incoming().updatedAt == request.time;
+    }
+
+    match /socialVideos/{videoId} {
+      allow get: if isStrictDocId(videoId) && (existing().published == true || isAdmin());
+      allow list: if resource.data.published == true || isAdmin();
+      allow create: if hasAdminRole(['Super Admin', 'Product Manager'])
+        && isStrictDocId(videoId)
+        && isValidSocialVideo(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if hasAdminRole(['Super Admin', 'Product Manager'])
+        && isStrictDocId(videoId)
+        && isValidSocialVideo(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'description', 'platform', 'videoUrl',
+          'featured', 'published', 'sortOrder', 'updatedAt'
+        ]);
+      allow delete: if hasAdminRole(['Super Admin', 'Product Manager']) && isStrictDocId(videoId);
     }
 
     match /supportTickets/{ticketId} {

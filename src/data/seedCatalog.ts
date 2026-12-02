@@ -1,4 +1,4 @@
-import { CategoryCardItem, Coupon, Product, Testimonial } from '../types/store';
+import { BlogPost, CategoryCardItem, Coupon, Product, Testimonial } from '../types/store';
 
 export const IMAGES = {
   heroMaroonCape: '/src/assets/images/hero_indo_western_maroon_1794810295219.jpg',
@@ -782,6 +782,77 @@ export const TESTIMONIALS: Testimonial[] = [
     rating: 5,
     quote:
       'Soft mulmul lining, zero itchiness around the zari neckline, and effortless packaging. It has become my go-to brand for both festive gatherings and understated luxury gifting.',
+  },
+];
+
+export const SEED_BLOGS: BlogPost[] = [
+  {
+    id: 'blog-indo-western-drape-2026',
+    slug: 'art-of-indo-western-capes-and-structured-silhouettes',
+    title: 'The Art of Indo-Western Capes & Structured Wedding Silhouettes',
+    excerpt:
+      'How architectural tailoring meets antique Jaipur zardozi to create effortless reception and sangeet ensembles for modern Indian women.',
+    content:
+      'Contemporary Indian celebration wear has evolved far beyond heavy layered lehengas. At our Kolkata and Jaipur ateliers, master patternmakers begin by sculpting lightweight mulberry silk velvet and organza capes that frame the shoulders while allowing effortless movement throughout an evening reception.\n\nEach cape border is traced onto khaka parchment and worked on an adda frame with antique metallic dabka, kasab, and silk resham. Paired with fluid wide-leg trousers or tailored cigarette pants, Indo-Western suits celebrate heritage needlecraft without sacrificing architectural ease.\n\nWhen styling a structured cape suit for twilight festivities, keep jewellery sculpted—statement polki studs and a hand-beaded potli let the neckline embroidery breathe cleanly.',
+    coverImage: IMAGES.heroMaroonCape,
+    category: 'Atelier Craft',
+    author: 'Nandini Chatterjee, Creative Director',
+    readTimeMinutes: 4,
+    tags: ['Indo-Western', 'Zardozi', 'Wedding Styling', 'Cape Suits'],
+    activeStatus: true,
+    createdAtMs: 1741000000000,
+    updatedAtMs: 1741200000000,
+  },
+  {
+    id: 'blog-chanderi-banarasi-fabric-guide',
+    slug: 'choosing-between-chanderi-silk-and-banarasi-brocade',
+    title: 'Stitched vs. Unstitched: Choosing Chanderi Silk & Banarasi Brocade',
+    excerpt:
+      'A discerning fabric guide to selecting luminous handloom dress materials and ready-to-wear kurtas for humid festivities and intimate ceremonies.',
+    content:
+      'Whether you prefer the bespoke freedom of a three-piece unstitched dress material or the immediate convenience of an atelier-fitted kurta set, weave density defines how a garment drapes across seasons.\n\nPure Chanderi silk cotton blends offer gossamer translucency and breathable comfort for daytime pujas and summer luncheons. Meanwhile, Katan Banarasi brocades woven with real-feel zari motifs bring sculpted structure ideal for evening receptions and heirloom gifting.\n\nEvery SWARGRANI unstitched suit includes generous 2.5-metre kurta, bottom, and organza or chiffon dupatta lengths so your masterji can tailor relaxed straight-cuts, flared shararas, or contemporary belted silhouettes.',
+    coverImage: IMAGES.unstitchedFlatlay,
+    category: 'Fabric Guide',
+    author: 'Arundhati Sen, Textile Curator',
+    readTimeMinutes: 5,
+    tags: ['Chanderi Silk', 'Banarasi Brocade', 'Unstitched Suits', 'Handloom'],
+    activeStatus: true,
+    createdAtMs: 1740500000000,
+    updatedAtMs: 1740800000000,
+  },
+  {
+    id: 'blog-festive-ivory-gold-palette',
+    slug: 'champagne-gold-and-ivory-festive-wardrobe-edit',
+    title: 'Ivory, Blush & Champagne Gold: Curating a Timeless Festive Wardrobe',
+    excerpt:
+      'Why muted ivory silk jackets, rose-blush anarkalis, and soft champagne zari remain the hallmark of understated Indian luxury.',
+    content:
+      'While saturated crimson and emerald anchor traditional bridal trousseaus, discerning festive wardrobes increasingly gravitate toward luminous neutrals: ivory tussar, rosewater blush, and brushed champagne gold.\n\nThese refined tones catch candlelight softly and pair seamlessly across generations—whether worn as an ivory longline couture jacket over draped pants or as a 24-kali champagne chanderi anarkali.\n\nInside the SWARGRANI Festive Collection, tonal pearl and cut-dana highlights elevate neutral palettes so every piece transitions effortlessly from daytime sangeet rituals to formal evening dinners.',
+    coverImage: IMAGES.festiveChampagneAnarkali,
+    category: 'Style Edit',
+    author: 'SWARGRANI Editorial Desk',
+    readTimeMinutes: 4,
+    tags: ['Festive Collection', 'Champagne Gold', 'Anarkali', 'Boutique Edit'],
+    activeStatus: true,
+    createdAtMs: 1739800000000,
+    updatedAtMs: 1740100000000,
+  },
+  {
+    id: 'blog-care-preserving-hand-embroidered-suits',
+    slug: 'how-to-care-for-hand-embroidered-silk-and-zari-ensembles',
+    title: 'Heirloom Care: Preserving Hand-Embroidered Silk & Zari Ensembles',
+    excerpt:
+      'Essential storage, folding, and airing practices from our New Market, Kolkata atelier to keep resham and metallic zari radiant for decades.',
+    content:
+      'True luxury apparel is meant to be worn across years of family milestones. Delicate silk georgette, pure organza dupattas, and metallic zardozi borders reward thoughtful care after each celebration.\n\nAlways air your ensemble in soft indirect shade for an hour after wear before folding, avoiding plastic garment bags that trap humidity in coastal cities like Kolkata and Mumbai. Instead, wrap embroidered panels in unbleached acid-free muslin or pure cotton malmal.\n\nWhen specialist cleaning is needed, request hydrocarbon dry-cleaning with protective foil covers over gotta patti and antique sequin motifs.',
+    coverImage: IMAGES.fabricZariDetail,
+    category: 'Atelier Care',
+    author: 'Masterji Rahman, Heritage Finishing',
+    readTimeMinutes: 3,
+    tags: ['Garment Care', 'Silk', 'Zari', 'Kolkata Atelier'],
+    activeStatus: true,
+    createdAtMs: 1739100000000,
+    updatedAtMs: 1739500000000,
   },
 ];
 

@@ -4,6 +4,7 @@ import { ChevronRight, Heart, LayoutDashboard, Search, ShoppingBag, User, X } fr
 import { CATEGORY_TAXONOMY } from '../../data/seedCatalog';
 import { useStore } from '../../context/StoreContext';
 import { CategorySlug } from '../../types/store';
+import { PWAInstallButton } from '../pwa/PWAInstallComponents';
 
 export const MobileMenu: React.FC = () => {
   const {
@@ -11,6 +12,7 @@ export const MobileMenu: React.FC = () => {
     setMobileMenuOpen,
     navigateToHome,
     navigateToCategory,
+    navigateToBlogs,
     navigateToAbout,
     navigateToContact,
     navigateToDashboard,
@@ -28,6 +30,7 @@ export const MobileMenu: React.FC = () => {
     { label: 'Unstitched Suits', action: () => navigateToCategory('unstitched-suits') },
     { label: 'Indo-Western', action: () => navigateToCategory('indo-western') },
     { label: 'New Arrivals', action: () => navigateToCategory('new-arrivals') },
+    { label: 'Atelier Journal', action: navigateToBlogs },
     { label: 'About Us', action: navigateToAbout },
     { label: 'Contact Us', action: navigateToContact },
   ];
@@ -182,6 +185,11 @@ export const MobileMenu: React.FC = () => {
                   <span>Bag ({bagCount})</span>
                 </button>
               </div>
+
+              <PWAInstallButton
+                variant="mobile"
+                onAfterClick={() => setMobileMenuOpen(false)}
+              />
 
               <button
                 type="button"

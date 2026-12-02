@@ -582,6 +582,110 @@ export type DashboardTab =
   | 'returns'
   | 'security';
 
+export interface BlogPost {
+  id: string;
+  slug: string;
+  title: string;
+  excerpt: string;
+  content: string;
+  coverImage: string;
+  category: string;
+  author: string;
+  readTimeMinutes: number;
+  tags: string[];
+  activeStatus: boolean;
+  scheduledPublishAtMs?: number;
+  createdAtMs?: number;
+  updatedAtMs?: number;
+}
+
+export interface SitemapChildInfo {
+  key: 'pages' | 'products' | 'categories' | 'collections' | 'blogs' | 'images';
+  label: string;
+  path: string;
+  url: string;
+  urlCount: number;
+  imageCount?: number;
+  lastmod: string;
+  xmlValid: boolean;
+  validationErrors: string[];
+}
+
+export interface SitemapDiagnosticsResponse {
+  ok: boolean;
+  origin: string;
+  indexUrl: string;
+  robotsUrl: string;
+  robotsHasSitemapDirective: boolean;
+  indexXmlValid: boolean;
+  generatedAtIso: string;
+  lastContentChangeIso: string;
+  totalCanonicalUrls: number;
+  totalImageTags: number;
+  firestoreLiveConnected: boolean;
+  counts: {
+    pages: number;
+    products: number;
+    categories: number;
+    collections: number;
+    blogs: number;
+    images: number;
+  };
+  sitemaps: SitemapChildInfo[];
+  excludedPaths: string[];
+  validationSummary: {
+    allXmlValid: boolean;
+    duplicateUrlsRemoved: number;
+    unpublishedProductsExcluded: number;
+    unpublishedBlogsExcluded: number;
+    inlineDataImagesSkipped: number;
+  };
+}
+
+export interface SeoEventEntry {
+  event: string;
+  detail: string;
+  timestampMs: number;
+  actor: string;
+}
+
+export interface SeoStatusRecord {
+  lastGeneratedAtMs: number;
+  lastContentChangeAtMs: number;
+  lastTriggerEvent: string;
+  totalUrls: number;
+  counts: {
+    pages: number;
+    products: number;
+    categories: number;
+    collections: number;
+    blogs: number;
+    images: number;
+  };
+  lastSearchConsolePingAtMs?: number;
+  lastSearchConsoleStatus?: string;
+  lastSearchConsoleMessage?: string;
+  gscVerificationToken?: string;
+  recentEvents: SeoEventEntry[];
+  updatedBy: string;
+  updatedAtMs?: number;
+}
+
+export type SocialVideoPlatform = 'instagram' | 'facebook';
+
+export interface SocialVideoItem {
+  id: string;
+  title: string;
+  description: string;
+  platform: SocialVideoPlatform;
+  videoUrl: string;
+  featured: boolean;
+  published: boolean;
+  sortOrder: number;
+  createdAtMs?: number;
+  updatedAtMs?: number;
+}
+
 export type AdminSection =
   | 'overview'
   | 'products'
@@ -590,6 +694,8 @@ export type AdminSection =
   | 'customers'
   | 'coupons'
   | 'banners'
+  | 'videos'
+  | 'seo'
   | 'reports'
   | 'shipping'
   | 'support'
@@ -602,6 +708,8 @@ export type ActiveView =
   | { type: 'home' }
   | { type: 'category'; slug: CategorySlug; subcategory?: string; initialQuery?: string }
   | { type: 'product'; slug: string }
+  | { type: 'blogs' }
+  | { type: 'blogDetail'; slug: string }
   | { type: 'about' }
   | { type: 'contact' }
   | { type: 'auth'; initialTab?: 'login' | 'register' }

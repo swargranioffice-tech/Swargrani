@@ -13,8 +13,11 @@ import { CategoryGridSection } from './components/home/CategoryGridSection';
 import { FeaturedCollectionSection } from './components/home/FeaturedCollectionSection';
 import { CollectionsShowcaseSection } from './components/home/CollectionsShowcaseSection';
 import { WhySwargraniSection } from './components/home/WhySwargraniSection';
+import { SocialVideoGallerySection } from './components/home/SocialVideoGallerySection';
 import { TestimonialsSection } from './components/home/TestimonialsSection';
 import { NewsletterSection } from './components/home/NewsletterSection';
+import { PWAProvider } from './hooks/usePWA';
+import { PWAStatusOverlays } from './components/pwa/PWAInstallComponents';
 import { CategoryPageView } from './components/views/CategoryPageView';
 import { ProductDetailView } from './components/views/ProductDetailView';
 import { AboutPageView } from './components/views/AboutPageView';
@@ -24,6 +27,7 @@ import { CheckoutView } from './components/views/CheckoutView';
 import { CustomerDashboardView } from './components/views/CustomerDashboardView';
 import { AdminDashboardView } from './components/views/AdminDashboardView';
 import { AdminLoginView } from './components/views/AdminLoginView';
+import { BlogView } from './components/views/BlogView';
 import { SearchOverlay } from './components/overlays/SearchOverlay';
 import { BagDrawer } from './components/overlays/BagDrawer';
 import { WishlistDrawer } from './components/overlays/WishlistDrawer';
@@ -66,6 +70,7 @@ const StorefrontRouter: React.FC = () => {
             <FeaturedCollectionSection />
             <CollectionsShowcaseSection />
             <WhySwargraniSection />
+            <SocialVideoGallerySection />
             <TestimonialsSection />
             <NewsletterSection />
           </>
@@ -79,6 +84,8 @@ const StorefrontRouter: React.FC = () => {
           />
         )}
         {activeView.type === 'product' && <ProductDetailView slug={activeView.slug} />}
+        {activeView.type === 'blogs' && <BlogView />}
+        {activeView.type === 'blogDetail' && <BlogView slug={activeView.slug} />}
         {activeView.type === 'about' && <AboutPageView />}
         {activeView.type === 'contact' && <ContactPageView />}
         {activeView.type === 'auth' && <AuthView initialTab={activeView.initialTab} />}
@@ -107,8 +114,11 @@ const StorefrontRouter: React.FC = () => {
 
 export default function App() {
   return (
-    <StoreProvider>
-      <StorefrontRouter />
-    </StoreProvider>
+    <PWAProvider>
+      <StoreProvider>
+        <StorefrontRouter />
+        <PWAStatusOverlays />
+      </StoreProvider>
+    </PWAProvider>
   );
 }

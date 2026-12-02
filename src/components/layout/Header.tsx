@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Heart, Menu, Search, ShoppingBag, User, X } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
 import { CategorySlug } from '../../types/store';
+import { PWAInstallButton } from '../pwa/PWAInstallComponents';
 
 export const Header: React.FC = () => {
   const [showAnnouncement, setShowAnnouncement] = useState(true);
@@ -9,6 +10,7 @@ export const Header: React.FC = () => {
     activeView,
     navigateToHome,
     navigateToCategory,
+    navigateToBlogs,
     navigateToAbout,
     navigateToContact,
     bagCount,
@@ -54,6 +56,11 @@ export const Header: React.FC = () => {
       label: 'New Arrivals',
       active: isCategoryActive('new-arrivals'),
       onClick: () => navigateToCategory('new-arrivals'),
+    },
+    {
+      label: 'Journal',
+      active: activeView.type === 'blogs' || activeView.type === 'blogDetail',
+      onClick: navigateToBlogs,
     },
     {
       label: 'About Us',
@@ -135,6 +142,8 @@ export const Header: React.FC = () => {
 
         {/* Right: Utility Actions */}
         <div className="flex items-center gap-1 sm:gap-2 shrink-0">
+          <PWAInstallButton variant="header" />
+
           <button
             type="button"
             onClick={() => setSearchOpen(true)}

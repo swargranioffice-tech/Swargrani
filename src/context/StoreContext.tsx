@@ -22,7 +22,7 @@ import {
   updatePassword,
   updateProfile,
 } from 'firebase/auth';
-import { SEED_PRODUCTS } from '../data/seedCatalog';
+import { SEED_BLOGS, SEED_PRODUCTS } from '../data/seedCatalog';
 import { auth, googleProvider, testFirestoreConnection } from '../lib/firebase';
 import { firestoreService } from '../services/firestoreService';
 import {
@@ -31,11 +31,13 @@ import {
   DEFAULT_STORE_SETTINGS,
 } from '../services/adminService';
 import { paymentService } from '../services/paymentService';
+import { DEFAULT_SEO_STATUS, seoService } from '../services/seoService';
 import {
   ActiveView,
   AdminRoleType,
   AdminSection,
   BannerItem,
+  BlogPost,
   CartItem,
   CategorySlug,
   Coupon,
@@ -48,6 +50,7 @@ import {
   Product,
   ProductColor,
   ReturnRequest,
+  SeoStatusRecord,
   StoreSettings,
   SupportTicket,
   UserProfile,
@@ -72,6 +75,10 @@ interface StoreContextValue {
   isUsingSeedFallback: boolean;
   products: Product[];
   publishedProducts: Product[];
+  blogs: BlogPost[];
+  publishedBlogs: BlogPost[];
+  seoStatus: SeoStatusRecord;
+  triggerSitemapRefresh: (triggerEvent: string) => Promise<void>;
   inventoryVariants: InventoryVariant[];
   getVariantStock: (product: Product, size: string, colorName: string) => number;
   seedDatabaseNow: () => Promise<void>;
@@ -84,6 +91,8 @@ interface StoreContextValue {
     initialQuery?: string
   ) => void;
   navigateToProduct: (slug: string) => void;
+  navigateToBlogs: () => void;
+  navigateToBlogPost: (slug: string) => void;
   navigateToAbout: () => void;
   navigateToContact: () => void;
   navigateToAuth: (initialTab?: 'login' | 'register') => void;
@@ -269,11 +278,91 @@ function mapFirebaseAuthError(error: unknown): {
   };
 }
 
+const COLLECTION_ROUTE_SLUGS = new Set<CategorySlug>([
+  'designer-suits',
+  'party-wear',
+  'festive-collection',
+  'new-arrivals',
+  'best-sellers',
+  'all',
+]);
+
+const VALID_CATEGORY_SLUGS = new Set<string>([
+  'all',
+  'stitched-suits',
+  'unstitched-suits',
+  'indo-western',
+  'new-arrivals',
+  'best-sellers',
+  'designer-suits',
+  'party-wear',
+  'festive-collection',
+  'casual-wear',
+]);
+
+function getCanonicalPathForView(view: ActiveView): string {
+  switch (view.type) {
+    case 'home':
+      return '/';
+    case 'about':
+      return '/about';
+    case 'contact':
+      return '/contact';
+    case 'blogs':
+      return '/blog';
+    case 'blogDetail':
+      return `/blog/${encodeURIComponent(view.slug)}`;
+    case 'product':
+      return `/product/${encodeURIComponent(view.slug)}`;
+    case 'category':
+      return COLLECTION_ROUTE_SLUGS.has(view.slug)
+        ? `/collections/${encodeURIComponent(view.slug)}`
+        : `/category/${encodeURIComponent(view.slug)}`;
+    case 'auth':
+      return '/auth';
+    case 'checkout':
+      return '/checkout';
+    case 'dashboard':
+      return '/dashboard';
+    case 'adminLogin':
+      return '/admin/login';
+    case 'admin':
+      return '/admin';
+  }
+}
+
 function getInitialViewFromLocation(): ActiveView {
   if (typeof window === 'undefined') return { type: 'home' };
-  const p = window.location.pathname.replace(/\/+$/, '');
+  const p = window.location.pathname.replace(/\/+$/, '') || '/';
+  if (p === '/') return { type: 'home' };
   if (p === '/admin/login') return { type: 'adminLogin' };
   if (p === '/admin') return { type: 'admin' };
+  if (p === '/about') return { type: 'about' };
+  if (p === '/contact') return { type: 'contact' };
+  if (p === '/auth' || p === '/login') return { type: 'auth' };
+  if (p === '/checkout') return { type: 'checkout' };
+  if (p === '/dashboard') return { type: 'dashboard' };
+  if (p === '/blog') return { type: 'blogs' };
+  if (p.startsWith('/blog/')) {
+    const slug = decodeURIComponent(p.slice('/blog/'.length)).trim();
+    if (slug) return { type: 'blogDetail', slug };
+  }
+  if (p.startsWith('/product/')) {
+    const slug = decodeURIComponent(p.slice('/product/'.length)).trim();
+    if (slug) return { type: 'product', slug };
+  }
+  if (p.startsWith('/category/')) {
+    const slug = decodeURIComponent(p.slice('/category/'.length)).trim();
+    if (VALID_CATEGORY_SLUGS.has(slug)) {
+      return { type: 'category', slug: slug as CategorySlug };
+    }
+  }
+  if (p.startsWith('/collections/')) {
+    const slug = decodeURIComponent(p.slice('/collections/'.length)).trim();
+    if (VALID_CATEGORY_SLUGS.has(slug)) {
+      return { type: 'category', slug: slug as CategorySlug };
+    }
+  }
   return { type: 'home' };
 }
 
@@ -292,6 +381,8 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const [productsLoading, setProductsLoading] = useState(true);
   const [isUsingSeedFallback, setIsUsingSeedFallback] = useState(false);
   const [products, setProducts] = useState<Product[]>(SEED_PRODUCTS);
+  const [blogs, setBlogs] = useState<BlogPost[]>(SEED_BLOGS);
+  const [seoStatus, setSeoStatus] = useState<SeoStatusRecord>(DEFAULT_SEO_STATUS);
   const [inventoryVariants, setInventoryVariants] = useState<InventoryVariant[]>([]);
   const [storeSettings, setStoreSettings] = useState<StoreSettings>(DEFAULT_STORE_SETTINGS);
   const [publishedBanners, setPublishedBanners] = useState<BannerItem[]>([]);
@@ -366,6 +457,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     testFirestoreConnection();
     const unsubSettings = adminService.subscribeStoreSettings(setStoreSettings);
     const unsubBanners = adminService.subscribePublishedBanners(setPublishedBanners);
+    const unsubSeoStatus = seoService.subscribeSeoStatus(setSeoStatus);
     const handlePop = () => {
       setActiveView(getInitialViewFromLocation());
     };
@@ -373,6 +465,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     return () => {
       unsubSettings();
       unsubBanners();
+      unsubSeoStatus();
       window.removeEventListener('popstate', handlePop);
     };
   }, []);
@@ -488,12 +581,24 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       );
     }
 
+    let unsubBlogs: () => void;
+    if (userProfile.isAdmin) {
+      unsubBlogs = firestoreService.subscribeAllBlogsAdmin((items) => {
+        setBlogs(items.length > 0 ? items : SEED_BLOGS);
+      });
+    } else {
+      unsubBlogs = firestoreService.subscribePublishedBlogs((items, fromEmptyDb) => {
+        setBlogs(fromEmptyDb ? SEED_BLOGS : items);
+      });
+    }
+
     const unsubInventory = firestoreService.subscribeInventory((variants) => {
       setInventoryVariants(variants);
     });
 
     return () => {
       unsubProducts();
+      unsubBlogs();
       unsubInventory();
     };
   }, [authReady, userProfile.isAdmin]);
@@ -622,6 +727,158 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     );
   }, [products]);
 
+  const publishedBlogs = useMemo(() => {
+    const now = Date.now();
+    return blogs.filter(
+      (b) => b.activeStatus && (!b.scheduledPublishAtMs || b.scheduledPublishAtMs <= now)
+    );
+  }, [blogs]);
+
+  const triggerSitemapRefresh = useCallback(
+    async (triggerEvent: string) => {
+      if (!userProfile.isAdmin) return;
+      await seoService.notifyContentMutation(triggerEvent, userProfile.email || 'admin', seoStatus);
+    },
+    [userProfile.isAdmin, userProfile.email, seoStatus]
+  );
+
+  // Dynamic Canonical, Meta Robots, OpenGraph, Verification & JSON-LD Head Sync
+  useEffect(() => {
+    if (typeof document === 'undefined' || typeof window === 'undefined') return;
+    const origin = window.location.origin;
+    const canonicalPath = getCanonicalPathForView(activeView);
+    const canonicalUrl = `${origin}${canonicalPath}`;
+
+    const isNoIndexRoute =
+      activeView.type === 'admin' ||
+      activeView.type === 'adminLogin' ||
+      activeView.type === 'auth' ||
+      activeView.type === 'checkout' ||
+      activeView.type === 'dashboard';
+
+    let pageTitle = 'SWARGRANI — Elegance in Every Thread | Luxury Indo-Western Fashion';
+    let pageDescription =
+      'Discover luxury Indian women’s Indo-Western suits, stitched kurtas, unstitched designer dress materials, and festive couture crafted at SWARGRANI.com.';
+    let structuredData: Record<string, unknown> = {
+      '@context': 'https://schema.org',
+      '@type': 'Organization',
+      name: storeSettings.brandName || 'SWARGRANI',
+      url: origin,
+      description: pageDescription,
+      email: storeSettings.supportEmail,
+      telephone: storeSettings.supportPhone,
+      address: {
+        '@type': 'PostalAddress',
+        streetAddress: storeSettings.businessAddress,
+        addressLocality: 'Kolkata',
+        postalCode: '700087',
+        addressCountry: 'IN',
+      },
+    };
+
+    if (activeView.type === 'product') {
+      const prod = publishedProducts.find((p) => p.slug === activeView.slug);
+      if (prod) {
+        pageTitle = `${prod.name} | SWARGRANI`;
+        pageDescription = prod.subtitle || prod.description.slice(0, 155);
+        structuredData = {
+          '@context': 'https://schema.org',
+          '@type': 'Product',
+          name: prod.name,
+          sku: prod.sku,
+          description: prod.description.slice(0, 300),
+          brand: { '@type': 'Brand', name: 'SWARGRANI' },
+          image: prod.images.filter((img) => !img.startsWith('data:')).map((img) => (img.startsWith('/') ? `${origin}${img}` : img)),
+          offers: {
+            '@type': 'Offer',
+            url: canonicalUrl,
+            priceCurrency: 'INR',
+            price: prod.discountPrice,
+            availability:
+              prod.stockQuantity > 0
+                ? 'https://schema.org/InStock'
+                : 'https://schema.org/OutOfStock',
+          },
+        };
+      }
+    } else if (activeView.type === 'category') {
+      const label = activeView.slug
+        .split('-')
+        .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+        .join(' ');
+      pageTitle = `${label} — Luxury Indo-Western Collection | SWARGRANI`;
+      pageDescription = `Shop authentic ${label.toLowerCase()} in pure Chanderi, Banarasi silk, and zardozi craftsmanship with pan-India delivery from SWARGRANI.com.`;
+    } else if (activeView.type === 'blogs') {
+      pageTitle = 'The SWARGRANI Journal — Craftsmanship & Styling | SWARGRANI';
+      pageDescription =
+        'Explore editorial stories on Indo-Western cape tailoring, Banarasi and Chanderi handlooms, and festive wardrobe curation.';
+    } else if (activeView.type === 'blogDetail') {
+      const post = publishedBlogs.find((b) => b.slug === activeView.slug);
+      if (post) {
+        pageTitle = `${post.title} | SWARGRANI Journal`;
+        pageDescription = post.excerpt.slice(0, 158);
+        structuredData = {
+          '@context': 'https://schema.org',
+          '@type': 'BlogPosting',
+          headline: post.title,
+          description: post.excerpt,
+          author: { '@type': 'Person', name: post.author },
+          publisher: { '@type': 'Organization', name: 'SWARGRANI' },
+          datePublished: new Date(post.createdAtMs || Date.now()).toISOString(),
+          dateModified: new Date(post.updatedAtMs || Date.now()).toISOString(),
+          mainEntityOfPage: canonicalUrl,
+        };
+      }
+    } else if (activeView.type === 'about') {
+      pageTitle = 'About SWARGRANI — Heritage Atelier & Artisans | SWARGRANI';
+      pageDescription =
+        'Learn about SWARGRANI’s Kolkata & Jaipur heritage ateliers crafting stitched suits, unstitched weaves, and Indo-Western luxury couture.';
+    } else if (activeView.type === 'contact') {
+      pageTitle = 'Contact & Styling Concierge — New Market, Kolkata | SWARGRANI';
+      pageDescription =
+        'Connect with SWARGRANI customer care at New Market, Kolkata - 700087 or book a private bridal and festive styling consultation.';
+    }
+
+    document.title = pageTitle;
+
+    const upsertMeta = (attr: 'name' | 'property', key: string, content: string) => {
+      let el = document.querySelector(`meta[${attr}="${key}"]`) as HTMLMetaElement | null;
+      if (!el) {
+        el = document.createElement('meta');
+        el.setAttribute(attr, key);
+        document.head.appendChild(el);
+      }
+      el.content = content;
+    };
+
+    upsertMeta('name', 'description', pageDescription);
+    upsertMeta('name', 'robots', isNoIndexRoute ? 'noindex, nofollow' : 'index, follow');
+    upsertMeta('property', 'og:title', pageTitle);
+    upsertMeta('property', 'og:description', pageDescription);
+    upsertMeta('property', 'og:url', canonicalUrl);
+
+    if (seoStatus.gscVerificationToken) {
+      upsertMeta('name', 'google-site-verification', seoStatus.gscVerificationToken);
+    }
+
+    let canonicalEl = document.querySelector('link[rel="canonical"]') as HTMLLinkElement | null;
+    if (!canonicalEl) {
+      canonicalEl = document.createElement('link');
+      canonicalEl.rel = 'canonical';
+      document.head.appendChild(canonicalEl);
+    }
+    canonicalEl.href = isNoIndexRoute ? `${origin}/` : canonicalUrl;
+
+    let ldEl = document.getElementById('swargrani-jsonld') as HTMLScriptElement | null;
+    if (!ldEl) {
+      ldEl = document.createElement('script');
+      ldEl.id = 'swargrani-jsonld';
+      ldEl.type = 'application/ld+json';
+      document.head.appendChild(ldEl);
+    }
+    ldEl.textContent = JSON.stringify(structuredData);
+  }, [activeView, publishedProducts, publishedBlogs, storeSettings, seoStatus.gscVerificationToken]);
+
   const getVariantStock = useCallback(
     (product: Product, size: string, colorName: string): number => {
       const found = inventoryVariants.find(
@@ -659,16 +916,18 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   };
 
   const navigateToHome = useCallback(() => {
-    setActiveView({ type: 'home' });
-    syncBrowserPath('/');
+    const next: ActiveView = { type: 'home' };
+    setActiveView(next);
+    syncBrowserPath(getCanonicalPathForView(next));
     closeOverlays();
     scrollToTop();
   }, []);
 
   const navigateToCategory = useCallback(
     (slug: CategorySlug, subcategory?: string, initialQuery?: string) => {
-      setActiveView({ type: 'category', slug, subcategory, initialQuery });
-      syncBrowserPath('/');
+      const next: ActiveView = { type: 'category', slug, subcategory, initialQuery };
+      setActiveView(next);
+      syncBrowserPath(getCanonicalPathForView(next));
       closeOverlays();
       scrollToTop();
     },
@@ -676,57 +935,81 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   );
 
   const navigateToProduct = useCallback((slug: string) => {
-    setActiveView({ type: 'product', slug });
-    syncBrowserPath('/');
+    const next: ActiveView = { type: 'product', slug };
+    setActiveView(next);
+    syncBrowserPath(getCanonicalPathForView(next));
+    closeOverlays();
+    scrollToTop();
+  }, []);
+
+  const navigateToBlogs = useCallback(() => {
+    const next: ActiveView = { type: 'blogs' };
+    setActiveView(next);
+    syncBrowserPath(getCanonicalPathForView(next));
+    closeOverlays();
+    scrollToTop();
+  }, []);
+
+  const navigateToBlogPost = useCallback((slug: string) => {
+    const next: ActiveView = { type: 'blogDetail', slug };
+    setActiveView(next);
+    syncBrowserPath(getCanonicalPathForView(next));
     closeOverlays();
     scrollToTop();
   }, []);
 
   const navigateToAbout = useCallback(() => {
-    setActiveView({ type: 'about' });
-    syncBrowserPath('/');
+    const next: ActiveView = { type: 'about' };
+    setActiveView(next);
+    syncBrowserPath(getCanonicalPathForView(next));
     closeOverlays();
     scrollToTop();
   }, []);
 
   const navigateToContact = useCallback(() => {
-    setActiveView({ type: 'contact' });
-    syncBrowserPath('/');
+    const next: ActiveView = { type: 'contact' };
+    setActiveView(next);
+    syncBrowserPath(getCanonicalPathForView(next));
     closeOverlays();
     scrollToTop();
   }, []);
 
   const navigateToAuth = useCallback((initialTab: 'login' | 'register' = 'login') => {
-    setActiveView({ type: 'auth', initialTab });
-    syncBrowserPath('/');
+    const next: ActiveView = { type: 'auth', initialTab };
+    setActiveView(next);
+    syncBrowserPath(getCanonicalPathForView(next));
     closeOverlays();
     scrollToTop();
   }, []);
 
   const navigateToCheckout = useCallback(() => {
-    setActiveView({ type: 'checkout' });
-    syncBrowserPath('/');
+    const next: ActiveView = { type: 'checkout' };
+    setActiveView(next);
+    syncBrowserPath(getCanonicalPathForView(next));
     closeOverlays();
     scrollToTop();
   }, []);
 
   const navigateToDashboard = useCallback((tab: DashboardTab = 'orders', focusOrderId?: string) => {
-    setActiveView({ type: 'dashboard', tab, focusOrderId });
-    syncBrowserPath('/');
+    const next: ActiveView = { type: 'dashboard', tab, focusOrderId };
+    setActiveView(next);
+    syncBrowserPath(getCanonicalPathForView(next));
     closeOverlays();
     scrollToTop();
   }, []);
 
   const navigateToAdminLogin = useCallback(() => {
-    setActiveView({ type: 'adminLogin' });
-    syncBrowserPath('/admin/login');
+    const next: ActiveView = { type: 'adminLogin' };
+    setActiveView(next);
+    syncBrowserPath(getCanonicalPathForView(next));
     closeOverlays();
     scrollToTop();
   }, []);
 
   const navigateToAdmin = useCallback((initialSection?: AdminSection) => {
-    setActiveView({ type: 'admin', initialSection });
-    syncBrowserPath('/admin');
+    const next: ActiveView = { type: 'admin', initialSection };
+    setActiveView(next);
+    syncBrowserPath(getCanonicalPathForView(next));
     closeOverlays();
     scrollToTop();
   }, []);
@@ -1309,6 +1592,10 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     isUsingSeedFallback,
     products,
     publishedProducts,
+    blogs,
+    publishedBlogs,
+    seoStatus,
+    triggerSitemapRefresh,
     inventoryVariants,
     getVariantStock,
     seedDatabaseNow,
@@ -1316,6 +1603,8 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     navigateToHome,
     navigateToCategory,
     navigateToProduct,
+    navigateToBlogs,
+    navigateToBlogPost,
     navigateToAbout,
     navigateToContact,
     navigateToAuth,
