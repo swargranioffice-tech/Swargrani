@@ -7,6 +7,7 @@ import {
 } from 'firebase/firestore';
 import { auth, db } from '../lib/firebase';
 import {
+  GeoSeoAuditReport,
   SeoEventEntry,
   SeoStatusRecord,
   SitemapDiagnosticsResponse,
@@ -226,6 +227,15 @@ export const seoService = {
       message: data.message,
       diagnostics: data.diagnostics,
     };
+  },
+
+  async fetchGeoSeoAudit(forceRefresh = false): Promise<GeoSeoAuditReport> {
+    const headers = await getAdminAuthHeaders();
+    const res = await fetch(`/api/seo/geo-audit${forceRefresh ? '?refresh=1' : ''}`, { headers });
+    if (!res.ok) {
+      throw new Error(`Unable to load SEO/AEO/GEO audit (HTTP ${res.status})`);
+    }
+    return (await res.json()) as GeoSeoAuditReport;
   },
 
   async fetchRawXmlPreview(sitemapPath: string): Promise<string> {

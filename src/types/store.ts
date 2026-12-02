@@ -686,6 +686,57 @@ export interface SocialVideoItem {
   updatedAtMs?: number;
 }
 
+export interface GeoSeoAuditReport {
+  ok: boolean;
+  origin: string;
+  generatedAtIso: string;
+  overallScore: number;
+  scores: {
+    technicalSeo: number;
+    structuredData: number;
+    aeoReadiness: number;
+    geoReadiness: number;
+    pwaReadiness: number;
+  };
+  endpoints: Array<{
+    label: string;
+    path: string;
+    url: string;
+    category: 'SEO' | 'GEO' | 'PWA';
+    status: 'active';
+    description: string;
+  }>;
+  schemasActive: Array<{
+    type: string;
+    scope: string;
+    purpose: string;
+  }>;
+  aiCrawlers: Array<{
+    bot: string;
+    engine: string;
+    access: string;
+  }>;
+  catalogAudit: {
+    publishedProducts: number;
+    inStockProducts: number;
+    publishedBlogs: number;
+    publishedVideos: number;
+    productsWithCompleteSeo: number;
+    productsNeedingAttention: Array<{
+      id: string;
+      name: string;
+      slug: string;
+      issues: string[];
+    }>;
+  };
+  faqCoverage: {
+    homepageFaqs: number;
+    categoryFaqSets: number;
+    dynamicProductFaqsEnabled: boolean;
+    speakableEnabled: boolean;
+  };
+}
+
 export type AdminSection =
   | 'overview'
   | 'products'

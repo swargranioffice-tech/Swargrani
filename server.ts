@@ -13,6 +13,11 @@ import {
   resolveSiteOrigin,
   SitemapBundle,
 } from './server/sitemapEngine.ts';
+import {
+  buildGeoSeoAudit,
+  clearGeoCache,
+  generateDynamicGeoBundle,
+} from './server/geoEngine.ts';
 
 dotenv.config();
 
@@ -322,6 +327,58 @@ async function startServer() {
     next();
   });
 
+  app.get('/offline.html', (_req: Request, res: Response, next: NextFunction) => {
+    const offlinePath = path.join(
+      __dirname,
+      process.env.NODE_ENV === 'production' ? 'dist' : 'public',
+      'offline.html'
+    );
+    if (fs.existsSync(offlinePath)) {
+      res.setHeader('Content-Type', 'text/html; charset=utf-8');
+      res.setHeader('Cache-Control', 'public, max-age=3600, must-revalidate');
+      res.sendFile(offlinePath);
+      return;
+    }
+    next();
+  });
+
+  // --- Generative Engine Optimization (GEO) AI Discovery Endpoints ---
+  app.get('/llms.txt', async (req: Request, res: Response) => {
+    try {
+      const origin = resolveSiteOrigin(req.headers, req.protocol, req.get('host'));
+      const geo = await generateDynamicGeoBundle(firebaseAppletConfig, origin);
+      res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+      res.setHeader('Cache-Control', 'public, max-age=300, must-revalidate');
+      res.status(200).send(geo.llmsTxt);
+    } catch (error) {
+      res.status(500).type('text/plain').send(error instanceof Error ? error.message : 'GEO error');
+    }
+  });
+
+  app.get('/llms-full.txt', async (req: Request, res: Response) => {
+    try {
+      const origin = resolveSiteOrigin(req.headers, req.protocol, req.get('host'));
+      const geo = await generateDynamicGeoBundle(firebaseAppletConfig, origin);
+      res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+      res.setHeader('Cache-Control', 'public, max-age=300, must-revalidate');
+      res.status(200).send(geo.llmsFullTxt);
+    } catch (error) {
+      res.status(500).type('text/plain').send(error instanceof Error ? error.message : 'GEO error');
+    }
+  });
+
+  app.get('/.well-known/brand-profile.json', async (req: Request, res: Response) => {
+    try {
+      const origin = resolveSiteOrigin(req.headers, req.protocol, req.get('host'));
+      const geo = await generateDynamicGeoBundle(firebaseAppletConfig, origin);
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      res.setHeader('Cache-Control', 'public, max-age=300, must-revalidate');
+      res.status(200).json(geo.brandProfileJson);
+    } catch (error) {
+      res.status(500).json({ ok: false, message: error instanceof Error ? error.message : 'GEO error' });
+    }
+  });
+
   // --- Dynamic SEO Robots.txt & XML Sitemap Index Routes ---
   app.get('/robots.txt', async (req: Request, res: Response) => {
     try {
@@ -393,6 +450,21 @@ async function startServer() {
     res.json(serializeDiagnostics(bundle));
   });
 
+  app.get('/api/seo/geo-audit', async (req: Request, res: Response) => {
+    const adminCheck = await verifyFirebaseAdminFromToken(req.header('authorization'), [
+      'Super Admin',
+      'Product Manager',
+    ]);
+    if (!adminCheck.ok) {
+      res.status(403).json({ ok: false, message: 'Admin authorization required for SEO/AEO/GEO audit.' });
+      return;
+    }
+    const origin = resolveSiteOrigin(req.headers, req.protocol, req.get('host'));
+    const forceRefresh = req.query.refresh === '1';
+    const report = await buildGeoSeoAudit(firebaseAppletConfig, origin, forceRefresh);
+    res.json(report);
+  });
+
   app.post('/api/seo/regenerate', async (req: Request, res: Response) => {
     const adminCheck = await verifyFirebaseAdminFromToken(req.header('authorization'), [
       'Super Admin',
@@ -403,6 +475,7 @@ async function startServer() {
       return;
     }
     clearSitemapCache();
+    clearGeoCache();
     const origin = resolveSiteOrigin(req.headers, req.protocol, req.get('host'));
     const bundle = await generateDynamicSitemapBundle(firebaseAppletConfig, origin, true);
     res.json(serializeDiagnostics(bundle));

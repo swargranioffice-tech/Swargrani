@@ -1,10 +1,11 @@
 /* SWARGRANI.com Progressive Web App Service Worker */
-const SW_VERSION = 'swargrani-v1.0.0';
+const SW_VERSION = 'swargrani-v1.1.0';
 const STATIC_CACHE = `${SW_VERSION}-static`;
 const PAGES_CACHE = `${SW_VERSION}-pages`;
 
 const ESSENTIAL_ASSETS = [
   '/',
+  '/offline.html',
   '/manifest.webmanifest',
   '/icon.svg',
   '/pwa-192x192.png',
@@ -23,6 +24,9 @@ const SENSITIVE_OR_DYNAMIC_PREFIXES = [
   '/api/',
   '/robots.txt',
   '/sitemap',
+  '/llms.txt',
+  '/llms-full.txt',
+  '/.well-known/',
 ];
 
 const NEVER_CACHE_HOSTS = [
@@ -137,10 +141,12 @@ self.addEventListener('fetch', (event) => {
         .catch(async () => {
           const cachedPage = await caches.match(request);
           if (cachedPage) return cachedPage;
+          const cachedOffline = await caches.match('/offline.html');
+          if (cachedOffline) return cachedOffline;
           const cachedHome = await caches.match('/');
           if (cachedHome) return cachedHome;
           return new Response(
-            '<!doctype html><html lang="en"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><title>Offline — SWARGRANI</title><style>body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#FAF7F2;color:#1F1718;font-family:system-ui,sans-serif;padding:24px;text-align:center}main{max-width:420px;background:#fff;border:1px solid #E5DACB;border-radius:16px;padding:32px}h1{color:#5A1424;font-family:Georgia,serif;letter-spacing:.12em;margin:0 0 8px}p{color:#6B5D5F;font-size:14px;line-height:1.6}button{margin-top:16px;background:#5A1424;color:#FAF7F2;border:0;border-radius:8px;padding:10px 20px;font-weight:600;cursor:pointer}</style></head><body><main><h1>SWARGRANI</h1><p>You appear to be offline. Reconnect to browse live collections, inventory, and checkout.</p><button onclick="location.reload()">Try Again</button></main></body></html>',
+            '<!doctype html><html lang="en"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><title>Offline — SWARGRANI</title></head><body><h1>SWARGRANI</h1><p>You appear to be offline. Please reconnect and try again.</p></body></html>',
             { status: 503, headers: { 'Content-Type': 'text/html; charset=utf-8' } }
           );
         })

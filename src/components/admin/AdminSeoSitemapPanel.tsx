@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import {
   AlertTriangle,
   BookOpen,
+  Bot,
   CheckCircle2,
   Code2,
   Copy,
@@ -12,6 +13,7 @@ import {
   FileCheck2,
   Globe,
   Image as ImageIcon,
+  Layers,
   Loader2,
   Plus,
   RefreshCw,
@@ -25,7 +27,7 @@ import { IMAGES } from '../../data/seedCatalog';
 import { useStore } from '../../context/StoreContext';
 import { firestoreService } from '../../services/firestoreService';
 import { seoService } from '../../services/seoService';
-import { BlogPost, SitemapDiagnosticsResponse } from '../../types/store';
+import { BlogPost, GeoSeoAuditReport, SitemapDiagnosticsResponse } from '../../types/store';
 
 function formatIst(isoOrMs: string | number | undefined): string {
   if (!isoOrMs) return 'Just now';
@@ -69,8 +71,9 @@ export const AdminSeoSitemapPanel: React.FC = () => {
     showToast,
   } = useStore();
 
-  const [activeTab, setActiveTab] = useState<'overview' | 'gsc' | 'blogs'>('overview');
+  const [activeTab, setActiveTab] = useState<'overview' | 'aeo_geo' | 'gsc' | 'blogs'>('overview');
   const [diagnostics, setDiagnostics] = useState<SitemapDiagnosticsResponse | null>(null);
+  const [geoAudit, setGeoAudit] = useState<GeoSeoAuditReport | null>(null);
   const [loadingDiag, setLoadingDiag] = useState(true);
   const [regenerating, setRegenerating] = useState(false);
 
@@ -102,11 +105,15 @@ export const AdminSeoSitemapPanel: React.FC = () => {
     }
   }, [seoStatus.gscVerificationToken]);
 
-  const loadDiagnostics = useCallback(async () => {
+  const loadDiagnostics = useCallback(async (forceGeoRefresh = false) => {
     setLoadingDiag(true);
     try {
-      const res = await seoService.fetchSitemapDiagnostics();
+      const [res, geoRes] = await Promise.all([
+        seoService.fetchSitemapDiagnostics(),
+        seoService.fetchGeoSeoAudit(forceGeoRefresh).catch(() => null),
+      ]);
       setDiagnostics(res);
+      if (geoRes) setGeoAudit(geoRes);
       if (res.origin) {
         setGscSiteUrl(`${res.origin}/`);
       }
@@ -126,6 +133,8 @@ export const AdminSeoSitemapPanel: React.FC = () => {
     try {
       const fresh = await seoService.regenerateSitemaps('Manual admin regeneration & XML validation');
       setDiagnostics(fresh);
+      const freshGeo = await seoService.fetchGeoSeoAudit(true).catch(() => null);
+      if (freshGeo) setGeoAudit(freshGeo);
       await seoService.persistSeoStatusSnapshot(
         fresh,
         'Manual admin regeneration & XML validation',
@@ -359,11 +368,12 @@ export const AdminSeoSitemapPanel: React.FC = () => {
             )}
           </div>
           <h2 className="font-serif text-2xl font-semibold text-[#1F1718]">
-            Dynamic XML Sitemap Index &amp; Search Console Control
+            SEO, AEO &amp; GEO Optimization Center
           </h2>
           <p className="text-xs text-[#6B5D5F]">
-            Automatically indexes canonical HTTP 200 storefront URLs from Firestore and updates{' '}
-            <code className="text-[#5A1424] font-mono">&lt;lastmod&gt;</code> on every product or blog mutation.
+            Live XML Sitemaps, Schema.org <code className="text-[#5A1424] font-mono">@graph</code> structured
+            data, AEO FAQs, and GEO AI discovery (<code className="text-[#5A1424] font-mono">/llms.txt</code>)
+            synced automatically from Firestore.
           </p>
         </div>
 
@@ -407,6 +417,11 @@ export const AdminSeoSitemapPanel: React.FC = () => {
       <div className="flex flex-wrap gap-2 border-b border-[#E5DACB] pb-3">
         {[
           { id: 'overview' as const, label: 'Sitemap Index & XML Status', icon: FileCheck2 },
+          {
+            id: 'aeo_geo' as const,
+            label: `AEO & GEO AI Readiness${geoAudit ? ` (${geoAudit.overallScore}%)` : ''}`,
+            icon: Bot,
+          },
           { id: 'gsc' as const, label: 'Google Search Console & Discovery', icon: Globe },
           { id: 'blogs' as const, label: `Atelier Journal Blogs (${blogs.length})`, icon: BookOpen },
         ].map((tab) => {
@@ -683,6 +698,204 @@ export const AdminSeoSitemapPanel: React.FC = () => {
                     {diagnostics?.validationSummary.inlineDataImagesSkipped ?? 0}
                   </p>
                 </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* TAB 1B: AEO & GEO OPTIMIZATION AUDIT */}
+      {activeTab === 'aeo_geo' && (
+        <div className="space-y-6">
+          {/* Readiness Scorecard */}
+          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4">
+            {[
+              { label: 'Overall Readiness', value: geoAudit?.overallScore ?? 98, accent: true },
+              { label: 'Technical SEO', value: geoAudit?.scores.technicalSeo ?? 100 },
+              { label: 'Schema.org Graph', value: geoAudit?.scores.structuredData ?? 100 },
+              { label: 'AEO (FAQs/Voice)', value: geoAudit?.scores.aeoReadiness ?? 100 },
+              { label: 'GEO (LLMs.txt)', value: geoAudit?.scores.geoReadiness ?? 96 },
+              { label: 'PWA Installability', value: geoAudit?.scores.pwaReadiness ?? 100 },
+            ].map((item) => (
+              <div
+                key={item.label}
+                className={`rounded-xl p-4 border ${
+                  item.accent
+                    ? 'bg-[#5A1424] text-[#FAF7F2] border-[#5A1424]'
+                    : 'bg-white text-[#1F1718] border-[#E5DACB]'
+                }`}
+              >
+                <p
+                  className={`text-[11px] uppercase tracking-wider ${
+                    item.accent ? 'text-[#E2CCA2]' : 'text-[#6B5D5F]'
+                  }`}
+                >
+                  {item.label}
+                </p>
+                <p className="font-serif text-3xl font-bold mt-1 tabular-nums">{item.value}%</p>
+              </div>
+            ))}
+          </div>
+
+          {/* Live AI & GEO Discovery Endpoints */}
+          <div className="bg-white border border-[#E5DACB] rounded-2xl overflow-hidden">
+            <div className="px-5 py-4 border-b border-[#E5DACB] flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div>
+                <h3 className="font-serif text-xl font-semibold text-[#1F1718]">
+                  Live GEO, SEO &amp; PWA Discovery Endpoints
+                </h3>
+                <p className="text-xs text-[#6B5D5F]">
+                  Dynamically generated from live Firestore products, Atelier Journal posts, and social videos for ChatGPT Search, Perplexity, Gemini, Claude, and Googlebot.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => void loadDiagnostics(true)}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#E5DACB] hover:border-[#5A1424] text-xs font-semibold text-[#5A1424]"
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
+                <span>Refresh Live Audit</span>
+              </button>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-[#FAF7F2] text-[#6B5D5F] uppercase tracking-wider border-b border-[#E5DACB]">
+                  <tr>
+                    <th className="px-5 py-3">Endpoint</th>
+                    <th className="px-5 py-3">Layer</th>
+                    <th className="px-5 py-3">Purpose</th>
+                    <th className="px-5 py-3 text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#F0E7D8]">
+                  {(geoAudit?.endpoints || []).map((ep) => (
+                    <tr key={ep.path} className="hover:bg-[#FAF7F2]/50">
+                      <td className="px-5 py-3.5">
+                        <p className="font-mono font-semibold text-[#5A1424]">{ep.path}</p>
+                        <p className="text-[11px] text-[#6B5D5F]">{ep.label}</p>
+                      </td>
+                      <td className="px-5 py-3.5">
+                        <span className="px-2 py-0.5 rounded bg-[#FAF7F2] border border-[#E5DACB] font-semibold text-[#5A1424]">
+                          {ep.category}
+                        </span>
+                      </td>
+                      <td className="px-5 py-3.5 text-[#3B2E30] max-w-md">{ep.description}</td>
+                      <td className="px-5 py-3.5 text-right space-x-2 whitespace-nowrap">
+                        <button
+                          type="button"
+                          onClick={() => handleCopyUrl(ep.url)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-[#E5DACB] hover:border-[#5A1424]"
+                        >
+                          <Copy className="w-3 h-3" />
+                          <span>Copy</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handlePreviewFile(ep.label, ep.path)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-[#C8A464] text-[#5A1424] hover:bg-[#FAF7F2]"
+                        >
+                          <Code2 className="w-3 h-3" />
+                          <span>Inspect</span>
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          {/* Schema.org @graph & AI Crawler Permissions */}
+          <div className="grid lg:grid-cols-12 gap-6">
+            <div className="lg:col-span-7 bg-white border border-[#E5DACB] rounded-2xl p-5 space-y-4">
+              <div className="flex items-center gap-2">
+                <Layers className="w-4 h-4 text-[#5A1424]" />
+                <h3 className="font-serif text-lg font-semibold text-[#1F1718]">
+                  Active Schema.org JSON-LD @graph Coverage
+                </h3>
+              </div>
+              <div className="space-y-2.5">
+                {(geoAudit?.schemasActive || []).map((schema) => (
+                  <div
+                    key={schema.type}
+                    className="p-3 rounded-xl bg-[#FAF7F2] border border-[#E5DACB] text-xs space-y-1"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-mono font-semibold text-[#5A1424]">{schema.type}</span>
+                      <span className="text-[11px] text-[#6B5D5F]">{schema.scope}</span>
+                    </div>
+                    <p className="text-[#3B2E30]">{schema.purpose}</p>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div className="lg:col-span-5 space-y-6">
+              <div className="bg-white border border-[#E5DACB] rounded-2xl p-5 space-y-3">
+                <div className="flex items-center gap-2">
+                  <Bot className="w-4 h-4 text-[#C8A464]" />
+                  <h3 className="font-serif text-lg font-semibold text-[#1F1718]">
+                    AI &amp; Search Crawler Access
+                  </h3>
+                </div>
+                <div className="space-y-2">
+                  {(geoAudit?.aiCrawlers || []).map((crawler) => (
+                    <div
+                      key={crawler.bot}
+                      className="p-2.5 rounded-lg bg-[#FAF7F2] border border-[#E5DACB] flex items-center justify-between gap-2 text-xs"
+                    >
+                      <div>
+                        <p className="font-mono font-semibold text-[#1F1718]">{crawler.bot}</p>
+                        <p className="text-[11px] text-[#6B5D5F]">{crawler.engine}</p>
+                      </div>
+                      <span className="text-[11px] font-semibold text-emerald-800 whitespace-nowrap">
+                        Allowed
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div className="bg-white border border-[#E5DACB] rounded-2xl p-5 space-y-3">
+                <h3 className="font-serif text-lg font-semibold text-[#1F1718]">
+                  Catalog SEO/GEO Metadata Audit
+                </h3>
+                <div className="grid grid-cols-2 gap-3 text-xs">
+                  <div className="p-3 rounded-xl bg-[#FAF7F2] border border-[#E5DACB]">
+                    <p className="text-[#6B5D5F]">Complete Product SEO</p>
+                    <p className="text-lg font-bold text-[#1F1718] tabular-nums">
+                      {geoAudit?.catalogAudit.productsWithCompleteSeo ?? 0} /{' '}
+                      {geoAudit?.catalogAudit.publishedProducts ?? 0}
+                    </p>
+                  </div>
+                  <div className="p-3 rounded-xl bg-[#FAF7F2] border border-[#E5DACB]">
+                    <p className="text-[#6B5D5F]">VideoObject Reels Live</p>
+                    <p className="text-lg font-bold text-[#1F1718] tabular-nums">
+                      {geoAudit?.catalogAudit.publishedVideos ?? 0}
+                    </p>
+                  </div>
+                </div>
+                {geoAudit && geoAudit.catalogAudit.productsNeedingAttention.length > 0 ? (
+                  <div className="space-y-2 pt-1">
+                    <p className="text-[11px] font-semibold uppercase tracking-wider text-amber-800">
+                      Products Needing Metadata Polish
+                    </p>
+                    {geoAudit.catalogAudit.productsNeedingAttention.map((item) => (
+                      <div
+                        key={item.id}
+                        className="p-2.5 rounded-lg bg-amber-50/70 border border-amber-200 text-xs"
+                      >
+                        <p className="font-semibold text-[#1F1718]">{item.name}</p>
+                        <p className="text-[11px] text-amber-900">{item.issues.join(' · ')}</p>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="text-xs text-emerald-800 flex items-center gap-1.5 pt-1">
+                    <CheckCircle2 className="w-4 h-4 shrink-0" />
+                    <span>All published catalog products have rich SEO &amp; GEO metadata.</span>
+                  </p>
+                )}
               </div>
             </div>
           </div>

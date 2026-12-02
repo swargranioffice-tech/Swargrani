@@ -32,6 +32,8 @@ import {
 } from '../services/adminService';
 import { paymentService } from '../services/paymentService';
 import { DEFAULT_SEO_STATUS, seoService } from '../services/seoService';
+import { socialVideoService } from '../services/socialVideoService';
+import { buildRouteSeoPayload } from '../utils/seoSchemaEngine';
 import {
   ActiveView,
   AdminRoleType,
@@ -51,6 +53,7 @@ import {
   ProductColor,
   ReturnRequest,
   SeoStatusRecord,
+  SocialVideoItem,
   StoreSettings,
   SupportTicket,
   UserProfile,
@@ -386,6 +389,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const [inventoryVariants, setInventoryVariants] = useState<InventoryVariant[]>([]);
   const [storeSettings, setStoreSettings] = useState<StoreSettings>(DEFAULT_STORE_SETTINGS);
   const [publishedBanners, setPublishedBanners] = useState<BannerItem[]>([]);
+  const [publishedSocialVideos, setPublishedSocialVideos] = useState<SocialVideoItem[]>([]);
   const [activeView, setActiveView] = useState<ActiveView>(getInitialViewFromLocation);
 
   const [userProfile, setUserProfile] = useState<UserProfile>(EMPTY_USER);
@@ -596,10 +600,15 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       setInventoryVariants(variants);
     });
 
+    const unsubSocialVideos = socialVideoService.subscribePublishedVideos((videos) => {
+      setPublishedSocialVideos(videos);
+    });
+
     return () => {
       unsubProducts();
       unsubBlogs();
       unsubInventory();
+      unsubSocialVideos();
     };
   }, [authReady, userProfile.isAdmin]);
 
@@ -742,104 +751,23 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     [userProfile.isAdmin, userProfile.email, seoStatus]
   );
 
-  // Dynamic Canonical, Meta Robots, OpenGraph, Verification & JSON-LD Head Sync
+  // Dynamic SEO + AEO + GEO Canonical, OpenGraph, Twitter, Verification & @graph JSON-LD Head Sync
   useEffect(() => {
     if (typeof document === 'undefined' || typeof window === 'undefined') return;
     const origin = window.location.origin;
     const canonicalPath = getCanonicalPathForView(activeView);
-    const canonicalUrl = `${origin}${canonicalPath}`;
 
-    const isNoIndexRoute =
-      activeView.type === 'admin' ||
-      activeView.type === 'adminLogin' ||
-      activeView.type === 'auth' ||
-      activeView.type === 'checkout' ||
-      activeView.type === 'dashboard';
+    const seoPayload = buildRouteSeoPayload({
+      origin,
+      canonicalPath,
+      activeView,
+      publishedProducts,
+      publishedBlogs,
+      publishedVideos: publishedSocialVideos,
+      storeSettings,
+    });
 
-    let pageTitle = 'SWARGRANI — Elegance in Every Thread | Luxury Indo-Western Fashion';
-    let pageDescription =
-      'Discover luxury Indian women’s Indo-Western suits, stitched kurtas, unstitched designer dress materials, and festive couture crafted at SWARGRANI.com.';
-    let structuredData: Record<string, unknown> = {
-      '@context': 'https://schema.org',
-      '@type': 'Organization',
-      name: storeSettings.brandName || 'SWARGRANI',
-      url: origin,
-      description: pageDescription,
-      email: storeSettings.supportEmail,
-      telephone: storeSettings.supportPhone,
-      address: {
-        '@type': 'PostalAddress',
-        streetAddress: storeSettings.businessAddress,
-        addressLocality: 'Kolkata',
-        postalCode: '700087',
-        addressCountry: 'IN',
-      },
-    };
-
-    if (activeView.type === 'product') {
-      const prod = publishedProducts.find((p) => p.slug === activeView.slug);
-      if (prod) {
-        pageTitle = `${prod.name} | SWARGRANI`;
-        pageDescription = prod.subtitle || prod.description.slice(0, 155);
-        structuredData = {
-          '@context': 'https://schema.org',
-          '@type': 'Product',
-          name: prod.name,
-          sku: prod.sku,
-          description: prod.description.slice(0, 300),
-          brand: { '@type': 'Brand', name: 'SWARGRANI' },
-          image: prod.images.filter((img) => !img.startsWith('data:')).map((img) => (img.startsWith('/') ? `${origin}${img}` : img)),
-          offers: {
-            '@type': 'Offer',
-            url: canonicalUrl,
-            priceCurrency: 'INR',
-            price: prod.discountPrice,
-            availability:
-              prod.stockQuantity > 0
-                ? 'https://schema.org/InStock'
-                : 'https://schema.org/OutOfStock',
-          },
-        };
-      }
-    } else if (activeView.type === 'category') {
-      const label = activeView.slug
-        .split('-')
-        .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
-        .join(' ');
-      pageTitle = `${label} — Luxury Indo-Western Collection | SWARGRANI`;
-      pageDescription = `Shop authentic ${label.toLowerCase()} in pure Chanderi, Banarasi silk, and zardozi craftsmanship with pan-India delivery from SWARGRANI.com.`;
-    } else if (activeView.type === 'blogs') {
-      pageTitle = 'The SWARGRANI Journal — Craftsmanship & Styling | SWARGRANI';
-      pageDescription =
-        'Explore editorial stories on Indo-Western cape tailoring, Banarasi and Chanderi handlooms, and festive wardrobe curation.';
-    } else if (activeView.type === 'blogDetail') {
-      const post = publishedBlogs.find((b) => b.slug === activeView.slug);
-      if (post) {
-        pageTitle = `${post.title} | SWARGRANI Journal`;
-        pageDescription = post.excerpt.slice(0, 158);
-        structuredData = {
-          '@context': 'https://schema.org',
-          '@type': 'BlogPosting',
-          headline: post.title,
-          description: post.excerpt,
-          author: { '@type': 'Person', name: post.author },
-          publisher: { '@type': 'Organization', name: 'SWARGRANI' },
-          datePublished: new Date(post.createdAtMs || Date.now()).toISOString(),
-          dateModified: new Date(post.updatedAtMs || Date.now()).toISOString(),
-          mainEntityOfPage: canonicalUrl,
-        };
-      }
-    } else if (activeView.type === 'about') {
-      pageTitle = 'About SWARGRANI — Heritage Atelier & Artisans | SWARGRANI';
-      pageDescription =
-        'Learn about SWARGRANI’s Kolkata & Jaipur heritage ateliers crafting stitched suits, unstitched weaves, and Indo-Western luxury couture.';
-    } else if (activeView.type === 'contact') {
-      pageTitle = 'Contact & Styling Concierge — New Market, Kolkata | SWARGRANI';
-      pageDescription =
-        'Connect with SWARGRANI customer care at New Market, Kolkata - 700087 or book a private bridal and festive styling consultation.';
-    }
-
-    document.title = pageTitle;
+    document.title = seoPayload.title;
 
     const upsertMeta = (attr: 'name' | 'property', key: string, content: string) => {
       let el = document.querySelector(`meta[${attr}="${key}"]`) as HTMLMetaElement | null;
@@ -851,11 +779,28 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       el.content = content;
     };
 
-    upsertMeta('name', 'description', pageDescription);
-    upsertMeta('name', 'robots', isNoIndexRoute ? 'noindex, nofollow' : 'index, follow');
-    upsertMeta('property', 'og:title', pageTitle);
-    upsertMeta('property', 'og:description', pageDescription);
-    upsertMeta('property', 'og:url', canonicalUrl);
+    upsertMeta('name', 'description', seoPayload.description);
+    upsertMeta(
+      'name',
+      'robots',
+      seoPayload.isNoIndex
+        ? 'noindex, nofollow'
+        : 'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1'
+    );
+    upsertMeta('property', 'og:site_name', storeSettings.brandName || 'SWARGRANI');
+    upsertMeta('property', 'og:locale', 'en_IN');
+    upsertMeta('property', 'og:type', seoPayload.ogType);
+    upsertMeta('property', 'og:title', seoPayload.title);
+    upsertMeta('property', 'og:description', seoPayload.description);
+    upsertMeta('property', 'og:url', seoPayload.canonicalUrl);
+    upsertMeta('property', 'og:image', seoPayload.ogImage);
+    upsertMeta('property', 'og:image:alt', seoPayload.ogImageAlt);
+
+    upsertMeta('name', 'twitter:card', 'summary_large_image');
+    upsertMeta('name', 'twitter:title', seoPayload.title);
+    upsertMeta('name', 'twitter:description', seoPayload.description);
+    upsertMeta('name', 'twitter:image', seoPayload.ogImage);
+    upsertMeta('name', 'twitter:image:alt', seoPayload.ogImageAlt);
 
     if (seoStatus.gscVerificationToken) {
       upsertMeta('name', 'google-site-verification', seoStatus.gscVerificationToken);
@@ -867,7 +812,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       canonicalEl.rel = 'canonical';
       document.head.appendChild(canonicalEl);
     }
-    canonicalEl.href = isNoIndexRoute ? `${origin}/` : canonicalUrl;
+    canonicalEl.href = seoPayload.canonicalUrl;
 
     let ldEl = document.getElementById('swargrani-jsonld') as HTMLScriptElement | null;
     if (!ldEl) {
@@ -876,8 +821,15 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       ldEl.type = 'application/ld+json';
       document.head.appendChild(ldEl);
     }
-    ldEl.textContent = JSON.stringify(structuredData);
-  }, [activeView, publishedProducts, publishedBlogs, storeSettings, seoStatus.gscVerificationToken]);
+    ldEl.textContent = JSON.stringify(seoPayload.jsonLdGraph);
+  }, [
+    activeView,
+    publishedProducts,
+    publishedBlogs,
+    publishedSocialVideos,
+    storeSettings,
+    seoStatus.gscVerificationToken,
+  ]);
 
   const getVariantStock = useCallback(
     (product: Product, size: string, colorName: string): number => {

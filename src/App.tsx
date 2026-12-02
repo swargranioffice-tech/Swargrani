@@ -16,6 +16,8 @@ import { WhySwargraniSection } from './components/home/WhySwargraniSection';
 import { SocialVideoGallerySection } from './components/home/SocialVideoGallerySection';
 import { TestimonialsSection } from './components/home/TestimonialsSection';
 import { NewsletterSection } from './components/home/NewsletterSection';
+import { AeoFaqSection } from './components/seo/AeoFaqSection';
+import { HOMEPAGE_AEO_FAQS } from './data/aeoContent';
 import { PWAProvider } from './hooks/usePWA';
 import { PWAStatusOverlays } from './components/pwa/PWAInstallComponents';
 import { CategoryPageView } from './components/views/CategoryPageView';
@@ -72,6 +74,13 @@ const StorefrontRouter: React.FC = () => {
             <WhySwargraniSection />
             <SocialVideoGallerySection />
             <TestimonialsSection />
+            <AeoFaqSection
+              eyebrow="Frequently Asked Questions"
+              heading="Everything to Know About SWARGRANI"
+              intro="Clear answers on our Kolkata flagship atelier, ready-to-wear stitched suits, unstitched Banarasi & Chanderi fabrics, custom tailoring, pan-India shipping, and 7-day returns."
+              faqs={HOMEPAGE_AEO_FAQS}
+              showQuickFacts
+            />
             <NewsletterSection />
           </>
         )}

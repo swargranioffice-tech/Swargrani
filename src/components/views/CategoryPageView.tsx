@@ -15,6 +15,8 @@ import { useStore } from '../../context/StoreContext';
 import { CategorySlug, FilterCriteria, SortOption } from '../../types/store';
 import { ProductCard } from '../product/ProductCard';
 import { RecommendationsSection } from '../product/RecommendationsSection';
+import { AeoFaqSection } from '../seo/AeoFaqSection';
+import { getCategoryAeoFaqs } from '../../data/aeoContent';
 
 interface CategoryPageViewProps {
   slug: CategorySlug;
@@ -560,8 +562,17 @@ export const CategoryPageView: React.FC<CategoryPageViewProps> = ({
           </div>
         </div>
 
+        {/* Category AEO Buying Guide & FAQs */}
+        <AeoFaqSection
+          eyebrow={`${meta.title} Buying Guide`}
+          heading={`Common Questions About ${meta.title}`}
+          intro={`Fabric, sizing, tailoring, and delivery answers curated for SWARGRANI ${meta.title.toLowerCase()}.`}
+          faqs={getCategoryAeoFaqs(filters.category)}
+          compact
+        />
+
         {/* Recommendations Band */}
-        <div className="mt-20 pt-14 border-t border-[#E5DACB]">
+        <div className="mt-16 pt-14 border-t border-[#E5DACB]">
           <RecommendationsSection showTabs />
         </div>
       </div>

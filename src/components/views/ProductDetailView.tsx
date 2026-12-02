@@ -26,6 +26,8 @@ import { useStore } from '../../context/StoreContext';
 import { ProductColor } from '../../types/store';
 import { RecommendationsSection } from '../product/RecommendationsSection';
 import { ResilientImage } from '../ui/ResilientImage';
+import { AeoFaqSection } from '../seo/AeoFaqSection';
+import { buildProductAeoFaqs } from '../../data/aeoContent';
 
 interface ProductDetailViewProps {
   slug: string;
@@ -43,6 +45,7 @@ export const ProductDetailView: React.FC<ProductDetailViewProps> = ({ slug }) =>
     getVariantStock,
     recordProductView,
     userProfile,
+    storeSettings,
     signInWithGoogle,
     showToast,
   } = useStore();
@@ -758,8 +761,17 @@ export const ProductDetailView: React.FC<ProductDetailViewProps> = ({ slug }) =>
           </div>
         </div>
 
+        {/* Product-Specific AEO Quick Answers (Synced with FAQPage JSON-LD) */}
+        <AeoFaqSection
+          eyebrow="Ensemble Quick Answers"
+          heading={`Questions About ${product.name}`}
+          intro="Direct fabric, sizing, shipping, Cash on Delivery, and 7-day return details for this ensemble."
+          faqs={buildProductAeoFaqs(product, storeSettings)}
+          compact
+        />
+
         {/* Recommendations: Related, Similar Designs, Best Sellers, New Arrivals, Recently Viewed */}
-        <div className="mt-20 pt-14 border-t border-[#E5DACB]">
+        <div className="mt-16 pt-14 border-t border-[#E5DACB]">
           <RecommendationsSection currentProduct={product} showTabs />
         </div>
       </div>

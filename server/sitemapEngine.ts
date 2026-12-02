@@ -708,9 +708,7 @@ export async function generateDynamicSitemapBundle(
     `</sitemapindex>\n`;
   const indexValid = validateSitemapXml(indexXml, 'index');
 
-  const robotsTxt =
-    `# SWARGRANI.com Robots Exclusion & Sitemap Discovery\n` +
-    `User-agent: *\n` +
+  const sharedDisallowRules =
     `Allow: /\n` +
     `Disallow: /admin\n` +
     `Disallow: /admin/\n` +
@@ -719,7 +717,28 @@ export async function generateDynamicSitemapBundle(
     `Disallow: /cart\n` +
     `Disallow: /checkout\n` +
     `Disallow: /dashboard\n` +
-    `Disallow: /api/\n\n` +
+    `Disallow: /api/\n`;
+
+  const robotsTxt =
+    `# SWARGRANI.com Robots Exclusion, Sitemap & AI Discovery Policy\n` +
+    `# AI & LLM Knowledge Index: ${origin}/llms.txt\n` +
+    `# Full AI Catalog Corpus: ${origin}/llms-full.txt\n\n` +
+    `User-agent: *\n` +
+    `${sharedDisallowRules}\n` +
+    `User-agent: Googlebot\n` +
+    `${sharedDisallowRules}\n` +
+    `User-agent: Google-Extended\n` +
+    `${sharedDisallowRules}\n` +
+    `User-agent: OAI-SearchBot\n` +
+    `${sharedDisallowRules}\n` +
+    `User-agent: ChatGPT-User\n` +
+    `${sharedDisallowRules}\n` +
+    `User-agent: PerplexityBot\n` +
+    `${sharedDisallowRules}\n` +
+    `User-agent: ClaudeBot\n` +
+    `${sharedDisallowRules}\n` +
+    `User-agent: Applebot\n` +
+    `${sharedDisallowRules}\n` +
     `Sitemap: ${origin}/sitemap_index.xml\n`;
 
   const duplicateUrlsRemoved =
