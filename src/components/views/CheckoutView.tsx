@@ -350,6 +350,7 @@ export const CheckoutView: React.FC = () => {
       unitPriceInr: item.unitPrice,
       originalPriceInr: item.originalPrice,
       lineTotalInr: item.unitPrice * item.quantity,
+      isPreOrder: Boolean(item.isPreOrder),
     }));
 
   const handleConfirmOrder = async () => {

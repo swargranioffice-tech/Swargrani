@@ -1,6 +1,7 @@
 import {
   collection,
   deleteDoc,
+  deleteField,
   doc,
   getDoc,
   getDocs,
@@ -120,6 +121,10 @@ export const DEFAULT_STORE_SETTINGS: StoreSettings = {
       body: 'Your request {{returnNumber}} is currently {{status}}. Any approved refund will be processed to your original payment source.',
     },
   },
+  stockUpdateMode: false,
+  stockUpdateTitle: '',
+  stockUpdateMessage: '',
+  stockUpdateResumeAt: '',
 };
 
 export const ROLE_PERMISSIONS: Record<AdminRoleType, AdminSection[]> = {
@@ -127,6 +132,7 @@ export const ROLE_PERMISSIONS: Record<AdminRoleType, AdminSection[]> = {
     'overview',
     'products',
     'inventory',
+    'stockUpdate',
     'orders',
     'customers',
     'coupons',
@@ -141,9 +147,9 @@ export const ROLE_PERMISSIONS: Record<AdminRoleType, AdminSection[]> = {
     'team',
     'logs',
   ],
-  'Product Manager': ['overview', 'products', 'inventory', 'coupons', 'banners', 'videos', 'seo', 'logs'],
+  'Product Manager': ['overview', 'products', 'inventory', 'stockUpdate', 'coupons', 'banners', 'videos', 'seo', 'logs'],
   'Order Manager': ['overview', 'orders', 'shipping', 'customers', 'reports', 'support', 'logs'],
-  'Inventory Manager': ['overview', 'inventory', 'products', 'shipping', 'logs'],
+  'Inventory Manager': ['overview', 'inventory', 'stockUpdate', 'products', 'shipping', 'logs'],
   'Customer Support': ['overview', 'support', 'customers', 'orders', 'logs'],
 };
 
@@ -722,9 +728,148 @@ export const adminService = {
       if (!payload.facebookUrl) delete payload.facebookUrl;
       if (!payload.whatsappNumber) delete payload.whatsappNumber;
       if (!payload.gstin) delete payload.gstin;
+      if (typeof payload.stockUpdateMode !== 'boolean') payload.stockUpdateMode = false;
+      if (!payload.stockUpdateTitle) delete payload.stockUpdateTitle;
+      if (!payload.stockUpdateMessage) delete payload.stockUpdateMessage;
+      if (!payload.stockUpdateResumeAt) delete payload.stockUpdateResumeAt;
+      if (!payload.stockUpdateUpdatedBy) delete payload.stockUpdateUpdatedBy;
+      if (typeof payload.stockUpdateUpdatedAtMs !== 'number') delete payload.stockUpdateUpdatedAtMs;
       await setDoc(doc(db, 'storeSettings', 'main'), payload);
     } catch (error) {
       handleFirestoreError(error, OperationType.WRITE, path);
+    }
+  },
+
+  async saveStockUpdateConfig(
+    currentSettings: StoreSettings,
+    patch: {
+      stockUpdateMode: boolean;
+      stockUpdateTitle: string;
+      stockUpdateMessage: string;
+      stockUpdateResumeAt: string;
+    },
+    actorEmail: string
+  ): Promise<void> {
+    const path = 'storeSettings/main';
+    try {
+      const ref = doc(db, 'storeSettings', 'main');
+      const snap = await getDoc(ref);
+      const cleanTitle = patch.stockUpdateTitle.trim().slice(0, 140);
+      const cleanMessage = patch.stockUpdateMessage.trim().slice(0, 600);
+      const cleanResume = patch.stockUpdateResumeAt.trim().slice(0, 80);
+      const cleanActor = actorEmail.trim().slice(0, 160);
+      const nowMs = Date.now();
+
+      if (snap.exists()) {
+        await updateDoc(ref, {
+          stockUpdateMode: Boolean(patch.stockUpdateMode),
+          stockUpdateTitle: cleanTitle,
+          stockUpdateMessage: cleanMessage,
+          stockUpdateResumeAt: cleanResume,
+          stockUpdateUpdatedBy: cleanActor,
+          stockUpdateUpdatedAtMs: nowMs,
+          updatedBy: cleanActor,
+          updatedAt: serverTimestamp(),
+        });
+      } else {
+        const merged: StoreSettings = {
+          ...DEFAULT_STORE_SETTINGS,
+          ...currentSettings,
+          stockUpdateMode: Boolean(patch.stockUpdateMode),
+          stockUpdateTitle: cleanTitle,
+          stockUpdateMessage: cleanMessage,
+          stockUpdateResumeAt: cleanResume,
+          stockUpdateUpdatedBy: cleanActor,
+          stockUpdateUpdatedAtMs: nowMs,
+        };
+        const { updatedAtMs: _ignore, ...clean } = merged;
+        const payload: Record<string, unknown> = {
+          ...clean,
+          currency: 'INR',
+          timezone: 'Asia/Kolkata',
+          courierPartners: merged.courierPartners.slice(0, 20),
+          blockedPincodes: merged.blockedPincodes.slice(0, 100),
+          updatedBy: cleanActor,
+          updatedAt: serverTimestamp(),
+        };
+        if (!payload.logoUrl) delete payload.logoUrl;
+        if (!payload.faviconUrl) delete payload.faviconUrl;
+        if (!payload.instagramUrl) delete payload.instagramUrl;
+        if (!payload.facebookUrl) delete payload.facebookUrl;
+        if (!payload.whatsappNumber) delete payload.whatsappNumber;
+        if (!payload.gstin) delete payload.gstin;
+        await setDoc(ref, payload);
+      }
+    } catch (error) {
+      handleFirestoreError(error, OperationType.WRITE, path);
+    }
+  },
+
+  async quickUpdateProductsStock(
+    updates: Array<{
+      product: Product;
+      stockQuantity: number;
+      launchDate: string;
+      stockEndDate: string;
+      allowPreOrder: boolean;
+      activeStatus: boolean;
+    }>,
+    actorEmail: string,
+    canEditLaunchAndActive: boolean
+  ): Promise<number> {
+    if (!updates.length) return 0;
+    const path = 'products';
+    try {
+      const batch = writeBatch(db);
+      let count = 0;
+      const dateRegex = /^\d{4}-\d{2}-\d{2}$/;
+
+      for (const item of updates) {
+        const cleanQty = Math.max(0, Math.min(100000, Math.round(item.stockQuantity)));
+        const prodPatch: Record<string, unknown> = {
+          stockQuantity: cleanQty,
+          allowPreOrder: Boolean(item.allowPreOrder),
+          updatedAt: serverTimestamp(),
+        };
+        if (item.stockEndDate && dateRegex.test(item.stockEndDate)) {
+          prodPatch.stockEndDate = item.stockEndDate;
+        } else if (!item.stockEndDate && item.product.stockEndDate) {
+          prodPatch.stockEndDate = deleteField();
+        }
+        if (canEditLaunchAndActive) {
+          prodPatch.activeStatus = Boolean(item.activeStatus);
+          if (item.launchDate && dateRegex.test(item.launchDate)) {
+            prodPatch.launchDate = item.launchDate;
+          } else if (!item.launchDate && item.product.launchDate) {
+            prodPatch.launchDate = deleteField();
+          }
+        }
+        batch.update(doc(db, 'products', item.product.id), prodPatch);
+
+        if (cleanQty !== item.product.stockQuantity) {
+          const histId = `stk_${Date.now()}_${count}_${Math.random().toString(36).slice(2, 6)}`;
+          batch.set(doc(db, 'stockHistory', histId), {
+            productId: item.product.id,
+            sku: item.product.sku,
+            productName: item.product.name.slice(0, 140),
+            size: item.product.sizes[0] || 'Standard',
+            colorName: item.product.colors[0]?.name || 'Default',
+            previousQty: item.product.stockQuantity,
+            newQty: cleanQty,
+            delta: cleanQty - item.product.stockQuantity,
+            changeType: 'Manual Adjustment',
+            reason: 'Admin Stock Update Page quick update',
+            actorEmail: actorEmail.slice(0, 160),
+            createdAt: serverTimestamp(),
+          });
+        }
+        count += 1;
+      }
+
+      await batch.commit();
+      return count;
+    } catch (error) {
+      handleFirestoreError(error, OperationType.UPDATE, path);
     }
   },
 

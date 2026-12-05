@@ -1,4 +1,4 @@
-export type AppLanguage = 'en' | 'hi' | 'bn' | 'gu';
+export type AppLanguage = 'en' | 'hi' | 'bn' | 'gu' | 'ne' | 'dz' | 'si';
 
 export interface LanguageOption {
   code: AppLanguage;
@@ -12,11 +12,15 @@ export const SUPPORTED_LANGUAGES: LanguageOption[] = [
   { code: 'hi', label: 'Hindi', shortLabel: 'हिं', nativeLabel: 'हिन्दी' },
   { code: 'bn', label: 'Bengali', shortLabel: 'বাং', nativeLabel: 'বাংলা' },
   { code: 'gu', label: 'Gujarati', shortLabel: 'ગુ', nativeLabel: 'ગુજરાતી' },
+  { code: 'ne', label: 'Nepali', shortLabel: 'ने', nativeLabel: 'नेपाली' },
+  { code: 'dz', label: 'Bhutani (Dzongkha)', shortLabel: 'རྫོང', nativeLabel: 'རྫོང་ཁ' },
+  { code: 'si', label: 'Sri Lankan (Sinhala)', shortLabel: 'සිං', nativeLabel: 'සිංහල' },
 ];
 
 export const TRANSLATIONS = {
   en: {
     // Top bar & Nav
+    brandName: 'SWARGRANI',
     announcementWholesale:
       'WHOLESALE ONLY · New Market, Kolkata · No Single-Piece Retail Sale · Direct Mill & Atelier Rates',
     navProducts: 'All Products',
@@ -77,6 +81,14 @@ export const TRANSLATIONS = {
     noPhotoUploaded: 'Real Media Pending',
     noPhotoSubtext: 'Upload real photo or video in Admin',
     wholesaleOnlyShort: 'Wholesale Set Only',
+    launchDateLabel: 'Launching Date: {date}',
+    launchingSoonBadge: 'Launching {date}',
+    stockEndDateLabel: 'Stock Ending: {date}',
+    stockEndedLabel: 'Stock Ended',
+    noStockPreOrder: 'No Stock · Pre-Order',
+    preOrderBadge: 'Pre-Order Open',
+    preOrderSetCta: 'Pre-Order Set ({moq} pcs)',
+    preOrderOnlyFilter: 'Pre-Order Lots',
 
     // Bag Drawer & Checkout
     bagTitle: 'Wholesale Order Bag',
@@ -126,8 +138,23 @@ export const TRANSLATIONS = {
     footerInfoPages: 'Information Pages',
     footerSupport: 'New Market Trade Desk',
     footerWholesaleNotice: 'Strictly Wholesale B2B Platform · No Single-Piece Retail Sale',
+
+    // Stock Update Page (Web Modification Lock)
+    stockUpdateBadge: 'Stock Update in Progress',
+    stockUpdateDefaultTitle: 'Updating Fresh Wholesale Stock',
+    stockUpdateDefaultMessage:
+      'Our New Market showroom team is currently updating live stock counts, launching dates, and fresh wholesale catalogue sets. Website modifications, bag updates, and new orders are temporarily paused.',
+    stockUpdateLockedNotice:
+      'Web Modification Lock Active: Ordering, cart changes, and account edits are temporarily disabled while stock is being updated.',
+    stockUpdateExpectedReopen: 'Expected Reopening',
+    stockUpdateContactPrompt: 'Need urgent wholesale lot details while stock is updating?',
+    stockUpdateWhatsAppCta: 'WhatsApp Trade Desk',
+    stockUpdateCallCta: 'Call Showroom',
+    stockUpdateRefreshCta: 'Check Store Status',
+    stockUpdateAdminLoginCta: 'Admin Portal Login',
   },
   hi: {
+    brandName: 'स्वर्गरानी',
     announcementWholesale:
       'केवल थोक बिक्री (WHOLESALE ONLY) · न्यू मार्केट, कोलकाता · सिंगल पीस बिक्री नहीं · सीधे फैक्ट्री रेट',
     navProducts: 'सभी प्रोडक्ट्स',
@@ -140,7 +167,7 @@ export const TRANSLATIONS = {
     languageLabel: 'भाषा',
 
     wholesaleEyebrow: 'न्यू मार्केट, कोलकाता · डायरेक्ट B2B फैशन हब',
-    wholesaleHeroTitle: 'SWARGRANI थोक कैटलॉग',
+    wholesaleHeroTitle: 'स्वर्गरानी थोक कैटलॉग',
     wholesaleHeroSubtitle:
       'सभी स्टिच्ड, अनस्टिच्ड और इंडो-वेस्टर्न थोक सेट एक ही पेज पर। केवल सेट/लॉट ऑर्डर मान्य है — सिंगल पीस रिटेल बिक्री नहीं।',
     wholesaleNoSingleBadge: 'केवल थोक · सिंगल पीस नहीं',
@@ -166,7 +193,7 @@ export const TRANSLATIONS = {
 
     emptyCatalogTitle: 'अपने असली थोक प्रोडक्ट्स अपलोड करें',
     emptyCatalogDesc:
-      'SWARGRANI नकली फोटो नहीं दिखाता। लाइव थोक सेट दिखाने के लिए एडमिन पोर्टल से अपने असली प्रोडक्ट फोटो या वीडियो अपलोड करें।',
+      'स्वर्गरानी नकली फोटो नहीं दिखाता। लाइव थोक सेट दिखाने के लिए एडमिन पोर्टल से अपने असली प्रोडक्ट फोटो या वीडियो अपलोड करें।',
     emptyCatalogAdminCta: 'पहला असली प्रोडक्ट अपलोड करें',
     emptyCatalogLoginCta: 'प्रोडक्ट अपलोड के लिए एडमिन लॉगिन',
     noFilterMatchTitle: 'कोई थोक लॉट नहीं मिला',
@@ -185,6 +212,14 @@ export const TRANSLATIONS = {
     noPhotoUploaded: 'असली मीडिया बाकी',
     noPhotoSubtext: 'एडमिन में असली फोटो या वीडियो अपलोड करें',
     wholesaleOnlyShort: 'केवल थोक सेट',
+    launchDateLabel: 'लॉन्चिंग तारीख: {date}',
+    launchingSoonBadge: 'लॉन्च {date}',
+    stockEndDateLabel: 'स्टॉक समाप्ति: {date}',
+    stockEndedLabel: 'स्टॉक समाप्त',
+    noStockPreOrder: 'स्टॉक नहीं · प्री-ऑर्डर',
+    preOrderBadge: 'प्री-ऑर्डर चालू',
+    preOrderSetCta: 'प्री-ऑर्डर सेट ({moq} पीस)',
+    preOrderOnlyFilter: 'प्री-ऑर्डर लॉट',
 
     bagTitle: 'थोक ऑर्डर बैग',
     bagEmptyTitle: 'आपका थोक बैग खाली है',
@@ -218,7 +253,7 @@ export const TRANSLATIONS = {
     socialWatchInsta: 'इंस्टाग्राम पर देखें',
     socialWatchFb: 'फेसबुक पर देखें',
 
-    infoPageEyebrow: 'SWARGRANI B2B ट्रेड डेस्क · न्यू मार्केट, कोलकाता',
+    infoPageEyebrow: 'स्वर्गरानी B2B ट्रेड डेस्क · न्यू मार्केट, कोलकाता',
     infoPageTitle: 'थोक जानकारी, व्यापार नियम और सवाल-जवाब',
     infoPageSubtitle:
       'बुटिक मालिकों, रीसेलर्स और वितरकों के लिए थोक ऑर्डर, MOQ, GST बिलिंग और ट्रांसपोर्ट की पूरी जानकारी।',
@@ -228,8 +263,22 @@ export const TRANSLATIONS = {
     footerInfoPages: 'जानकारी पेज',
     footerSupport: 'न्यू मार्केट ट्रेड डेस्क',
     footerWholesaleNotice: 'केवल थोक B2B प्लेटफॉर्म · सिंगल पीस रिटेल बिक्री नहीं',
+
+    stockUpdateBadge: 'स्टॉक अपडेट जारी है',
+    stockUpdateDefaultTitle: 'नया थोक स्टॉक अपडेट हो रहा है',
+    stockUpdateDefaultMessage:
+      'हमारी न्यू मार्केट शोरूम टीम अभी लाइव स्टॉक, लॉन्चिंग डेट और नए थोक कैटलॉग सेट अपडेट कर रही है। अपडेट पूरा होने तक वेबसाइट में बदलाव, बैग अपडेट और नए ऑर्डर अस्थायी रूप से बंद हैं।',
+    stockUpdateLockedNotice:
+      'वेब मॉडिफिकेशन लॉक चालू है: स्टॉक अपडेट के दौरान ऑर्डर, बैग में बदलाव और अकाउंट एडिट अस्थायी रूप से बंद हैं।',
+    stockUpdateExpectedReopen: 'संभावित पुनः खुलने का समय',
+    stockUpdateContactPrompt: 'स्टॉक अपडेट के दौरान तुरंत थोक लॉट जानकारी चाहिए?',
+    stockUpdateWhatsAppCta: 'व्हाट्सएप ट्रेड डेस्क',
+    stockUpdateCallCta: 'शोरूम पर कॉल करें',
+    stockUpdateRefreshCta: 'स्टोर स्टेटस जांचें',
+    stockUpdateAdminLoginCta: 'एडमिन पोर्टल लॉगिन',
   },
   bn: {
+    brandName: 'স্বর্গরানী',
     announcementWholesale:
       'শুধুমাত্র পাইকারি বিক্রয় (WHOLESALE ONLY) · নিউ মার্কেট, কলকাতা · সিঙ্গেল পিস বিক্রয় হয় না · সরাসরি পাইকারি রেট',
     navProducts: 'সব প্রোডাক্ট',
@@ -242,7 +291,7 @@ export const TRANSLATIONS = {
     languageLabel: 'ভাষা',
 
     wholesaleEyebrow: 'নিউ মার্কেট, কলকাতা · সরাসরি B2B ফ্যাশন হাব',
-    wholesaleHeroTitle: 'SWARGRANI পাইকারি ক্যাটালগ',
+    wholesaleHeroTitle: 'স্বর্গরানী পাইকারি ক্যাটালগ',
     wholesaleHeroSubtitle:
       'সব স্টিচড, আনস্টিচড ও ইন্দো-ওয়েস্টার্ন পাইকারি লট এক পেজেই। শুধুমাত্র সেট/লট অর্ডার — কোনো সিঙ্গেল পিস খুচরো বিক্রয় নেই।',
     wholesaleNoSingleBadge: 'শুধুমাত্র পাইকারি · সিঙ্গেল পিস নয়',
@@ -268,7 +317,7 @@ export const TRANSLATIONS = {
 
     emptyCatalogTitle: 'আপনার আসল পাইকারি প্রোডাক্ট আপলোড করুন',
     emptyCatalogDesc:
-      'SWARGRANI কোনো নকল ছবি দেখায় না। লাইভ পাইকারি সেট দেখাতে অ্যাডমিন পোর্টাল থেকে আসল প্রোডাক্ট ছবি বা ভিডিও আপলোড করুন।',
+      'স্বর্গরানী কোনো নকল ছবি দেখায় না। লাইভ পাইকারি সেট দেখাতে অ্যাডমিন পোর্টাল থেকে আসল প্রোডাক্ট ছবি বা ভিডিও আপলোড করুন।',
     emptyCatalogAdminCta: 'প্রথম আসল প্রোডাক্ট আপলোড করুন',
     emptyCatalogLoginCta: 'প্রোডাক্ট আপলোডের জন্য অ্যাডমিন লগইন',
     noFilterMatchTitle: 'কোনো পাইকারি লট পাওয়া যায়নি',
@@ -287,6 +336,14 @@ export const TRANSLATIONS = {
     noPhotoUploaded: 'আসল মিডিয়া বাকি',
     noPhotoSubtext: 'অ্যাডমিন থেকে আসল ছবি বা ভিডিও আপলোড করুন',
     wholesaleOnlyShort: 'শুধুমাত্র পাইকারি সেট',
+    launchDateLabel: 'লঞ্চিং তারিখ: {date}',
+    launchingSoonBadge: 'লঞ্চ {date}',
+    stockEndDateLabel: 'স্টক শেষ তারিখ: {date}',
+    stockEndedLabel: 'স্টক শেষ',
+    noStockPreOrder: 'স্টক নেই · প্রি-অর্ডার',
+    preOrderBadge: 'প্রি-অর্ডার চালু',
+    preOrderSetCta: 'প্রি-অর্ডার সেট ({moq} পিস)',
+    preOrderOnlyFilter: 'প্রি-অর্ডার লট',
 
     bagTitle: 'পাইকারি অর্ডার ব্যাগ',
     bagEmptyTitle: 'আপনার পাইকারি ব্যাগ খালি',
@@ -320,7 +377,7 @@ export const TRANSLATIONS = {
     socialWatchInsta: 'ইনস্টাগ্রামে দেখুন',
     socialWatchFb: 'ফেসবুকে দেখুন',
 
-    infoPageEyebrow: 'SWARGRANI B2B ট্রেড ডেস্ক · নিউ মার্কেট, কলকাতা',
+    infoPageEyebrow: 'স্বর্গরানী B2B ট্রেড ডেস্ক · নিউ মার্কেট, কলকাতা',
     infoPageTitle: 'পাইকারি তথ্য, ব্যবসার নিয়ম ও প্রশ্নোত্তর',
     infoPageSubtitle:
       'বুটিক মালিক, রিসেলার ও ডিস্ট্রিবিউটরদের জন্য পাইকারি অর্ডার, MOQ, GST বিলিং ও ডেলিভারির সম্পূর্ণ তথ্য।',
@@ -330,8 +387,22 @@ export const TRANSLATIONS = {
     footerInfoPages: 'তথ্যের পেজসমূহ',
     footerSupport: 'নিউ মার্কেট ট্রেড ডেস্ক',
     footerWholesaleNotice: 'সম্পূর্ণ পাইকারি B2B প্ল্যাটফর্ম · সিঙ্গেল পিস বিক্রয় হয় না',
+
+    stockUpdateBadge: 'স্টক আপডেট চলছে',
+    stockUpdateDefaultTitle: 'নতুন পাইকারি স্টক আপডেট হচ্ছে',
+    stockUpdateDefaultMessage:
+      'আমাদের নিউ মার্কেট শোরুম টিম বর্তমানে লাইভ স্টক, লঞ্চিং ডেট এবং নতুন পাইকারি ক্যাটালগ সেট আপডেট করছে। আপডেট শেষ না হওয়া পর্যন্ত ওয়েবসাইটে পরিবর্তন, ব্যাগ আপডেট ও নতুন অর্ডার সাময়িকভাবে বন্ধ আছে।',
+    stockUpdateLockedNotice:
+      'ওয়েব মডিফিকেশন লক চালু আছে: স্টক আপডেট চলাকালীন অর্ডার, ব্যাগ পরিবর্তন এবং অ্যাকাউন্ট এডিট সাময়িকভাবে বন্ধ রয়েছে।',
+    stockUpdateExpectedReopen: 'সম্ভাব্য পুনরায় খোলার সময়',
+    stockUpdateContactPrompt: 'স্টক আপডেট চলাকালীন জরুরি পাইকারি লট তথ্য প্রয়োজন?',
+    stockUpdateWhatsAppCta: 'হোয়াটসঅ্যাপ ট্রেড ডেস্ক',
+    stockUpdateCallCta: 'শোরুমে কল করুন',
+    stockUpdateRefreshCta: 'স্টোর স্ট্যাটাস দেখুন',
+    stockUpdateAdminLoginCta: 'অ্যাডমিন পোর্টাল লগইন',
   },
   gu: {
+    brandName: 'સ્વર્ગરાની',
     announcementWholesale:
       'માત્ર હોલસેલ વેચાણ (WHOLESALE ONLY) · ન્યુ માર્કેટ, કોલકાતા · સિંગલ પીસ વેચાણ નથી · સીધા હોલસેલ ભાવ',
     navProducts: 'બધી પ્રોડક્ટ્સ',
@@ -344,7 +415,7 @@ export const TRANSLATIONS = {
     languageLabel: 'ભાષા',
 
     wholesaleEyebrow: 'ન્યુ માર્કેટ, કોલકાતા · ડાયરેક્ટ B2B ફેશન હબ',
-    wholesaleHeroTitle: 'SWARGRANI હોલસેલ કેટલોગ',
+    wholesaleHeroTitle: 'સ્વર્ગરાની હોલસેલ કેટલોગ',
     wholesaleHeroSubtitle:
       'બધા સ્ટિચ્ડ, અનસ્ટિચ્ડ અને ઇન્ડો-વેસ્ટર્ન હોલસેલ સેટ એક જ પેજ પર. માત્ર સેટ/લોટ ઓર્ડર — સિંગલ પીસ રિટેલ વેચાણ નથી.',
     wholesaleNoSingleBadge: 'માત્ર હોલસેલ · સિંગલ પીસ નહીં',
@@ -370,7 +441,7 @@ export const TRANSLATIONS = {
 
     emptyCatalogTitle: 'તમારી અસલી હોલસેલ પ્રોડક્ટ્સ અપલોડ કરો',
     emptyCatalogDesc:
-      'SWARGRANI કોઈ નકલી ફોટો બતાવતું નથી. લાઇવ હોલસેલ સેટ બતાવવા માટે એડમિન પોર્ટલમાંથી અસલી ફોટો અથવા વિડિઓ અપલોડ કરો.',
+      'સ્વર્ગરાની કોઈ નકલી ફોટો બતાવતું નથી. લાઇવ હોલસેલ સેટ બતાવવા માટે એડમિન પોર્ટલમાંથી અસલી ફોટો અથવા વિડિઓ અપલોડ કરો.',
     emptyCatalogAdminCta: 'પહેલી અસલી પ્રોડક્ટ અપલોડ કરો',
     emptyCatalogLoginCta: 'પ્રોડક્ટ અપલોડ માટે એડમિન લોગિન',
     noFilterMatchTitle: 'કોઈ હોલસેલ લોટ મળ્યો નથી',
@@ -389,6 +460,14 @@ export const TRANSLATIONS = {
     noPhotoUploaded: 'અસલી મીડિયા બાકી',
     noPhotoSubtext: 'એડમિનમાં અસલી ફોટો અથવા વિડિઓ અપલોડ કરો',
     wholesaleOnlyShort: 'માત્ર હોલસેલ સેટ',
+    launchDateLabel: 'લોન્ચિંગ તારીખ: {date}',
+    launchingSoonBadge: 'લોન્ચ {date}',
+    stockEndDateLabel: 'સ્ટોક અંતિમ તારીખ: {date}',
+    stockEndedLabel: 'સ્ટોક પૂર્ણ',
+    noStockPreOrder: 'સ્ટોક નથી · પ્રી-ઓર્ડર',
+    preOrderBadge: 'પ્રી-ઓર્ડર ચાલુ',
+    preOrderSetCta: 'પ્રી-ઓર્ડર સેટ ({moq} પીસ)',
+    preOrderOnlyFilter: 'પ્રી-ઓર્ડર લોટ',
 
     bagTitle: 'હોલસેલ ઓર્ડર બેગ',
     bagEmptyTitle: 'તમારી હોલસેલ બેગ ખાલી છે',
@@ -422,7 +501,7 @@ export const TRANSLATIONS = {
     socialWatchInsta: 'ઇન્સ્ટાગ્રામ પર જુઓ',
     socialWatchFb: 'ફેસબુક પર જુઓ',
 
-    infoPageEyebrow: 'SWARGRANI B2B ટ્રેડ ડેસ્ક · ન્યુ માર્કેટ, કોલકાતા',
+    infoPageEyebrow: 'સ્વર્ગરાની B2B ટ્રેડ ડેસ્ક · ન્યુ માર્કેટ, કોલકાતા',
     infoPageTitle: 'હોલસેલ માહિતી, વેપાર નિયમો અને સવાલ-જવાબ',
     infoPageSubtitle:
       'બુટિક માલિકો, રીસેલર્સ અને ડિસ્ટ્રિબ્યુટર્સ માટે હોલસેલ ઓર્ડર, MOQ, GST બિલિંગ અને ટ્રાન્સપોર્ટની સંપૂર્ણ માહિતી.',
@@ -432,6 +511,391 @@ export const TRANSLATIONS = {
     footerInfoPages: 'માહિતી પેજ',
     footerSupport: 'ન્યુ માર્કેટ ટ્રેડ ડેસ્ક',
     footerWholesaleNotice: 'માત્ર હોલસેલ B2B પ્લેટફોર્મ · સિંગલ પીસ રિટેલ વેચાણ નથી',
+
+    stockUpdateBadge: 'સ્ટોક અપડેટ ચાલુ છે',
+    stockUpdateDefaultTitle: 'નવો હોલસેલ સ્ટોક અપડેટ થઈ રહ્યો છે',
+    stockUpdateDefaultMessage:
+      'અમારી ન્યુ માર્કેટ શોરૂમ ટીમ હાલમાં લાઈવ સ્ટોક, લોન્ચિંગ ડેટ અને નવા હોલસેલ કેટેલોગ સેટ અપડેટ કરી રહી છે. અપડેટ પૂર્ણ થાય ત્યાં સુધી વેબસાઇટમાં ફેરફાર, બેગ અપડેટ અને નવા ઓર્ડર અસ્થાયી રૂપે બંધ છે.',
+    stockUpdateLockedNotice:
+      'વેબ મોડિફિકેશન લોક ચાલુ છે: સ્ટોક અપડેટ દરમિયાન ઓર્ડર, બેગ ફેરફાર અને એકાઉન્ટ એડિટ અસ્થાયી રૂપે બંધ છે.',
+    stockUpdateExpectedReopen: 'ફરી ખુલવાનો અંદાજિત સમય',
+    stockUpdateContactPrompt: 'સ્ટોક અપડેટ દરમિયાન તાત્કાલિક હોલસેલ લોટ માહિતી જોઈએ છે?',
+    stockUpdateWhatsAppCta: 'વોટ્સએપ ટ્રેડ ડેસ્ક',
+    stockUpdateCallCta: 'શોરૂમ પર કોલ કરો',
+    stockUpdateRefreshCta: 'સ્ટોર સ્ટેટસ તપાસો',
+    stockUpdateAdminLoginCta: 'એડમિન પોર્ટલ લોગિન',
+  },
+  ne: {
+    brandName: 'स्वर्गरानी',
+    announcementWholesale:
+      'थोक बिक्री मात्र (WHOLESALE ONLY) · न्यु मार्केट, कोलकाता · सिंगल पिस बिक्री छैन · सिधा थोक मूल्य',
+    navProducts: 'सबै उत्पादनहरू',
+    navWholesaleInfo: 'थोक जानकारी',
+    navAbout: 'हाम्रो बारेमा',
+    navJournal: 'जर्नल',
+    navContact: 'सम्पर्क',
+    navOrders: 'मेरा अर्डरहरू',
+    navAdmin: 'एडमिन पोर्टल',
+    languageLabel: 'भाषा',
+
+    wholesaleEyebrow: 'न्यु मार्केट, कोलकाता · सिधा B2B फेसन हब',
+    wholesaleHeroTitle: 'स्वर्गरानी थोक क्याटलग',
+    wholesaleHeroSubtitle:
+      'सबै सिलाइएको, नसिलाइएको र इन्डो-वेस्टर्न थोक सेट एउटै पेजमा। न्यूनतम सेट अर्डर लागू हुन्छ — सिंगल पिस खुद्रा बिक्री छैन।',
+    wholesaleNoSingleBadge: 'थोक मात्र · सिंगल पिस छैन',
+    wholesaleDispatchBadge: 'भारत र छिमेकी देश ट्रान्सपोर्ट तथा GST बिलिङ',
+    wholesaleDirectBadge: 'वास्तविक उत्पादन फोटो र भिडियो',
+    searchPlaceholder: 'SKU, कपडा, डिजाइन नाम, रङ वा वर्क खोज्नुहोस्...',
+    allCategories: 'सबै उत्पादनहरू',
+    catStitched: 'सिलाइएको सुट',
+    catUnstitched: 'नसिलाइएको सुट',
+    catIndoWestern: 'इन्डो-वेस्टर्न',
+    catDesigner: 'डिजाइनर सुट',
+    catParty: 'पार्टी वेयर',
+    catFestive: 'चाडपर्व कलेक्सन',
+    catCasual: 'क्याजुअल वेयर',
+    inStockOnly: 'रेडी स्टक मात्र',
+    videoOnly: 'भिडियो सहित',
+    sortNewest: 'नयाँ लटहरू',
+    sortPriceAsc: 'मूल्य: कमबाट बढी',
+    sortPriceDesc: 'मूल्य: बढीबाट कम',
+    sortPopular: 'सबैभन्दा बढी अर्डर',
+    showingLots: '{count} थोक क्याटलग लटहरू देखाइँदै',
+    clearFilters: 'फिल्टर रिसेट गर्नुहोस्',
+
+    emptyCatalogTitle: 'आफ्ना वास्तविक थोक उत्पादनहरू अपलोड गर्नुहोस्',
+    emptyCatalogDesc:
+      'स्वर्गरानीले नक्कली फोटो देखाउँदैन। लाइभ थोक सेट सूचीबद्ध गर्न एडमिन पोर्टलबाट वास्तविक फोटो वा भिडियो अपलोड गर्नुहोस्।',
+    emptyCatalogAdminCta: 'पहिलो वास्तविक उत्पादन अपलोड गर्नुहोस्',
+    emptyCatalogLoginCta: 'उत्पादन अपलोड गर्न एडमिन लगइन',
+    noFilterMatchTitle: 'कुनै थोक लट भेटिएन',
+    noFilterMatchDesc: 'खोजी परिवर्तन गर्नुहोस् वा अर्को श्रेणी छान्नुहोस्।',
+
+    perPieceRate: '/ पिस',
+    minOrderLabel: 'न्यूनतम अर्डर: {moq} पिस',
+    setPackLabel: '१ सेट = {pack} पिस',
+    lotTotalLabel: 'सेट जम्मा ({moq} पिस): {total}',
+    addWholesaleSet: 'सेट थप्नुहोस् ({moq} पिस)',
+    quickView: 'छिटो हेर्नुहोस्',
+    viewDetails: 'विवरण',
+    outOfStock: 'स्टक समाप्त',
+    readyStock: 'रेडी स्टक',
+    realVideoTag: 'भिडियो',
+    noPhotoUploaded: 'वास्तविक मिडिया बाँकी',
+    noPhotoSubtext: 'एडमिनबाट वास्तविक फोटो वा भिडियो अपलोड गर्नुहोस्',
+    wholesaleOnlyShort: 'थोक सेट मात्र',
+    launchDateLabel: 'लन्च मिति: {date}',
+    launchingSoonBadge: 'लन्च {date}',
+    stockEndDateLabel: 'स्टक समाप्त मिति: {date}',
+    stockEndedLabel: 'स्टक समाप्त',
+    noStockPreOrder: 'स्टक छैन · प्रि-अर्डर',
+    preOrderBadge: 'प्रि-अर्डर खुला',
+    preOrderSetCta: 'प्रि-अर्डर सेट ({moq} पिस)',
+    preOrderOnlyFilter: 'प्रि-अर्डर लट',
+
+    bagTitle: 'थोक अर्डर झोला',
+    bagEmptyTitle: 'तपाईंको थोक झोला खाली छ',
+    bagEmptyDesc: 'थोक सेटहरू थप्नुहोस् (न्यूनतम सेट मात्रा लागू — सिंगल पिस खुद्रा छैन)।',
+    bagExploreCta: 'सबै थोक लट हेर्नुहोस्',
+    bagSetsSummary: 'जम्मा {pcs} पिस ({sets} सेट)',
+    bagMinimumNotice: 'थोक मात्र: प्रति डिजाइन न्यूनतम {moq} पिस ({pack} पिसको सेटमा)।',
+    bagSingleSaleBlocked: 'सिंगल पिस खुद्रा बिक्री बन्द छ। सबै वस्तुमा थोक MOQ आवश्यक छ।',
+    proceedCheckout: 'थोक चेकआउटमा जानुहोस्',
+    wholesaleBillingTitle: 'थोक व्यापार र GST विवरण',
+    businessNameLabel: 'पसल / बुटिक / व्यवसायको नाम',
+    businessNamePlaceholder: 'जस्तै: श्री लक्ष्मी टेक्सटाइल्स',
+    gstinLabel: 'GSTIN / PAN (ऐच्छिक)',
+    gstinPlaceholder: 'जस्तै: 19AAAAA0000A1Z5',
+    subtotalLabel: 'थोक उप-जम्मा',
+    shippingLabel: 'ट्रान्सपोर्ट / सिपिङ',
+    freeShipping: 'निःशुल्क',
+    totalPayable: 'कुल तिर्नुपर्ने रकम (GST सहित)',
+
+    socialEyebrow: 'आधिकारिक सोसल फिड · सिधा मेटा एम्बेड',
+    socialHeading: 'इन्स्टाग्राम र फेसबुक सोकेस',
+    socialSubtitle:
+      'हाम्रो न्यु मार्केट सोरुमका वास्तविक कपडा भिडियो, लाइभ अपडेट र नयाँ थोक लट सिधा इन्स्टाग्राम र फेसबुक एम्बेडमा हेर्नुहोस्।',
+    socialAllTab: 'सबै एम्बेड',
+    socialInstaTab: 'इन्स्टाग्राम',
+    socialFbTab: 'फेसबुक',
+    socialManageCta: 'FB / IG HTML एम्बेड थप्नुहोस्',
+    socialEmptyTitle: 'आफ्ना इन्स्टाग्राम र फेसबुक पोस्ट वा रिल्स यहाँ एम्बेड गर्नुहोस्',
+    socialEmptyDesc:
+      'लाइभ सोरुम फिड देखाउन एडमिन प्यानलमा इन्स्टाग्राम वा फेसबुकको HTML एम्बेड कोड पेस्ट गर्नुहोस्।',
+    socialWatchInsta: 'इन्स्टाग्राममा हेर्नुहोस्',
+    socialWatchFb: 'फेसबुकमा हेर्नुहोस्',
+
+    infoPageEyebrow: 'स्वर्गरानी B2B ट्रेड डेस्क · न्यु मार्केट, कोलकाता',
+    infoPageTitle: 'थोक जानकारी, व्यापार नियम र प्रश्नोत्तर',
+    infoPageSubtitle:
+      'बुटिक मालिक, रिसेलर र वितरकहरूका लागि थोक अर्डर, MOQ, बिलिङ र ट्रान्सपोर्ट सम्बन्धी सम्पूर्ण जानकारी।',
+    backToAllProducts: 'सबै थोक उत्पादनहरूमा फर्कनुहोस्',
+
+    footerCollections: 'थोक श्रेणीहरू',
+    footerInfoPages: 'जानकारी पेजहरू',
+    footerSupport: 'न्यु मार्केट ट्रेड डेस्क',
+    footerWholesaleNotice: 'पूर्ण थोक B2B प्लेटफर्म · सिंगल पिस खुद्रा बिक्री छैन',
+
+    stockUpdateBadge: 'स्टक अपडेट हुँदैछ',
+    stockUpdateDefaultTitle: 'नयाँ थोक स्टक अपडेट हुँदैछ',
+    stockUpdateDefaultMessage:
+      'हाम्रो न्यू मार्केट शोरुम टोलीले अहिले लाइभ स्टक, लन्चिङ मिति र नयाँ थोक क्याटलग सेटहरू अपडेट गर्दैछ। अपडेट पूरा नभएसम्म वेबसाइटमा परिवर्तन, ब्याग अपडेट र नयाँ अर्डर अस्थायी रूपमा बन्द छन्।',
+    stockUpdateLockedNotice:
+      'वेब परिमार्जन लक सक्रिय छ: स्टक अपडेट हुँदा अर्डर, ब्याग परिवर्तन र खाता सम्पादन अस्थायी रूपमा बन्द गरिएको छ।',
+    stockUpdateExpectedReopen: 'पुनः खुल्ने अनुमानित समय',
+    stockUpdateContactPrompt: 'स्टक अपडेट हुँदा तुरुन्त थोक लट जानकारी चाहिन्छ?',
+    stockUpdateWhatsAppCta: 'व्हाट्सएप ट्रेड डेस्क',
+    stockUpdateCallCta: 'शोरुममा कल गर्नुहोस्',
+    stockUpdateRefreshCta: 'स्टोर स्थिति जाँच्नुहोस्',
+    stockUpdateAdminLoginCta: 'एडमिन पोर्टल लगइन',
+  },
+  dz: {
+    brandName: 'སྭརྒ་ར་ནི',
+    announcementWholesale:
+      'སྡེབ་ཚོང་རྐྱང་པ (WHOLESALE ONLY) · ནིའུ་མར་ཀེཊ། ཀོལ་ཀ་ཏ · རྐྱང་པ་ཚོང་མི་བཏུབ · བཟོ་གྲྭའི་ཐད་ཀར་གོང་ཚད',
+    navProducts: 'ཅ་ལག་ཆ་མཉམ',
+    navWholesaleInfo: 'སྡེབ་ཚོང་གནས་ཚུལ',
+    navAbout: 'ང་བཅས་ཀྱི་སྐོར',
+    navJournal: 'དུས་དེབ',
+    navContact: 'འབྲེལ་བ་འཐབ',
+    navOrders: 'ངེའི་མངགས་ཉོ',
+    navAdmin: 'བདག་སྐྱོང་པ',
+    languageLabel: 'སྐད་ཡིག',
+
+    wholesaleEyebrow: 'ནིའུ་མར་ཀེཊ། ཀོལ་ཀ་ཏ · B2B གྱོན་ཆས་སྡེབ་ཚོང་ལྟེ་བ',
+    wholesaleHeroTitle: 'སྭརྒ་ར་ནི སྡེབ་ཚོང་དཀར་ཆག',
+    wholesaleHeroSubtitle:
+      'གྱོན་ཆས་སྡེབ་ཚོང་ཆ་མཉམ་ཤོག་ལེབ་གཅིག་ནང་། སྡེབ་ཚོང་མངགས་ཉོ་རྐྱང་པ་ — རྐྱང་པ་ཚོང་མི་བཏུབ།',
+    wholesaleNoSingleBadge: 'སྡེབ་ཚོང་རྐྱང་པ · རྐྱང་པ་མེད',
+    wholesaleDispatchBadge: 'སྐྱེལ་འདྲེན་དང་ GST རྩིས་ཤོག',
+    wholesaleDirectBadge: 'དངོས་མཐོང་པར་དང་བརྙན་འཕྲིན',
+    searchPlaceholder: 'SKU རས་ཆ་ བཟོ་དབྱིབས་ ཚོས་གཞི་འཚོལ...',
+    allCategories: 'ཅ་ལག་ཆ་མཉམ',
+    catStitched: 'བཙེམས་ཟིན་གྱོན་ཆས',
+    catUnstitched: 'མ་བཙེམས་རས་ཆ',
+    catIndoWestern: 'རྒྱ་ནུབ་གྱོན་ཆས',
+    catDesigner: 'ཁྱད་པར་ཅན་གྱོན་ཆས',
+    catParty: 'དགའ་སྟོན་གྱོན་ཆས',
+    catFestive: 'དུས་སྟོན་གྱོན་ཆས',
+    catCasual: 'ཉིན་བསྟར་གྱོན་ཆས',
+    inStockOnly: 'མཛོད་ཁང་ནང་ཡོད་མི་རྐྱང་པ',
+    videoOnly: 'བརྙན་འཕྲིན་ཡོད་མི',
+    sortNewest: 'གསར་པ',
+    sortPriceAsc: 'གོང་ཚད: དམའ་བ་ལས་མཐོ་བ',
+    sortPriceDesc: 'གོང་ཚད: མཐོ་བ་ལས་དམའ་བ',
+    sortPopular: 'མངགས་ཉོ་མང་ཤོས',
+    showingLots: 'སྡེབ་ཚོང་ཅ་ལག {count} སྟོན་དོ',
+    clearFilters: 'གདམ་ཁ་བསྐྱར་སྒྲིག',
+
+    emptyCatalogTitle: 'དངོས་མཐོང་སྡེབ་ཚོང་ཅ་ལག་བཙུགས',
+    emptyCatalogDesc:
+      'སྭརྒ་ར་ནི་གིས་རྫུས་མའི་པར་མི་སྟོན། བདག་སྐྱོང་པ་ལས་དངོས་མཐོང་པར་དང་བརྙན་འཕྲིན་བཙུགས་གནང་།',
+    emptyCatalogAdminCta: 'དངོས་མཐོང་ཅ་ལག་དང་པ་བཙུགས',
+    emptyCatalogLoginCta: 'བདག་སྐྱོང་པ་ནང་འཛུལ',
+    noFilterMatchTitle: 'སྡེབ་ཚོང་ཅ་ལག་མ་ཐོབ',
+    noFilterMatchDesc: 'འཚོལ་ཞིབ་བསྒྱུར་བཅོས་འབད་གནང་།',
+
+    perPieceRate: '/ རེར',
+    minOrderLabel: 'ཉུང་ཤོས་མངགས་ཉོ: {moq} རེ',
+    setPackLabel: 'ཚན་པ་ ༡ = {pack} རེ',
+    lotTotalLabel: 'ཚན་པ་བསྡོམས ({moq} རེ): {total}',
+    addWholesaleSet: 'ཚན་པ་བསྣོན ({moq} རེ)',
+    quickView: 'མགྱོགས་ལྟ',
+    viewDetails: 'ཁ་གསལ',
+    outOfStock: 'མཛོད་ཁང་སྟོང་པ',
+    readyStock: 'མཛོད་ཁང་ནང་ཡོད',
+    realVideoTag: 'བརྙན་འཕྲིན',
+    noPhotoUploaded: 'པར་མ་བཙུགས',
+    noPhotoSubtext: 'བདག་སྐྱོང་པ་ལས་པར་བཙུགས',
+    wholesaleOnlyShort: 'སྡེབ་ཚོང་རྐྱང་པ',
+    launchDateLabel: 'འགོ་འབྱེད་ཚེས་གྲངས: {date}',
+    launchingSoonBadge: 'འགོ་འབྱེད {date}',
+    stockEndDateLabel: 'མཛོད་ཁང་མཇུག་བསྡུ: {date}',
+    stockEndedLabel: 'མཛོད་ཁང་མཇུག་བསྡུས',
+    noStockPreOrder: 'མཛོད་ཁང་མེད · སྔོན་མངགས',
+    preOrderBadge: 'སྔོན་མངགས་སྒོ་ཕྱེ',
+    preOrderSetCta: 'སྔོན་མངགས་ཚན་པ ({moq} རེ)',
+    preOrderOnlyFilter: 'སྔོན་མངགས་ཅ་ལག',
+
+    bagTitle: 'སྡེབ་ཚོང་ཁུག་མ',
+    bagEmptyTitle: 'ཁྱོད་ཀྱི་སྡེབ་ཚོང་ཁུག་མ་སྟོང་པ་ཨིན',
+    bagEmptyDesc: 'སྡེབ་ཚོང་ཚན་པ་བསྣོན་གནང་ (རྐྱང་པ་ཚོང་མི་བཏུབ)།',
+    bagExploreCta: 'སྡེབ་ཚོང་ཅ་ལག་ཆ་མཉམ་ལྟ',
+    bagSetsSummary: 'བསྡོམས {pcs} རེ ({sets} ཚན་པ)',
+    bagMinimumNotice: 'སྡེབ་ཚོང་རྐྱང་པ: ཉུང་ཤོས {moq} རེ ({pack} ཚན་པར)།',
+    bagSingleSaleBlocked: 'རྐྱང་པ་ཚོང་མི་བཏུབ། སྡེབ་ཚོང་ཉུང་ཤོས་ཚད་གཞི་དགོ',
+    proceedCheckout: 'སྡེབ་ཚོང་རྩིས་སྤྲོད་ལུ་སོང',
+    wholesaleBillingTitle: 'སྡེབ་ཚོང་ཚོང་ཁང་དང་ GST གནས་ཚུལ',
+    businessNameLabel: 'ཚོང་ཁང་ / ལས་སྡེའི་མིང',
+    businessNamePlaceholder: 'དཔེར་ན: ཤྲི་ལཀྵྨི་གྱོན་ཆས་ཚོང་ཁང',
+    gstinLabel: 'GSTIN (གདམ་ཁ)',
+    gstinPlaceholder: '19AAAAA0000A1Z5',
+    subtotalLabel: 'སྡེབ་ཚོང་བསྡོམས་འབོར',
+    shippingLabel: 'སྐྱེལ་འདྲེན',
+    freeShipping: 'རིན་མེད',
+    totalPayable: 'སྤྲོད་དགོ་པའི་བསྡོམས (GST ཚུད)',
+
+    socialEyebrow: 'གཞུང་འབྲེལ་སྤྱི་ཚོགས་བརྡ་བརྒྱུད · Meta Embed',
+    socialHeading: 'ཨིན་སི་ཊ་གརམ་དང་ཕེསི་བུཀ་འགྲེམས་སྟོན',
+    socialSubtitle:
+      'ནིའུ་མར་ཀེཊ་ཚོང་ཁང་གི་དངོས་མཐོང་བརྙན་འཕྲིན་དང་གྱོན་ཆས་གསར་པ་ཐད་ཀར་གཟིགས།',
+    socialAllTab: 'ཆ་མཉམ',
+    socialInstaTab: 'Instagram',
+    socialFbTab: 'Facebook',
+    socialManageCta: 'FB / IG HTML བསྣོན',
+    socialEmptyTitle: 'Instagram དང་ Facebook བརྙན་འཕྲིན་འདི་ཁར་བཙུགས',
+    socialEmptyDesc:
+      'བདག་སྐྱོང་པ་ནང་ Instagram ཡང་ན་ Facebook HTML ཨང་རྟགས་བཙུགས་གནང་།',
+    socialWatchInsta: 'Instagram ནང་ལྟ',
+    socialWatchFb: 'Facebook ནང་ལྟ',
+
+    infoPageEyebrow: 'སྭརྒ་ར་ནི B2B ཚོང་འབྲེལ་ལྟེ་བ · ནིའུ་མར་ཀེཊ། ཀོལ་ཀ་ཏ',
+    infoPageTitle: 'སྡེབ་ཚོང་གནས་ཚུལ་དང་ཚོང་འབྲེལ་ཁྲིམས་ལུགས',
+    infoPageSubtitle:
+      'སྡེབ་ཚོང་མངགས་ཉོ་ MOQ དང་སྐྱེལ་འདྲེན་གྱི་གནས་ཚུལ་ཆ་ཚང་འདི་ཁར་ཡོད།',
+    backToAllProducts: 'སྡེབ་ཚོང་ཅ་ལག་ཆ་མཉམ་ལུ་ལོག',
+
+    footerCollections: 'སྡེབ་ཚོང་དབྱེ་ཁག',
+    footerInfoPages: 'གནས་ཚུལ་ཤོག་ལེབ',
+    footerSupport: 'ནིའུ་མར་ཀེཊ་ཚོང་འབྲེལ',
+    footerWholesaleNotice: 'སྡེབ་ཚོང་ B2B རྐྱང་པ · རྐྱང་པ་ཚོང་མི་བཏུབ',
+
+    stockUpdateBadge: 'ཅ་ཆས་གྲངས་ཁ་དུས་མཐུན་བཟོ་དོ',
+    stockUpdateDefaultTitle: 'སྡེབ་ཚོང་ཅ་ཆས་གསརཔ་དུས་མཐུན་བཟོ་དོ',
+    stockUpdateDefaultMessage:
+      'ང་བཅས་ཀྱི་ཚོང་ཁང་སྡེ་ཚན་གྱིས་ ད་ལྟོ་ཅ་ཆས་གྲངས་ཁ་དང་ འགོ་འབྱེད་ཚེས་གྲངས་ སྡེབ་ཚོང་ཆ་ཚང་གསརཔ་ཚུ་ དུས་མཐུན་བཟོ་དོ། དེ་ཚར་ཚུན་ དྲ་བའི་བསྒྱུར་བཅོས་དང་ མངགས་ཉོ་གསརཔ་ གནས་སྐབས་བཀག་བཞག་ཡོད།',
+    stockUpdateLockedNotice:
+      'དྲ་བའི་བསྒྱུར་བཅོས་བཀག་སྡོམ་སྤར་ཡོད: ཅ་ཆས་དུས་མཐུན་སྐབས་ མངགས་ཉོ་དང་ཕད་ཅུང་བསྒྱུར་བཅོས་གནས་སྐབས་བཀག་ཡོད།',
+    stockUpdateExpectedReopen: 'ལོག་སྒོ་ཕྱེ་ནིའི་དུས་ཚོད',
+    stockUpdateContactPrompt: 'ཅ་ཆས་དུས་མཐུན་སྐབས་ སྡེབ་ཚོང་ཁ་གསལ་འཕྲལ་མཁོ་ཡོད་ག?',
+    stockUpdateWhatsAppCta: 'ཝཊསི་ཨེཔ་འབྲེལ་བ',
+    stockUpdateCallCta: 'ཚོང་ཁང་ལུ་ཁ་པར་གཏོང',
+    stockUpdateRefreshCta: 'ཚོང་ཁང་གནས་སྟངས་བལྟ',
+    stockUpdateAdminLoginCta: 'འཛིན་སྐྱོང་ནང་འཛུལ',
+  },
+  si: {
+    brandName: 'ස්වර්ගරාණි',
+    announcementWholesale:
+      'තොග වෙළඳාම පමණි (WHOLESALE ONLY) · නව වෙළඳපොළ, කොල්කටා · සිල්ලර අලෙවිය නැත · සෘජු තොග මිල',
+    navProducts: 'සියලුම නිෂ්පාදන',
+    navWholesaleInfo: 'තොග තොරතුරු',
+    navAbout: 'අප ගැන',
+    navJournal: 'ලිපි',
+    navContact: 'අමතන්න',
+    navOrders: 'මගේ ඇණවුම්',
+    navAdmin: 'පරිපාලක',
+    languageLabel: 'භාෂාව',
+
+    wholesaleEyebrow: 'නව වෙළඳපොළ, කොල්කටා · සෘජු B2B විලාසිතා මධ්‍යස්ථානය',
+    wholesaleHeroTitle: 'ස්වර්ගරාණි තොග නාමාවලිය',
+    wholesaleHeroSubtitle:
+      'සියලුම මැසූ, නොමැසූ සහ ඉන්ඩෝ-වෙස්ටර්න් තොග ඇඳුම් කට්ටල එකම පිටුවක. අවම තොග ඇණවුම අදාළ වේ — තනි ඇඳුම් සිල්ලර අලෙවිය නැත.',
+    wholesaleNoSingleBadge: 'තොග පමණි · තනි ඇඳුම් නැත',
+    wholesaleDispatchBadge: 'ප්‍රවාහන පහසුකම් සහ GST බිල්පත්',
+    wholesaleDirectBadge: 'සැබෑ නිෂ්පාදන ඡායාරූප සහ වීඩියෝ',
+    searchPlaceholder: 'SKU, රෙදි වර්ගය, මෝස්තරය, වර්ණය සොයන්න...',
+    allCategories: 'සියලුම නිෂ්පාදන',
+    catStitched: 'මැසූ ඇඳුම්',
+    catUnstitched: 'නොමැසූ රෙදි කට්ටල',
+    catIndoWestern: 'ඉන්ඩෝ-වෙස්ටර්න්',
+    catDesigner: 'ඩිසයිනර් ඇඳුම්',
+    catParty: 'උත්සව ඇඳුම්',
+    catFestive: 'උත්සව එකතුව',
+    catCasual: 'සාමාන්‍ය ඇඳුම්',
+    inStockOnly: 'තොග ඇති ඒවා පමණි',
+    videoOnly: 'වීඩියෝ සහිත',
+    sortNewest: 'නවතම තොග',
+    sortPriceAsc: 'මිල: අඩු සිට වැඩි',
+    sortPriceDesc: 'මිල: වැඩි සිට අඩු',
+    sortPopular: 'වැඩිපුරම ඇණවුම් කළ',
+    showingLots: 'තොග ඇඳුම් කට්ටල {count} ක් පෙන්වයි',
+    clearFilters: 'පෙරහන් ඉවත් කරන්න',
+
+    emptyCatalogTitle: 'ඔබේ සැබෑ තොග නිෂ්පාදන උඩුගත කරන්න',
+    emptyCatalogDesc:
+      'ස්වර්ගරාණි ව්‍යාජ ඡායාරූප නොපෙන්වයි. සැබෑ තොග කට්ටල පෙන්වීමට පරිපාලක පුවරුවෙන් ඡායාරූප හෝ වීඩියෝ උඩුගත කරන්න.',
+    emptyCatalogAdminCta: 'පළමු සැබෑ නිෂ්පාදනය උඩුගත කරන්න',
+    emptyCatalogLoginCta: 'පරිපාලක පිවිසුම',
+    noFilterMatchTitle: 'ගැලපෙන තොග කට්ටල හමු නොවීය',
+    noFilterMatchDesc: 'සෙවුම වෙනස් කරන්න හෝ වෙනත් කාණ්ඩයක් තෝරන්න.',
+
+    perPieceRate: '/ කෑල්ලක්',
+    minOrderLabel: 'අවම ඇණවුම: කෑලි {moq}',
+    setPackLabel: '1 කට්ටලයක් = කෑලි {pack}',
+    lotTotalLabel: 'කට්ටල මුළු මුදල ({moq} කෑලි): {total}',
+    addWholesaleSet: 'කට්ටලය එක් කරන්න ({moq} කෑලි)',
+    quickView: 'ඉක්මන් දසුන',
+    viewDetails: 'විස්තර',
+    outOfStock: 'තොග අවසන්',
+    readyStock: 'තොග ඇත',
+    realVideoTag: 'වීඩියෝ',
+    noPhotoUploaded: 'සැබෑ මාධ්‍ය නොමැත',
+    noPhotoSubtext: 'පරිපාලක මගින් සැබෑ ඡායාරූප හෝ වීඩියෝ උඩුගත කරන්න',
+    wholesaleOnlyShort: 'තොග කට්ටල පමණි',
+    launchDateLabel: 'නිකුත් දිනය: {date}',
+    launchingSoonBadge: 'නිකුතුව {date}',
+    stockEndDateLabel: 'තොග අවසන් දිනය: {date}',
+    stockEndedLabel: 'තොග අවසන් විය',
+    noStockPreOrder: 'තොග නැත · පෙර-ඇණවුම',
+    preOrderBadge: 'පෙර-ඇණවුම් විවෘතයි',
+    preOrderSetCta: 'පෙර-ඇණවුම් කට්ටලය ({moq} කෑලි)',
+    preOrderOnlyFilter: 'පෙර-ඇණවුම් තොග',
+
+    bagTitle: 'තොග ඇණවුම් බෑගය',
+    bagEmptyTitle: 'ඔබේ තොග බෑගය හිස්ය',
+    bagEmptyDesc: 'තොග කට්ටල එක් කරන්න (අවම තොග ප්‍රමාණය අදාළ වේ — සිල්ලර අලෙවිය නැත).',
+    bagExploreCta: 'සියලුම තොග කට්ටල බලන්න',
+    bagSetsSummary: 'මුළු කෑලි {pcs} (කට්ටල {sets})',
+    bagMinimumNotice: 'තොග පමණි: එක් මෝස්තරයකට අවම කෑලි {moq} (කෑලි {pack} කට්ටල වශයෙන්).',
+    bagSingleSaleBlocked: 'තනි ඇඳුම් සිල්ලර අලෙවිය අක්‍රීයයි. සියලුම භාණ්ඩ සඳහා තොග MOQ අවශ්‍යයි.',
+    proceedCheckout: 'තොග ගෙවීම වෙත යන්න',
+    wholesaleBillingTitle: 'තොග ව්‍යාපාර සහ GST විස්තර',
+    businessNameLabel: 'වෙළඳසැලේ / ව්‍යාපාරයේ නම',
+    businessNamePlaceholder: 'උදා: ශ්‍රී ලක්ෂ්මි ටෙක්ස්ටයිල්ස්',
+    gstinLabel: 'GSTIN / ව්‍යාපාර අංකය (විකල්ප)',
+    gstinPlaceholder: 'උදා: 19AAAAA0000A1Z5',
+    subtotalLabel: 'තොග උප-එකතුව',
+    shippingLabel: 'ප්‍රවාහනය / බෙදාහැරීම',
+    freeShipping: 'නොමිලේ',
+    totalPayable: 'ගෙවිය යුතු මුළු මුදල (GST ඇතුළත්)',
+
+    socialEyebrow: 'නිල සමාජ මාධ්‍ය · සෘජු Meta Embed',
+    socialHeading: 'ඉන්ස්ටග්‍රෑම් සහ ෆේස්බුක් ප්‍රදර්ශනය',
+    socialSubtitle:
+      'අපගේ නව වෙළඳපොළ ප්‍රදර්ශනාගාරයේ සැබෑ රෙදිපිළි වීඩියෝ සහ නව තොග යාවත්කාලීන කිරීම් සෘජුව නරඹන්න.',
+    socialAllTab: 'සියලුම එම්බෙඩ්',
+    socialInstaTab: 'ඉන්ස්ටග්‍රෑම්',
+    socialFbTab: 'ෆේස්බුක්',
+    socialManageCta: 'FB / IG HTML එක් කරන්න',
+    socialEmptyTitle: 'ඔබේ ඉන්ස්ටග්‍රෑම් සහ ෆේස්බුක් පළකිරීම් මෙහි එම්බෙඩ් කරන්න',
+    socialEmptyDesc:
+      'සජීවී ප්‍රදර්ශනාගාර පෝෂණය පෙන්වීමට පරිපාලක පුවරුවේ ඉන්ස්ටග්‍රෑම් හෝ ෆේස්බුක් HTML කේතය අලවන්න.',
+    socialWatchInsta: 'ඉන්ස්ටග්‍රෑම් හි බලන්න',
+    socialWatchFb: 'ෆේස්බුක් හි බලන්න',
+
+    infoPageEyebrow: 'ස්වර්ගරාණි B2B වෙළඳ කවුළුව · නව වෙළඳපොළ, කොල්කටා',
+    infoPageTitle: 'තොග තොරතුරු, වෙළඳ කොන්දේසි සහ ප්‍රශ්නෝත්තර',
+    infoPageSubtitle:
+      'වෙළඳසැල් හිමියන්, නැවත අලෙවිකරුවන් සහ බෙදාහරින්නන් සඳහා තොග ඇණවුම්, MOQ සහ ප්‍රවාහන සම්පූර්ණ විස්තර.',
+    backToAllProducts: 'සියලුම තොග නිෂ්පාදන වෙත ආපසු යන්න',
+
+    footerCollections: 'තොග කාණ්ඩ',
+    footerInfoPages: 'තොරතුරු පිටු',
+    footerSupport: 'නව වෙළඳපොළ වෙළඳ කවුළුව',
+    footerWholesaleNotice: 'තොග B2B වේදිකාව පමණි · තනි ඇඳුම් සිල්ලර අලෙවිය නැත',
+
+    stockUpdateBadge: 'තොග යාවත්කාලීන වෙමින් පවතී',
+    stockUpdateDefaultTitle: 'නව තොග කට්ටල යාවත්කාලීන වෙමින් පවතී',
+    stockUpdateDefaultMessage:
+      'අපගේ නිව් මාකට් කණ්ඩායම දැනට සජීවී තොග ප්‍රමාණ, නිකුත් කරන දින සහ නව තොග කැටලොග් කට්ටල යාවත්කාලීන කරමින් සිටී. යාවත්කාලීන කිරීම අවසන් වන තුරු වෙබ් අඩවියේ වෙනස්කම්, බෑග් යාවත්කාලීන සහ නව ඇණවුම් තාවකාලිකව නවතා ඇත.',
+    stockUpdateLockedNotice:
+      'වෙබ් වෙනස්කම් අගුල ක්‍රියාත්මකයි: තොග යාවත්කාලීන කරන අතරතුර ඇණවුම්, බෑග් වෙනස්කම් සහ ගිණුම් සංස්කරණ තාවකාලිකව අක්‍රිය කර ඇත.',
+    stockUpdateExpectedReopen: 'නැවත විවෘත වන අපේක්ෂිත වේලාව',
+    stockUpdateContactPrompt: 'තොග යාවත්කාලීන වන අතරතුර හදිසි තොග විස්තර අවශ්‍යද?',
+    stockUpdateWhatsAppCta: 'WhatsApp වෙළඳ සේවය',
+    stockUpdateCallCta: 'ප්‍රදර්ශනාගාරය අමතන්න',
+    stockUpdateRefreshCta: 'වෙළඳසැල් තත්ත්වය පරීක්ෂා කරන්න',
+    stockUpdateAdminLoginCta: 'පරිපාලක පිවිසුම',
   },
 } as const;
 

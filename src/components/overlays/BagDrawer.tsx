@@ -195,6 +195,11 @@ export const BagDrawer: React.FC = () => {
                                   {formatInr(item.unitPrice)} {t('perPieceRate')} ·{' '}
                                   {t('minOrderLabel', { moq })}
                                 </p>
+                                {item.isPreOrder && (
+                                  <span className="inline-block mt-1 px-1.5 py-0.5 rounded bg-[#8B5A12]/15 text-[#8B5A12] text-[10px] font-semibold">
+                                    {t('noStockPreOrder')}
+                                  </span>
+                                )}
                               </div>
                               <button
                                 type="button"

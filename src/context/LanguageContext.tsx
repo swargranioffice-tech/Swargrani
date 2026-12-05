@@ -18,12 +18,24 @@ interface LanguageContextValue {
 
 const LanguageContext = createContext<LanguageContextValue | undefined>(undefined);
 
+const VALID_LANGS: ReadonlySet<string> = new Set(['en', 'hi', 'bn', 'gu', 'ne', 'dz', 'si']);
+
+const HTML_LANG_MAP: Record<AppLanguage, string> = {
+  en: 'en-IN',
+  hi: 'hi-IN',
+  bn: 'bn-IN',
+  gu: 'gu-IN',
+  ne: 'ne-NP',
+  dz: 'dz-BT',
+  si: 'si-LK',
+};
+
 function getInitialLanguage(): AppLanguage {
   if (typeof window === 'undefined') return 'en';
   try {
     const saved = window.localStorage.getItem(LANG_STORAGE_KEY);
-    if (saved === 'en' || saved === 'hi' || saved === 'bn' || saved === 'gu') {
-      return saved;
+    if (saved && VALID_LANGS.has(saved)) {
+      return saved as AppLanguage;
     }
   } catch {
     // ignore storage access issues
@@ -45,7 +57,7 @@ export const LanguageProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
   useEffect(() => {
     if (typeof document !== 'undefined') {
-      document.documentElement.lang = lang === 'en' ? 'en-IN' : `${lang}-IN`;
+      document.documentElement.lang = HTML_LANG_MAP[lang] || 'en-IN';
     }
   }, [lang]);
 

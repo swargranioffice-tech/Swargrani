@@ -2,6 +2,8 @@ import React, { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   ArrowUpRight,
+  Calendar,
+  Clock,
   Film,
   Heart,
   ImageOff,
@@ -17,6 +19,7 @@ import { useStore } from '../../context/StoreContext';
 import { formatInr } from '../../data/seedCatalog';
 import { ProductColor } from '../../types/store';
 import {
+  getProductAvailability,
   getProductMoq,
   getProductPackSize,
   getWholesaleSetCount,
@@ -56,7 +59,7 @@ export const QuickViewModal: React.FC = () => {
     quickViewProduct.colors[0] || { name: 'Assorted Set', hex: '#5A1424' };
   const activeSize = selectedSize || quickViewProduct.sizes[0] || 'Full Set';
   const wishlisted = isWishlisted(quickViewProduct.id);
-  const isOutOfStock = quickViewProduct.stockQuantity <= 0;
+  const availability = getProductAvailability(quickViewProduct);
 
   const moq = getProductMoq(quickViewProduct);
   const packSize = getProductPackSize(quickViewProduct);
@@ -170,14 +173,46 @@ export const QuickViewModal: React.FC = () => {
                 </span>
                 <span
                   className={
-                    isOutOfStock ? 'text-[#8B1E2B] font-semibold' : 'text-[#1F5132] font-semibold'
+                    availability.isPreOrder
+                      ? 'text-[#8B5A12] font-semibold'
+                      : availability.isBlockedOutOfStock
+                        ? 'text-[#8B1E2B] font-semibold'
+                        : 'text-[#1F5132] font-semibold'
                   }
                 >
-                  {isOutOfStock
-                    ? t('outOfStock')
-                    : `${t('readyStock')} (${quickViewProduct.stockQuantity} pcs)`}
+                  {availability.isPreOrder
+                    ? t('noStockPreOrder')
+                    : availability.isBlockedOutOfStock
+                      ? availability.isStockEnded
+                        ? t('stockEndedLabel')
+                        : t('outOfStock')
+                      : `${t('readyStock')} (${quickViewProduct.stockQuantity} pcs)`}
                 </span>
               </div>
+
+              {(availability.launchDateFormatted ||
+                availability.stockEndDateFormatted ||
+                (availability.isPreOrder && quickViewProduct.preOrderNote)) && (
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[#554749] tabular-nums">
+                  {availability.launchDateFormatted && (
+                    <span className="inline-flex items-center gap-1">
+                      <Calendar className="w-3.5 h-3.5 text-[#5A1424]" />
+                      <span>{t('launchDateLabel', { date: availability.launchDateFormatted })}</span>
+                    </span>
+                  )}
+                  {availability.stockEndDateFormatted && (
+                    <span className="inline-flex items-center gap-1 text-[#8B1E2B]">
+                      <Clock className="w-3.5 h-3.5" />
+                      <span>{t('stockEndDateLabel', { date: availability.stockEndDateFormatted })}</span>
+                    </span>
+                  )}
+                  {availability.isPreOrder && quickViewProduct.preOrderNote && (
+                    <span className="w-full text-[11px] font-medium text-[#8B5A12]">
+                      {quickViewProduct.preOrderNote}
+                    </span>
+                  )}
+                </div>
+              )}
 
               {/* Wholesale Pricing & MOQ Box */}
               <div className="p-3.5 rounded-lg bg-[#F3EDE2] border border-[#E5DACB] space-y-1.5">
@@ -294,16 +329,26 @@ export const QuickViewModal: React.FC = () => {
               <div className="flex gap-2.5">
                 <button
                   type="button"
-                  disabled={isOutOfStock}
+                  disabled={availability.isBlockedOutOfStock}
                   onClick={() => {
                     setQuickViewProduct(null);
                     addToBag(quickViewProduct, activeSize, activeColor, quantity, true);
                   }}
-                  className="flex-1 inline-flex items-center justify-center gap-2 min-h-[44px] px-5 py-2.5 bg-[#5A1424] hover:bg-[#440D19] disabled:bg-[#9E8B8E] text-[#FAF7F2] text-xs font-semibold tracking-wider uppercase rounded-md"
+                  className={`flex-1 inline-flex items-center justify-center gap-2 min-h-[44px] px-5 py-2.5 text-[#FAF7F2] text-xs font-semibold tracking-wider uppercase rounded-md ${
+                    availability.isPreOrder
+                      ? 'bg-[#8B5A12] hover:bg-[#6E460C]'
+                      : 'bg-[#5A1424] hover:bg-[#440D19] disabled:bg-[#9E8B8E]'
+                  }`}
                 >
                   <ShoppingBag className="w-4 h-4" />
                   <span>
-                    {isOutOfStock ? t('outOfStock') : t('addWholesaleSet', { moq: quantity })}
+                    {availability.isPreOrder
+                      ? t('preOrderSetCta', { moq: quantity })
+                      : availability.isBlockedOutOfStock
+                        ? availability.isStockEnded
+                          ? t('stockEndedLabel')
+                          : t('outOfStock')
+                        : t('addWholesaleSet', { moq: quantity })}
                   </span>
                 </button>
                 <button

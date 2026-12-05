@@ -23,6 +23,7 @@ import { CheckoutView } from './components/views/CheckoutView';
 import { CustomerDashboardView } from './components/views/CustomerDashboardView';
 import { AdminDashboardView } from './components/views/AdminDashboardView';
 import { AdminLoginView } from './components/views/AdminLoginView';
+import { StockUpdatePageView } from './components/views/StockUpdatePageView';
 import { BlogView } from './components/views/BlogView';
 import { SearchOverlay } from './components/overlays/SearchOverlay';
 import { BagDrawer } from './components/overlays/BagDrawer';
@@ -33,7 +34,7 @@ import { PolicyModal } from './components/overlays/PolicyModal';
 import { ToastBanner } from './components/overlays/ToastBanner';
 
 const StorefrontRouter: React.FC = () => {
-  const { activeView } = useStore();
+  const { activeView, isStockUpdateMode } = useStore();
 
   if (activeView.type === 'adminLogin') {
     return (
@@ -48,6 +49,15 @@ const StorefrontRouter: React.FC = () => {
     return (
       <>
         <AdminDashboardView initialSection={activeView.initialSection} />
+        <ToastBanner />
+      </>
+    );
+  }
+
+  if (isStockUpdateMode) {
+    return (
+      <>
+        <StockUpdatePageView />
         <ToastBanner />
       </>
     );

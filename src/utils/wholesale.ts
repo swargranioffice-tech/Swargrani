@@ -67,3 +67,70 @@ export function isSafeMediaUrl(url?: string): boolean {
     return false;
   }
 }
+
+export function isValidIsoDate(value?: string): boolean {
+  return typeof value === 'string' && /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(value.trim());
+}
+
+export function getTodayIsoDate(): string {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+export function formatShortDate(isoDate?: string): string {
+  if (!isValidIsoDate(isoDate)) return '';
+  const [y, m, d] = isoDate!.split('-').map(Number);
+  const dt = new Date(y, m - 1, d);
+  if (Number.isNaN(dt.getTime())) return isoDate!;
+  return dt.toLocaleDateString('en-IN', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+  });
+}
+
+export interface ProductAvailability {
+  hasReadyStock: boolean;
+  isUpcomingLaunch: boolean;
+  isStockEnded: boolean;
+  isPreOrder: boolean;
+  canOrder: boolean;
+  isBlockedOutOfStock: boolean;
+  launchDateFormatted: string;
+  stockEndDateFormatted: string;
+}
+
+export function getProductAvailability(
+  product: Pick<Product, 'stockQuantity' | 'launchDate' | 'stockEndDate' | 'allowPreOrder'>,
+  variantStock?: number
+): ProductAvailability {
+  const today = getTodayIsoDate();
+  const launchIso = isValidIsoDate(product.launchDate) ? product.launchDate!.trim() : '';
+  const endIso = isValidIsoDate(product.stockEndDate) ? product.stockEndDate!.trim() : '';
+
+  const isUpcomingLaunch = Boolean(launchIso && launchIso > today);
+  const isStockEnded = Boolean(endIso && endIso < today);
+  const effectiveStock =
+    typeof variantStock === 'number'
+      ? Math.min(variantStock, product.stockQuantity)
+      : product.stockQuantity;
+  const hasReadyStock = effectiveStock > 0 && !isStockEnded && !isUpcomingLaunch;
+
+  const isPreOrder = Boolean(product.allowPreOrder) && !hasReadyStock;
+  const canOrder = hasReadyStock || isPreOrder;
+  const isBlockedOutOfStock = !canOrder;
+
+  return {
+    hasReadyStock,
+    isUpcomingLaunch,
+    isStockEnded,
+    isPreOrder,
+    canOrder,
+    isBlockedOutOfStock,
+    launchDateFormatted: formatShortDate(launchIso),
+    stockEndDateFormatted: formatShortDate(endIso),
+  };
+}

@@ -1,10 +1,15 @@
 import React, { useState } from 'react';
-import { Eye, Film, Heart, ImageOff, ShoppingBag, Star } from 'lucide-react';
+import { Calendar, Clock, Eye, Film, Heart, ImageOff, ShoppingBag, Star } from 'lucide-react';
 import { useLanguage } from '../../context/LanguageContext';
 import { useStore } from '../../context/StoreContext';
 import { formatInr } from '../../data/seedCatalog';
 import { Product, ProductColor } from '../../types/store';
-import { getProductMoq, getProductPackSize, isSafeMediaUrl } from '../../utils/wholesale';
+import {
+  getProductAvailability,
+  getProductMoq,
+  getProductPackSize,
+  isSafeMediaUrl,
+} from '../../utils/wholesale';
 import { ResilientImage } from '../ui/ResilientImage';
 import { TiltCard3D } from '../ui/TiltCard3D';
 
@@ -36,10 +41,18 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, compact = fal
   const moq = getProductMoq(product);
   const packSize = getProductPackSize(product);
   const defaultSize = product.sizes[0] || 'Full Set';
-  const isOutOfStock = product.stockQuantity <= 0;
+  const availability = getProductAvailability(product);
   const lotTotalInr = product.discountPrice * moq;
 
-  const availabilityText = isOutOfStock ? t('outOfStock') : t('readyStock');
+  const availabilityText = availability.isPreOrder
+    ? t('noStockPreOrder')
+    : availability.isUpcomingLaunch
+      ? t('launchingSoonBadge', { date: availability.launchDateFormatted })
+      : availability.isBlockedOutOfStock
+        ? availability.isStockEnded
+          ? t('stockEndedLabel')
+          : t('outOfStock')
+        : t('readyStock');
 
   return (
     <TiltCard3D maxTilt={3} className="group h-full">
@@ -82,11 +95,21 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, compact = fal
             )}
           </button>
 
-          {/* Subtle Top-Left Status / Real Video Indicator */}
+          {/* Subtle Top-Left Status / Pre-Order / Real Video Indicator */}
           <div className="absolute top-2.5 left-2.5 flex flex-col gap-1 pointer-events-none">
-            {isOutOfStock && (
+            {availability.isPreOrder && (
+              <span className="inline-block px-2 py-0.5 text-[10px] font-semibold tracking-wide bg-[#8B5A12] text-[#FAF7F2] rounded-sm">
+                {t('noStockPreOrder')}
+              </span>
+            )}
+            {!availability.isPreOrder && availability.isUpcomingLaunch && (
+              <span className="inline-block px-2 py-0.5 text-[10px] font-semibold tracking-wide bg-[#5A1424] text-[#FAF7F2] rounded-sm">
+                {t('launchingSoonBadge', { date: availability.launchDateFormatted })}
+              </span>
+            )}
+            {availability.isBlockedOutOfStock && !availability.isUpcomingLaunch && (
               <span className="inline-block px-2 py-0.5 text-[10px] font-semibold tracking-wide bg-[#1F1718]/85 text-[#FAF7F2] rounded-sm">
-                {t('outOfStock')}
+                {availability.isStockEnded ? t('stockEndedLabel') : t('outOfStock')}
               </span>
             )}
             {safeVideoUrl && (
@@ -134,7 +157,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, compact = fal
           </div>
         </div>
 
-        {/* Wholesale Metadata, MOQ & Bulk Set Actions */}
+        {/* Wholesale Metadata, MOQ, Schedule Dates & Bulk Set Actions */}
         <div
           className={`flex flex-col flex-1 ${compact ? 'p-3 gap-2' : 'p-3 sm:p-4 gap-2'}`}
         >
@@ -158,10 +181,40 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, compact = fal
 
           <p className="text-[11px] text-[#6B5D5F] truncate">
             {product.fabric || product.subcategory} <span aria-hidden="true">·</span>{' '}
-            <span className={isOutOfStock ? 'text-[#8B1E2B] font-medium' : 'text-[#1F5132] font-medium'}>
+            <span
+              className={
+                availability.isPreOrder
+                  ? 'text-[#8B5A12] font-semibold'
+                  : availability.isBlockedOutOfStock
+                    ? 'text-[#8B1E2B] font-medium'
+                    : 'text-[#1F5132] font-medium'
+              }
+            >
               {availabilityText}
             </span>
           </p>
+
+          {/* Launching Date & Stock Ending Date (when configured by Admin) */}
+          {(availability.launchDateFormatted || availability.stockEndDateFormatted) && (
+            <div className="space-y-0.5 text-[11px] text-[#554749] tabular-nums">
+              {availability.launchDateFormatted && (
+                <p className="flex items-center gap-1 truncate">
+                  <Calendar className="w-3 h-3 text-[#5A1424] shrink-0" />
+                  <span className="truncate">
+                    {t('launchDateLabel', { date: availability.launchDateFormatted })}
+                  </span>
+                </p>
+              )}
+              {availability.stockEndDateFormatted && (
+                <p className="flex items-center gap-1 truncate text-[#8B1E2B]">
+                  <Clock className="w-3 h-3 shrink-0" />
+                  <span className="truncate">
+                    {t('stockEndDateLabel', { date: availability.stockEndDateFormatted })}
+                  </span>
+                </p>
+              )}
+            </div>
+          )}
 
           {/* Wholesale Rate & MOQ Specification Block */}
           <div className="pt-2 border-t border-[#E9DFD0] space-y-1.5">
@@ -217,17 +270,27 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, compact = fal
             </div>
           )}
 
-          {/* Direct Add Wholesale Set CTA */}
+          {/* Direct Add Wholesale Set / Pre-Order Set CTA */}
           <div className="mt-auto pt-2">
             <button
               type="button"
-              disabled={isOutOfStock}
+              disabled={availability.isBlockedOutOfStock}
               onClick={() => addToBag(product, defaultSize, selectedColor, moq, true)}
-              className="w-full inline-flex items-center justify-center gap-1.5 min-h-[38px] px-3 py-2 bg-[#5A1424] hover:bg-[#440D19] disabled:bg-[#9E8B8E] text-[#FAF7F2] text-[11px] sm:text-xs font-semibold tracking-wide rounded-md transition-colors whitespace-nowrap"
+              className={`w-full inline-flex items-center justify-center gap-1.5 min-h-[38px] px-3 py-2 text-[#FAF7F2] text-[11px] sm:text-xs font-semibold tracking-wide rounded-md transition-colors whitespace-nowrap ${
+                availability.isPreOrder
+                  ? 'bg-[#8B5A12] hover:bg-[#6E460C]'
+                  : 'bg-[#5A1424] hover:bg-[#440D19] disabled:bg-[#9E8B8E]'
+              }`}
             >
               <ShoppingBag className="w-3.5 h-3.5 shrink-0" />
               <span className="truncate">
-                {isOutOfStock ? t('outOfStock') : t('addWholesaleSet', { moq })}
+                {availability.isPreOrder
+                  ? t('preOrderSetCta', { moq })
+                  : availability.isBlockedOutOfStock
+                    ? availability.isStockEnded
+                      ? t('stockEndedLabel')
+                      : t('outOfStock')
+                    : t('addWholesaleSet', { moq })}
               </span>
             </button>
           </div>

@@ -76,8 +76,12 @@ export const MobileMenu: React.FC = () => {
           >
             <div className="flex items-center justify-between px-6 py-5 border-b border-[#E5DACB]">
               <div className="flex items-baseline gap-2">
-                <span className="font-serif text-2xl font-semibold tracking-[0.14em] text-[#5A1424]">
-                  SWARGRANI
+                <span
+                  className={`font-serif text-2xl font-semibold text-[#5A1424] ${
+                    lang === 'en' ? 'tracking-[0.14em]' : 'tracking-normal'
+                  }`}
+                >
+                  {t('brandName')}
                 </span>
                 <span className="text-[10px] font-semibold tracking-[0.16em] uppercase text-[#8B6B32]">
                   B2B

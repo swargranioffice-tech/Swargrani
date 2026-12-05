@@ -29,6 +29,7 @@ import { firestoreService } from '../../services/firestoreService';
 import { useStore } from '../../context/StoreContext';
 import { ProductColor } from '../../types/store';
 import {
+  getProductAvailability,
   getProductMoq,
   getProductPackSize,
   getWholesaleSetCount,
@@ -139,7 +140,8 @@ export const ProductDetailView: React.FC<ProductDetailViewProps> = ({ slug }) =>
 
   const activeImage = galleryImages[activeImageIdx] || galleryImages[0];
   const variantStock = getVariantStock(product, selectedSize, selectedColor?.name || '');
-  const isOutOfStock = variantStock <= 0 || product.stockQuantity <= 0;
+  const availability = getProductAvailability(product, variantStock);
+  const isBlockedOutOfStock = availability.isBlockedOutOfStock;
 
   const handleColorSelect = (color: ProductColor) => {
     setSelectedColor(color);
@@ -153,7 +155,7 @@ export const ProductDetailView: React.FC<ProductDetailViewProps> = ({ slug }) =>
   };
 
   const handleBuyNow = () => {
-    if (isOutOfStock) return;
+    if (isBlockedOutOfStock) return;
     addToBag(product, selectedSize, selectedColor, quantity, false);
     navigateToCheckout();
   };
@@ -400,16 +402,47 @@ export const ProductDetailView: React.FC<ProductDetailViewProps> = ({ slug }) =>
                 </span>
                 <span
                   className={`font-semibold ${
-                    isOutOfStock ? 'text-[#8B1E2B]' : 'text-[#1F5132]'
+                    availability.isPreOrder
+                      ? 'text-[#8B5A12]'
+                      : isBlockedOutOfStock
+                        ? 'text-[#8B1E2B]'
+                        : 'text-[#1F5132]'
                   }`}
                 >
-                  {isOutOfStock
-                    ? 'Out of Stock'
-                    : variantStock <= 5
-                      ? `Low Stock (${variantStock} left in ${selectedSize})`
-                      : `In Stock (${variantStock} available)`}
+                  {availability.isPreOrder
+                    ? t('noStockPreOrder')
+                    : isBlockedOutOfStock
+                      ? availability.isStockEnded
+                        ? t('stockEndedLabel')
+                        : t('outOfStock')
+                      : variantStock <= 5
+                        ? `Low Stock (${variantStock} left in ${selectedSize})`
+                        : `In Stock (${variantStock} available)`}
                 </span>
               </div>
+
+              {(availability.launchDateFormatted ||
+                availability.stockEndDateFormatted ||
+                availability.isPreOrder) && (
+                <div className="p-3 rounded-lg bg-[#F3EDE2] border border-[#E5DACB] flex flex-wrap items-center gap-x-5 gap-y-1.5 text-xs tabular-nums">
+                  {availability.launchDateFormatted && (
+                    <span className="font-medium text-[#1F1718]">
+                      {t('launchDateLabel', { date: availability.launchDateFormatted })}
+                    </span>
+                  )}
+                  {availability.stockEndDateFormatted && (
+                    <span className="font-medium text-[#8B1E2B]">
+                      {t('stockEndDateLabel', { date: availability.stockEndDateFormatted })}
+                    </span>
+                  )}
+                  {availability.isPreOrder && (
+                    <span className="font-semibold text-[#8B5A12]">
+                      {t('preOrderBadge')}
+                      {product.preOrderNote ? ` · ${product.preOrderNote}` : ''}
+                    </span>
+                  )}
+                </div>
+              )}
 
               {/* Wholesale Rate & MOQ Callout */}
               <div className="pt-2 space-y-2">
@@ -756,23 +789,36 @@ export const ProductDetailView: React.FC<ProductDetailViewProps> = ({ slug }) =>
               <div className="flex flex-col sm:flex-row gap-3">
                 <button
                   type="button"
-                  disabled={isOutOfStock}
+                  disabled={isBlockedOutOfStock}
                   onClick={() => addToBag(product, selectedSize, selectedColor, quantity, true)}
-                  className="flex-1 inline-flex items-center justify-center gap-2 min-h-[48px] px-6 py-3 bg-[#5A1424] hover:bg-[#440D19] disabled:bg-[#9E8B8E] text-[#FAF7F2] text-xs font-semibold tracking-[0.14em] uppercase rounded-md shadow-sm transition-colors"
+                  className={`flex-1 inline-flex items-center justify-center gap-2 min-h-[48px] px-6 py-3 text-[#FAF7F2] text-xs font-semibold tracking-[0.14em] uppercase rounded-md shadow-sm transition-colors ${
+                    availability.isPreOrder
+                      ? 'bg-[#8B5A12] hover:bg-[#6E460C]'
+                      : 'bg-[#5A1424] hover:bg-[#440D19] disabled:bg-[#9E8B8E]'
+                  }`}
                 >
                   <ShoppingBag className="w-4 h-4" />
                   <span>
-                    {isOutOfStock ? t('outOfStock') : t('addWholesaleSet', { moq: quantity })}
+                    {availability.isPreOrder
+                      ? t('preOrderSetCta', { moq: quantity })
+                      : isBlockedOutOfStock
+                        ? availability.isStockEnded
+                          ? t('stockEndedLabel')
+                          : t('outOfStock')
+                        : t('addWholesaleSet', { moq: quantity })}
                   </span>
                 </button>
 
                 <button
                   type="button"
-                  disabled={isOutOfStock}
+                  disabled={isBlockedOutOfStock}
                   onClick={handleBuyNow}
                   className="flex-1 inline-flex items-center justify-center gap-2 min-h-[48px] px-6 py-3 bg-[#C8A464] hover:bg-[#B48E4D] disabled:opacity-50 text-[#1F1718] text-xs font-semibold tracking-[0.14em] uppercase rounded-md shadow-sm transition-colors"
                 >
-                  <span>Order Lot Now ({formatInr(product.discountPrice * quantity)})</span>
+                  <span>
+                    {availability.isPreOrder ? 'Pre-Order Lot Now' : 'Order Lot Now'} (
+                    {formatInr(product.discountPrice * quantity)})
+                  </span>
                 </button>
 
                 <button
@@ -894,11 +940,21 @@ export const ProductDetailView: React.FC<ProductDetailViewProps> = ({ slug }) =>
         </div>
         <button
           type="button"
-          disabled={isOutOfStock}
+          disabled={isBlockedOutOfStock}
           onClick={() => addToBag(product, selectedSize, selectedColor, quantity, true)}
-          className="min-h-[42px] px-4 py-2 bg-[#5A1424] disabled:bg-[#9E8B8E] text-[#FAF7F2] text-xs font-semibold tracking-wider uppercase rounded-md whitespace-nowrap shrink-0"
+          className={`min-h-[42px] px-4 py-2 text-[#FAF7F2] text-xs font-semibold tracking-wider uppercase rounded-md whitespace-nowrap shrink-0 ${
+            availability.isPreOrder
+              ? 'bg-[#8B5A12]'
+              : 'bg-[#5A1424] disabled:bg-[#9E8B8E]'
+          }`}
         >
-          {isOutOfStock ? t('outOfStock') : t('addWholesaleSet', { moq: quantity })}
+          {availability.isPreOrder
+            ? t('preOrderSetCta', { moq: quantity })
+            : isBlockedOutOfStock
+              ? availability.isStockEnded
+                ? t('stockEndedLabel')
+                : t('outOfStock')
+              : t('addWholesaleSet', { moq: quantity })}
         </button>
       </div>
 

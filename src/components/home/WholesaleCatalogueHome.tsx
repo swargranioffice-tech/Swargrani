@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import {
+  Clock,
   Film,
   PackageCheck,
   Search,
@@ -10,6 +11,7 @@ import {
 import { useLanguage } from '../../context/LanguageContext';
 import { useStore } from '../../context/StoreContext';
 import { CategorySlug } from '../../types/store';
+import { getProductAvailability } from '../../utils/wholesale';
 import { ProductCard } from '../product/ProductCard';
 import { MarketingBannerSlider } from './MarketingBannerSlider';
 
@@ -29,6 +31,7 @@ export const WholesaleCatalogueHome: React.FC = () => {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<'all' | CategorySlug>('all');
   const [readyStockOnly, setReadyStockOnly] = useState(false);
+  const [preOrderOnly, setPreOrderOnly] = useState(false);
   const [withVideoOnly, setWithVideoOnly] = useState(false);
   const [sortBy, setSortBy] = useState<SortOption>('newest');
 
@@ -55,7 +58,9 @@ export const WholesaleCatalogueHome: React.FC = () => {
     const q = searchQuery.trim().toLowerCase();
     const list = publishedProducts.filter((product) => {
       if (selectedCategory !== 'all' && product.category !== selectedCategory) return false;
-      if (readyStockOnly && product.stockQuantity <= 0) return false;
+      const avail = getProductAvailability(product);
+      if (readyStockOnly && !avail.hasReadyStock) return false;
+      if (preOrderOnly && !avail.isPreOrder) return false;
       if (withVideoOnly && !product.videoUrl) return false;
       if (q) {
         const hay = [
@@ -88,15 +93,20 @@ export const WholesaleCatalogueHome: React.FC = () => {
       sorted.sort((a, b) => (b.createdAtMs ?? 0) - (a.createdAtMs ?? 0));
     }
     return sorted;
-  }, [publishedProducts, searchQuery, selectedCategory, readyStockOnly, withVideoOnly, sortBy]);
+  }, [publishedProducts, searchQuery, selectedCategory, readyStockOnly, preOrderOnly, withVideoOnly, sortBy]);
 
   const hasActiveFilters =
-    Boolean(searchQuery.trim()) || selectedCategory !== 'all' || readyStockOnly || withVideoOnly;
+    Boolean(searchQuery.trim()) ||
+    selectedCategory !== 'all' ||
+    readyStockOnly ||
+    preOrderOnly ||
+    withVideoOnly;
 
   const resetFilters = () => {
     setSearchQuery('');
     setSelectedCategory('all');
     setReadyStockOnly(false);
+    setPreOrderOnly(false);
     setWithVideoOnly(false);
     setSortBy('newest');
   };
@@ -137,7 +147,13 @@ export const WholesaleCatalogueHome: React.FC = () => {
           <div className="flex flex-wrap items-center gap-2.5">
             <button
               type="button"
-              onClick={() => setReadyStockOnly((prev) => !prev)}
+              onClick={() => {
+                setReadyStockOnly((prev) => {
+                  const next = !prev;
+                  if (next) setPreOrderOnly(false);
+                  return next;
+                });
+              }}
               aria-pressed={readyStockOnly}
               className={`inline-flex items-center gap-1.5 min-h-[42px] px-3.5 py-2 rounded-md border text-xs font-medium transition-colors whitespace-nowrap ${
                 readyStockOnly
@@ -147,6 +163,26 @@ export const WholesaleCatalogueHome: React.FC = () => {
             >
               <PackageCheck className="w-3.5 h-3.5" />
               <span>{t('inStockOnly')}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setPreOrderOnly((prev) => {
+                  const next = !prev;
+                  if (next) setReadyStockOnly(false);
+                  return next;
+                });
+              }}
+              aria-pressed={preOrderOnly}
+              className={`inline-flex items-center gap-1.5 min-h-[42px] px-3.5 py-2 rounded-md border text-xs font-medium transition-colors whitespace-nowrap ${
+                preOrderOnly
+                  ? 'bg-[#8B5A12] text-[#FAF7F2] border-[#8B5A12]'
+                  : 'bg-white text-[#1F1718] border-[#E5DACB] hover:border-[#8B5A12]'
+              }`}
+            >
+              <Clock className="w-3.5 h-3.5" />
+              <span>{t('preOrderOnlyFilter')}</span>
             </button>
 
             <button

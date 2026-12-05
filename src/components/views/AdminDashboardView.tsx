@@ -10,6 +10,7 @@ import {
   Globe,
   Image as ImageIcon,
   LayoutDashboard,
+  Lock,
   LogOut,
   Menu,
   MessageSquare,
@@ -42,6 +43,7 @@ import { AdminMarketingCmsPanel } from '../admin/AdminMarketingCmsPanel';
 import { AdminReportsShippingPanel } from '../admin/AdminReportsShippingPanel';
 import { AdminSeoSitemapPanel } from '../admin/AdminSeoSitemapPanel';
 import { AdminSocialVideosPanel } from '../admin/AdminSocialVideosPanel';
+import { AdminStockUpdatePanel } from '../admin/AdminStockUpdatePanel';
 import { AdminSupportSettingsPanel } from '../admin/AdminSupportSettingsPanel';
 import { AdminOrdersPanel } from './AdminOrdersPanel';
 import { AdminLoginView } from './AdminLoginView';
@@ -65,6 +67,7 @@ const ADMIN_NAV_GROUPS: NavGroup[] = [
     items: [
       { id: 'products', label: 'Products & Bulk Import', icon: Package },
       { id: 'inventory', label: 'Inventory & Ledger', icon: Boxes },
+      { id: 'stockUpdate', label: 'Stock Update Page', icon: Lock },
     ],
   },
   {
@@ -272,6 +275,11 @@ export const AdminDashboardView: React.FC<{ initialSection?: AdminSection }> = (
                       <Icon className="w-4 h-4 shrink-0 text-[#C8A464]" />
                       <span>{item.label}</span>
                     </span>
+                    {item.id === 'stockUpdate' && storeSettings.stockUpdateMode && (
+                      <span className="px-1.5 py-0.5 rounded bg-amber-400 text-[#1F1718] text-[10px] font-bold">
+                        ON
+                      </span>
+                    )}
                     {item.id === 'orders' && pendingOrdersCount > 0 && (
                       <span className="px-1.5 py-0.5 rounded bg-[#C8A464] text-[#1F1718] text-[10px] font-bold tabular-nums">
                         {pendingOrdersCount}
@@ -356,6 +364,19 @@ export const AdminDashboardView: React.FC<{ initialSection?: AdminSection }> = (
           </div>
 
           <div className="flex items-center gap-3">
+            {storeSettings.stockUpdateMode && (
+              <button
+                type="button"
+                onClick={() => handleNavigateSection('stockUpdate')}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#8B1E2B] hover:bg-[#6E1621] text-white text-xs font-bold transition-colors"
+                title="Stock Update Page is ON — Public website modifications are locked"
+              >
+                <Lock className="w-3.5 h-3.5 text-amber-300" />
+                <span className="hidden sm:inline">Stock Update ON · Web Locked</span>
+                <span className="sm:hidden">Web Locked</span>
+              </button>
+            )}
+
             {/* Global Quick Jump Search */}
             <div className="relative hidden md:block w-72">
               <Search className="w-3.5 h-3.5 text-[#6B5D5F] absolute left-3 top-1/2 -translate-y-1/2" />
@@ -506,6 +527,8 @@ export const AdminDashboardView: React.FC<{ initialSection?: AdminSection }> = (
           {effectiveSection === 'inventory' && (
             <AdminProductsInventoryPanel mode="inventory" />
           )}
+
+          {effectiveSection === 'stockUpdate' && <AdminStockUpdatePanel />}
 
           {effectiveSection === 'orders' && (
             <AdminOrdersPanel mode="orders" orders={orders} returnsList={returnsList} />

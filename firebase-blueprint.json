@@ -50,6 +50,10 @@
         "isNewArrival": { "type": "boolean" },
         "activeStatus": { "type": "boolean" },
         "scheduledPublishAtMs": { "type": "number" },
+        "launchDate": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$", "description": "Optional wholesale lot launching date (YYYY-MM-DD)" },
+        "stockEndDate": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$", "description": "Optional stock ending date (YYYY-MM-DD)" },
+        "allowPreOrder": { "type": "boolean", "description": "Allow wholesale pre-orders when stock is 0, ended, or before launch date" },
+        "preOrderNote": { "type": "string", "maxLength": 160, "description": "Optional dispatch or restock timeline note for pre-order lots" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
@@ -174,6 +178,7 @@
         "quantity": { "type": "number" },
         "minOrderQty": { "type": "number" },
         "packSize": { "type": "number" },
+        "isPreOrder": { "type": "boolean" },
         "availableSizes": { "type": "array" },
         "availableColors": { "type": "array" },
         "updatedAt": { "type": "string", "format": "date-time" }
@@ -427,6 +432,12 @@
         "privacyPolicyText": { "type": "string", "maxLength": 2500 },
         "termsText": { "type": "string", "maxLength": 2500 },
         "notificationTemplates": { "type": "object" },
+        "stockUpdateMode": { "type": "boolean", "description": "When true, public website displays the Stock Update Page and locks all non-admin web modifications" },
+        "stockUpdateTitle": { "type": "string", "maxLength": 140, "description": "Optional custom heading shown on the public Stock Update Page" },
+        "stockUpdateMessage": { "type": "string", "maxLength": 600, "description": "Optional custom message shown to buyers during Stock Update Mode" },
+        "stockUpdateResumeAt": { "type": "string", "maxLength": 80, "description": "Optional expected reopening time or schedule text" },
+        "stockUpdateUpdatedBy": { "type": "string", "maxLength": 160 },
+        "stockUpdateUpdatedAtMs": { "type": "number" },
         "updatedBy": { "type": "string", "maxLength": 160 },
         "updatedAt": { "type": "string", "format": "date-time" }
       },

@@ -3,6 +3,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import { Heart, ShoppingBag, Trash2, X } from 'lucide-react';
 import { formatInr } from '../../data/seedCatalog';
 import { useStore } from '../../context/StoreContext';
+import { getProductAvailability } from '../../utils/wholesale';
 import { ResilientImage } from '../ui/ResilientImage';
 
 export const WishlistDrawer: React.FC = () => {
@@ -80,7 +81,9 @@ export const WishlistDrawer: React.FC = () => {
                 </div>
               ) : (
                 <div className="space-y-4">
-                  {wishlist.map((product) => (
+                  {wishlist.map((product) => {
+                    const availability = getProductAvailability(product);
+                    return (
                     <div key={product.id} className="flex gap-3.5 pb-4 border-b border-[#E9DFD0]">
                       <button
                         type="button"
@@ -127,19 +130,30 @@ export const WishlistDrawer: React.FC = () => {
 
                         <button
                           type="button"
-                          disabled={product.stockQuantity <= 0}
+                          disabled={availability.isBlockedOutOfStock}
                           onClick={() => {
                             setWishlistOpen(false);
-                            addToBag(product, product.sizes[0], product.colors[0], 1, true);
+                            addToBag(product, product.sizes[0], product.colors[0], undefined, true);
                           }}
-                          className="mt-2 inline-flex items-center justify-center gap-1.5 min-h-[36px] px-3 py-1.5 bg-[#5A1424] hover:bg-[#440D19] disabled:bg-[#9E8B8E] text-[#FAF7F2] text-[11px] font-semibold tracking-wider uppercase rounded-md transition-colors"
+                          className={`mt-2 inline-flex items-center justify-center gap-1.5 min-h-[36px] px-3 py-1.5 text-[#FAF7F2] text-[11px] font-semibold tracking-wider uppercase rounded-md transition-colors ${
+                            availability.isPreOrder
+                              ? 'bg-[#8B5A12] hover:bg-[#6E460C]'
+                              : 'bg-[#5A1424] hover:bg-[#440D19] disabled:bg-[#9E8B8E]'
+                          }`}
                         >
                           <ShoppingBag className="w-3.5 h-3.5" />
-                          <span>{product.stockQuantity <= 0 ? 'Out of Stock' : 'Move to Bag'}</span>
+                          <span>
+                            {availability.isPreOrder
+                              ? 'Pre-Order Set'
+                              : availability.isBlockedOutOfStock
+                                ? 'Out of Stock'
+                                : 'Move to Bag'}
+                          </span>
                         </button>
                       </div>
                     </div>
-                  ))}
+                  );
+                  })}
                 </div>
               )}
             </div>

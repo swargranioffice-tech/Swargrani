@@ -26,6 +26,7 @@ import { SEED_BLOGS } from '../data/seedCatalog';
 import {
   getCartItemMoq,
   getCartItemPackSize,
+  getProductAvailability,
   getProductMoq,
   getProductPackSize,
   normalizeWholesaleQuantity,
@@ -112,6 +113,7 @@ interface StoreContextValue {
   navigateToAdminLogin: () => void;
   navigateToAdmin: (initialSection?: AdminSection) => void;
   storeSettings: StoreSettings;
+  isStockUpdateMode: boolean;
   publishedBanners: BannerItem[];
   canAccessSection: (section: AdminSection) => boolean;
   logAdminActivity: (params: {
@@ -609,6 +611,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     const uid = userProfile.uid;
 
     const mergeGuestCart = async () => {
+      if (storeSettings.stockUpdateMode && !userProfile.isAdmin) return;
       try {
         const raw = localStorage.getItem(CART_STORAGE_KEY);
         const guestItems = raw ? (JSON.parse(raw) as CartItem[]) : [];
@@ -718,6 +721,9 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       // ignore
     }
   }, [appliedCoupon]);
+
+  const isStockUpdateMode = Boolean(storeSettings.stockUpdateMode);
+  const isWebModificationLocked = isStockUpdateMode && !userProfile.isAdmin;
 
   const publishedProducts = useMemo(() => {
     const now = Date.now();
@@ -933,12 +939,16 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   }, []);
 
   const navigateToCheckout = useCallback(() => {
+    if (isWebModificationLocked) {
+      showToast('Stock Update in progress — checkout and website modifications are temporarily locked.', 'info');
+      return;
+    }
     const next: ActiveView = { type: 'checkout' };
     setActiveView(next);
     syncBrowserPath(getCanonicalPathForView(next));
     closeOverlays();
     scrollToTop();
-  }, []);
+  }, [isWebModificationLocked, showToast]);
 
   const navigateToDashboard = useCallback((tab: DashboardTab = 'orders', focusOrderId?: string) => {
     const next: ActiveView = { type: 'dashboard', tab, focusOrderId };
@@ -991,6 +1001,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   const recordProductView = useCallback(
     (productId: string) => {
+      if (isWebModificationLocked) return;
       setRecentlyViewedIds((prev) => {
         const next = [productId, ...prev.filter((id) => id !== productId)].slice(0, 8);
         if (userProfile.isSignedIn && userProfile.uid && isUserVerified) {
@@ -1001,7 +1012,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         return next;
       });
     },
-    [userProfile.isSignedIn, userProfile.uid, isUserVerified, userProfile.name]
+    [isWebModificationLocked, userProfile.isSignedIn, userProfile.uid, isUserVerified, userProfile.name]
   );
 
   const recentlyViewedProducts = useMemo(
@@ -1020,12 +1031,18 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       quantity?: number,
       openDrawer = true
     ) => {
+      if (isWebModificationLocked) {
+        showToast('Stock Update in progress — website modifications are temporarily locked.', 'info');
+        return;
+      }
       const moq = getProductMoq(product);
       const packSize = getProductPackSize(product);
       const requested = typeof quantity === 'number' && quantity > 0 ? quantity : moq;
       const addQty = normalizeWholesaleQuantity(requested, moq, packSize);
       const cartItemId = makeCartItemId(product.id, size, color.name);
       const itemImage = color.image || product.images[0] || '';
+      const availability = getProductAvailability(product);
+      const isPreOrder = availability.isPreOrder;
 
       setBag((prev) => {
         const existing = prev.find((i) => i.cartItemId === cartItemId);
@@ -1046,6 +1063,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           quantity: nextQty,
           minOrderQty: moq,
           packSize,
+          isPreOrder,
           availableSizes: product.sizes,
           availableColors: product.colors,
         };
@@ -1060,14 +1078,23 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         return [...prev, updatedItem];
       });
 
-      showToast(`${product.name} (${addQty} pcs wholesale set) added to your bag.`, 'success');
+      showToast(
+        isPreOrder
+          ? `${product.name} (${addQty} pcs wholesale Pre-Order) added to your bag.`
+          : `${product.name} (${addQty} pcs wholesale set) added to your bag.`,
+        'success'
+      );
       if (openDrawer) setBagOpen(true);
     },
-    [userProfile.isSignedIn, userProfile.uid, isUserVerified, showToast]
+    [isWebModificationLocked, userProfile.isSignedIn, userProfile.uid, isUserVerified, showToast]
   );
 
   const updateBagQuantity = useCallback(
     (cartItemId: string, delta: number) => {
+      if (isWebModificationLocked) {
+        showToast('Stock Update in progress — bag modifications are temporarily locked.', 'info');
+        return;
+      }
       setBag((prev) => {
         const target = prev.find((i) => i.cartItemId === cartItemId);
         if (!target) return prev;
@@ -1090,11 +1117,15 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         return prev.map((i) => (i.cartItemId === cartItemId ? updated : i));
       });
     },
-    [userProfile.isSignedIn, userProfile.uid, isUserVerified]
+    [isWebModificationLocked, userProfile.isSignedIn, userProfile.uid, isUserVerified, showToast]
   );
 
   const updateBagVariant = useCallback(
     (cartItemId: string, newSize: string, newColor: ProductColor) => {
+      if (isWebModificationLocked) {
+        showToast('Stock Update in progress — bag modifications are temporarily locked.', 'info');
+        return;
+      }
       setBag((prev) => {
         const current = prev.find((i) => i.cartItemId === cartItemId);
         if (!current) return prev;
@@ -1123,20 +1154,28 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       });
       showToast('Updated wholesale lot size & colour in your bag.', 'info');
     },
-    [userProfile.isSignedIn, userProfile.uid, isUserVerified, showToast]
+    [isWebModificationLocked, userProfile.isSignedIn, userProfile.uid, isUserVerified, showToast]
   );
 
   const removeFromBag = useCallback(
     (cartItemId: string) => {
+      if (isWebModificationLocked) {
+        showToast('Stock Update in progress — bag modifications are temporarily locked.', 'info');
+        return;
+      }
       setBag((prev) => prev.filter((i) => i.cartItemId !== cartItemId));
       if (userProfile.isSignedIn && userProfile.uid && isUserVerified) {
         firestoreService.removeCartItem(userProfile.uid, cartItemId).catch(() => {});
       }
     },
-    [userProfile.isSignedIn, userProfile.uid, isUserVerified]
+    [isWebModificationLocked, userProfile.isSignedIn, userProfile.uid, isUserVerified, showToast]
   );
 
   const clearBag = useCallback(() => {
+    if (isWebModificationLocked) {
+      showToast('Stock Update in progress — bag modifications are temporarily locked.', 'info');
+      return;
+    }
     bag.forEach((item) => {
       if (userProfile.isSignedIn && userProfile.uid && isUserVerified) {
         firestoreService.removeCartItem(userProfile.uid, item.cartItemId).catch(() => {});
@@ -1148,7 +1187,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     } catch {
       // ignore
     }
-  }, [bag, userProfile.isSignedIn, userProfile.uid, isUserVerified]);
+  }, [isWebModificationLocked, bag, userProfile.isSignedIn, userProfile.uid, isUserVerified, showToast]);
 
   const isWishlisted = useCallback(
     (productId: string) => wishlistIds.includes(productId),
@@ -1157,6 +1196,10 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   const toggleWishlist = useCallback(
     (product: Product) => {
+      if (isWebModificationLocked) {
+        showToast('Stock Update in progress — wishlist modifications are temporarily locked.', 'info');
+        return;
+      }
       const exists = wishlistIds.includes(product.id);
       setWishlistIds((prev) =>
         exists ? prev.filter((id) => id !== product.id) : [product.id, ...prev]
@@ -1171,7 +1214,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         exists ? 'info' : 'success'
       );
     },
-    [wishlistIds, userProfile.isSignedIn, userProfile.uid, isUserVerified, showToast]
+    [isWebModificationLocked, wishlistIds, userProfile.isSignedIn, userProfile.uid, isUserVerified, showToast]
   );
 
   const wishlist = useMemo(
@@ -1214,6 +1257,12 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   const applyCouponCode = useCallback(
     async (code: string): Promise<{ ok: boolean; message: string }> => {
+      if (isWebModificationLocked) {
+        return {
+          ok: false,
+          message: 'Stock Update in progress — website modifications are temporarily locked.',
+        };
+      }
       const trimmed = code.trim().toUpperCase();
       if (!trimmed) {
         return { ok: false, message: 'Please enter a coupon code (e.g. SWARGRANI10).' };
@@ -1268,7 +1317,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
       return { ok: false, message: serverRes.message };
     },
-    [bag, products, bagSubtotalInr, orders]
+    [isWebModificationLocked, bag, products, bagSubtotalInr, orders]
   );
 
   const removeCoupon = useCallback(() => {
@@ -1523,6 +1572,10 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   const saveUserProfile = useCallback(
     async (patch: Partial<UserProfile>) => {
+      if (isWebModificationLocked) {
+        showToast('Stock Update in progress — profile edits are temporarily locked.', 'info');
+        return;
+      }
       const merged = { ...userProfile, ...patch };
       setUserProfile(merged);
       if (auth.currentUser && patch.name && patch.name.trim()) {
@@ -1534,7 +1587,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       }
       showToast('Profile details saved securely.', 'success');
     },
-    [userProfile, isUserVerified, recentlyViewedIds, showToast]
+    [isWebModificationLocked, userProfile, isUserVerified, recentlyViewedIds, showToast]
   );
 
   const signOutUser = useCallback(async () => {
@@ -1576,6 +1629,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     navigateToAdminLogin,
     navigateToAdmin,
     storeSettings,
+    isStockUpdateMode,
     publishedBanners,
     canAccessSection,
     logAdminActivity,

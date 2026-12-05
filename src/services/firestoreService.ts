@@ -1,6 +1,7 @@
 import {
   collection,
   deleteDoc,
+  deleteField,
   doc,
   getDoc,
   getDocs,
@@ -94,6 +95,19 @@ function mapProductDoc(id: string, data: Record<string, unknown>): Product {
     activeStatus: data.activeStatus !== false,
     scheduledPublishAtMs:
       typeof data.scheduledPublishAtMs === 'number' ? data.scheduledPublishAtMs : undefined,
+    launchDate:
+      typeof data.launchDate === 'string' && /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(data.launchDate)
+        ? data.launchDate
+        : undefined,
+    stockEndDate:
+      typeof data.stockEndDate === 'string' && /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(data.stockEndDate)
+        ? data.stockEndDate
+        : undefined,
+    allowPreOrder: Boolean(data.allowPreOrder),
+    preOrderNote:
+      typeof data.preOrderNote === 'string' && data.preOrderNote.trim()
+        ? data.preOrderNote.trim()
+        : undefined,
     createdAtMs: toMs(data.createdAt ?? data.createdAtMs),
   };
 }
@@ -627,6 +641,33 @@ export const firestoreService = {
         cleanPayload.packSize = Number(cleanPayload.minOrderQty) || 4;
       }
 
+      const isoPattern = /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/;
+      if (typeof cleanPayload.launchDate === 'string' && isoPattern.test(cleanPayload.launchDate.trim())) {
+        cleanPayload.launchDate = cleanPayload.launchDate.trim();
+      } else if (isNew) {
+        delete cleanPayload.launchDate;
+      } else {
+        cleanPayload.launchDate = deleteField();
+      }
+
+      if (typeof cleanPayload.stockEndDate === 'string' && isoPattern.test(cleanPayload.stockEndDate.trim())) {
+        cleanPayload.stockEndDate = cleanPayload.stockEndDate.trim();
+      } else if (isNew) {
+        delete cleanPayload.stockEndDate;
+      } else {
+        cleanPayload.stockEndDate = deleteField();
+      }
+
+      cleanPayload.allowPreOrder = Boolean(cleanPayload.allowPreOrder);
+
+      if (typeof cleanPayload.preOrderNote === 'string' && cleanPayload.preOrderNote.trim()) {
+        cleanPayload.preOrderNote = cleanPayload.preOrderNote.trim().slice(0, 160);
+      } else if (isNew) {
+        delete cleanPayload.preOrderNote;
+      } else {
+        cleanPayload.preOrderNote = deleteField();
+      }
+
       if (isNew) {
         await setDoc(productRef, {
           ...cleanPayload,
@@ -766,6 +807,7 @@ export const firestoreService = {
             quantity: Math.max(2, Number(data.quantity ?? 4)),
             minOrderQty: typeof data.minOrderQty === 'number' ? data.minOrderQty : undefined,
             packSize: typeof data.packSize === 'number' ? data.packSize : undefined,
+            isPreOrder: Boolean(data.isPreOrder),
             availableSizes: Array.isArray(data.availableSizes)
               ? (data.availableSizes as string[])
               : [],
@@ -803,6 +845,7 @@ export const firestoreService = {
         quantity: Math.max(safeMoq, Math.min(1000, item.quantity)),
         minOrderQty: safeMoq,
         packSize: safePack,
+        isPreOrder: Boolean(item.isPreOrder),
         availableSizes: item.availableSizes.slice(0, 8),
         availableColors: item.availableColors.slice(0, 6),
         updatedAt: serverTimestamp(),
@@ -1105,7 +1148,18 @@ export const firestoreService = {
       const isPaidNow = orderInput.paymentStatus === 'Paid';
 
       await runTransaction(db, async (tx) => {
-        const productUpdates = new Map<string, { ref: ReturnType<typeof doc>; currentStock: number; currentReserved: number; currentSold: number; currentSalesCount: number; qtyDelta: number }>();
+        const productUpdates = new Map<
+          string,
+          {
+            ref: ReturnType<typeof doc>;
+            currentStock: number;
+            currentReserved: number;
+            currentSold: number;
+            currentSalesCount: number;
+            allowPreOrder: boolean;
+            qtyDelta: number;
+          }
+        >();
         const variantUpdates: Array<{
           ref: ReturnType<typeof doc>;
           variantId: string;
@@ -1114,6 +1168,7 @@ export const firestoreService = {
           newQty: number;
           prevReserved: number;
           prevSold: number;
+          isPreOrderLine: boolean;
         }> = [];
 
         // 1. Validate & reserve/deduct variant + product stock atomically
@@ -1134,16 +1189,19 @@ export const firestoreService = {
                 currentReserved: Number(pData.reservedQuantity ?? 0),
                 currentSold: Number(pData.soldQuantity ?? 0),
                 currentSalesCount: Number(pData.salesCount ?? 0),
+                allowPreOrder: Boolean(pData.allowPreOrder),
                 qtyDelta: 0,
               };
               productUpdates.set(item.productId, prodTrack);
             }
           }
 
+          const canPreOrder = Boolean(prodTrack?.allowPreOrder);
+
           if (varSnap.exists()) {
             const vData = varSnap.data() as Record<string, unknown>;
             const avail = Number(vData.stockQuantity ?? 0);
-            if (avail < item.quantity) {
+            if (avail < item.quantity && !canPreOrder) {
               throw new Error(
                 `Insufficient stock for ${item.productName} (${item.selectedSize} / ${item.selectedColorName}). Only ${avail} left.`
               );
@@ -1153,11 +1211,12 @@ export const firestoreService = {
               variantId,
               item,
               prevQty: avail,
-              newQty: avail - item.quantity,
+              newQty: Math.max(0, avail - item.quantity),
               prevReserved: Number(vData.reservedQuantity ?? 0),
               prevSold: Number(vData.soldQuantity ?? 0),
+              isPreOrderLine: avail < item.quantity,
             });
-          } else if (prodTrack && prodTrack.currentStock < item.quantity) {
+          } else if (prodTrack && prodTrack.currentStock < item.quantity && !canPreOrder) {
             throw new Error(
               `Insufficient stock for ${item.productName}. Only ${prodTrack.currentStock} left.`
             );
@@ -1211,11 +1270,13 @@ export const firestoreService = {
             colorName: vu.item.selectedColorName,
             previousQty: vu.prevQty,
             newQty: vu.newQty,
-            delta: -vu.item.quantity,
+            delta: vu.newQty - vu.prevQty,
             changeType: isPaidNow ? 'Order Confirmed' : 'Order Reserved',
-            reason: isPaidNow
-              ? `Razorpay payment verified for ${orderInput.orderNumber}`
-              : `Stock reserved for COD order ${orderInput.orderNumber}`,
+            reason: vu.isPreOrderLine
+              ? `Pre-Order booked (${vu.item.quantity} pcs) for ${orderInput.orderNumber}`
+              : isPaidNow
+                ? `Razorpay payment verified for ${orderInput.orderNumber}`
+                : `Stock reserved for COD order ${orderInput.orderNumber}`,
             orderNumber: orderInput.orderNumber,
             actorEmail: orderInput.customerEmail || orderInput.customerName || 'customer',
             createdAt: serverTimestamp(),

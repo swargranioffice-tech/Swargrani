@@ -40,7 +40,7 @@ import {
   ProductType,
   StockHistoryEntry,
 } from '../../types/store';
-import { isSampleSeedProduct } from '../../utils/wholesale';
+import { formatShortDate, isSampleSeedProduct, isValidIsoDate } from '../../utils/wholesale';
 import { ResilientImage } from '../ui/ResilientImage';
 
 const STITCHED_SIZE_PRESETS = ['XS', 'S', 'M', 'L', 'XL', 'XXL'];
@@ -118,6 +118,10 @@ function createBlankProduct(): Product {
     bestSeller: false,
     isNewArrival: true,
     activeStatus: true,
+    launchDate: '',
+    stockEndDate: '',
+    allowPreOrder: false,
+    preOrderNote: '',
   };
 }
 
@@ -409,6 +413,13 @@ export const AdminProductsInventoryPanel: React.FC<{
       'casual-wear': 'Casual Wear',
     };
 
+    const safeLaunchDate = isValidIsoDate(p.launchDate) ? p.launchDate!.trim() : undefined;
+    const safeStockEndDate = isValidIsoDate(p.stockEndDate) ? p.stockEndDate!.trim() : undefined;
+    if (safeLaunchDate && safeStockEndDate && safeStockEndDate < safeLaunchDate) {
+      setFormError('Stock Ending Date must be on or after the Launching Date.');
+      return;
+    }
+
     const payload: Product = {
       ...p,
       sku: p.sku.trim().toUpperCase(),
@@ -425,6 +436,10 @@ export const AdminProductsInventoryPanel: React.FC<{
         typeof p.scheduledPublishAtMs === 'number' && p.scheduledPublishAtMs > 0
           ? p.scheduledPublishAtMs
           : undefined,
+      launchDate: safeLaunchDate,
+      stockEndDate: safeStockEndDate,
+      allowPreOrder: Boolean(p.allowPreOrder),
+      preOrderNote: p.preOrderNote?.trim() ? p.preOrderNote.trim().slice(0, 160) : undefined,
       colors: p.colors.map((c, idx) => ({
         ...c,
         image: c.image || (p.images.length > 0 ? p.images[idx % p.images.length] || p.images[0] : undefined),
@@ -1106,6 +1121,21 @@ export const AdminProductsInventoryPanel: React.FC<{
                       <p className="text-[11px] text-[#6B5D5F]">
                         Sold: {product.salesCount}
                       </p>
+                      {product.allowPreOrder && (
+                        <span className="inline-block mt-1 px-1.5 py-0.5 rounded bg-[#8B5A12]/15 text-[#8B5A12] text-[10px] font-semibold">
+                          No Stock · Pre-Order
+                        </span>
+                      )}
+                      {product.launchDate && (
+                        <p className="text-[10px] text-[#554749] mt-0.5">
+                          Launch: {formatShortDate(product.launchDate)}
+                        </p>
+                      )}
+                      {product.stockEndDate && (
+                        <p className="text-[10px] text-[#8B1E2B]">
+                          Ends: {formatShortDate(product.stockEndDate)}
+                        </p>
+                      )}
                     </td>
 
                     <td className="py-3.5 px-3 whitespace-nowrap">
@@ -1635,6 +1665,92 @@ export const AdminProductsInventoryPanel: React.FC<{
                     className="mt-1 w-full min-h-[40px] px-2.5 py-2 bg-white border border-[#E5DACB] rounded-md"
                   />
                 </div>
+              </div>
+
+              {/* Launching Date, Stock Ending Date & No Stock – Pre-Order Options */}
+              <div className="p-4 rounded-lg bg-[#F3EDE2]/70 border border-[#C8A464]/50 space-y-3">
+                <div className="flex items-center gap-2">
+                  <CalendarClock className="w-4 h-4 text-[#5A1424]" />
+                  <h4 className="font-semibold text-[#1F1718]">
+                    Launching Date, Stock Ending Date &amp; Pre-Order Options
+                  </h4>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div>
+                    <label className="font-semibold text-[#1F1718]">
+                      Launching Date <span className="font-normal text-[#6B5D5F]">(Optional)</span>
+                    </label>
+                    <input
+                      type="date"
+                      value={editingProduct.launchDate ?? ''}
+                      onChange={(e) =>
+                        setEditingProduct({
+                          ...editingProduct,
+                          launchDate: e.target.value || undefined,
+                        })
+                      }
+                      className="mt-1 w-full min-h-[40px] px-3 py-2 bg-white border border-[#E5DACB] rounded-md tabular-nums"
+                    />
+                  </div>
+                  <div>
+                    <label className="font-semibold text-[#1F1718]">
+                      Stock Ending Date <span className="font-normal text-[#6B5D5F]">(Optional)</span>
+                    </label>
+                    <input
+                      type="date"
+                      value={editingProduct.stockEndDate ?? ''}
+                      onChange={(e) =>
+                        setEditingProduct({
+                          ...editingProduct,
+                          stockEndDate: e.target.value || undefined,
+                        })
+                      }
+                      className="mt-1 w-full min-h-[40px] px-3 py-2 bg-white border border-[#E5DACB] rounded-md tabular-nums"
+                    />
+                  </div>
+                  <div>
+                    <label className="font-semibold text-[#1F1718]">
+                      Pre-Order Dispatch Note{' '}
+                      <span className="font-normal text-[#6B5D5F]">(Optional)</span>
+                    </label>
+                    <input
+                      type="text"
+                      maxLength={160}
+                      value={editingProduct.preOrderNote ?? ''}
+                      onChange={(e) =>
+                        setEditingProduct({
+                          ...editingProduct,
+                          preOrderNote: e.target.value,
+                        })
+                      }
+                      placeholder="e.g. Fresh lot dispatches in 7–10 days"
+                      className="mt-1 w-full min-h-[40px] px-3 py-2 bg-white border border-[#E5DACB] rounded-md"
+                    />
+                  </div>
+                </div>
+
+                <label className="flex items-start gap-2.5 pt-1 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(editingProduct.allowPreOrder)}
+                    onChange={(e) =>
+                      setEditingProduct({
+                        ...editingProduct,
+                        allowPreOrder: e.target.checked,
+                      })
+                    }
+                    className="mt-0.5 w-4 h-4 accent-[#5A1424] rounded"
+                  />
+                  <span>
+                    <strong className="text-[#1F1718] block">
+                      No Stock – Allow Pre-Order
+                    </strong>
+                    <span className="text-[11px] text-[#554749]">
+                      When stock is 0, stock ending date has passed, or before launching date,
+                      wholesale buyers can still place Pre-Orders instead of seeing Out of Stock.
+                    </span>
+                  </span>
+                </label>
               </div>
 
               {/* Description */}

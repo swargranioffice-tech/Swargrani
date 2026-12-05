@@ -85,13 +85,13 @@ export const Header: React.FC = () => {
 
       {/* 2. Clean 3-Zone Navigation Bar */}
       <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 h-16 flex items-center justify-between gap-3 lg:gap-6">
-        {/* Left: Mobile Menu + Brand Wordmark */}
-        <div className="flex items-center gap-2.5 shrink-0">
+        {/* Left: Mobile Menu + Brand Wordmark + Language Switcher */}
+        <div className="flex items-center gap-2 sm:gap-3 shrink-0 min-w-0">
           <button
             type="button"
             onClick={() => setMobileMenuOpen(true)}
             aria-label="Open navigation menu"
-            className="lg:hidden inline-flex items-center justify-center w-10 h-10 -ml-1.5 text-[#1F1718] hover:text-[#5A1424] transition-colors"
+            className="lg:hidden inline-flex items-center justify-center w-9 h-9 -ml-1.5 text-[#1F1718] hover:text-[#5A1424] transition-colors shrink-0"
           >
             <Menu className="w-5 h-5" />
           </button>
@@ -99,15 +99,37 @@ export const Header: React.FC = () => {
           <button
             type="button"
             onClick={navigateToHome}
-            className="flex items-baseline gap-2 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5A1424] rounded-sm"
+            className="flex items-baseline gap-1.5 sm:gap-2 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5A1424] rounded-sm"
           >
-            <span className="font-serif text-xl sm:text-[26px] font-semibold tracking-[0.14em] text-[#5A1424]">
-              {storeSettings.brandName}
+            <span
+              className={`font-serif text-lg sm:text-[26px] font-semibold text-[#5A1424] ${
+                lang === 'en' ? 'tracking-[0.12em] sm:tracking-[0.14em]' : 'tracking-normal'
+              }`}
+            >
+              {lang === 'en' ? storeSettings.brandName || t('brandName') : t('brandName')}
             </span>
             <span className="hidden sm:inline text-[10px] font-semibold tracking-[0.16em] uppercase text-[#8B6B32]">
               B2B
             </span>
           </button>
+
+          {/* 4-Language Switcher right beside the logo (EN / हिन्दी / বাংলা / ગુજરાતી) */}
+          <label className="inline-flex items-center gap-1 h-8 sm:h-9 px-1.5 sm:px-2.5 rounded-md border border-[#E5DACB] bg-white text-[#1F1718] hover:border-[#5A1424] transition-colors shrink-0">
+            <Globe className="w-3.5 h-3.5 text-[#5A1424] shrink-0" aria-hidden="true" />
+            <span className="sr-only">{t('languageLabel')}</span>
+            <select
+              value={lang}
+              onChange={(e) => setLang(e.target.value as AppLanguage)}
+              aria-label={t('languageLabel')}
+              className="bg-transparent text-[11px] sm:text-xs font-semibold text-[#1F1718] focus:outline-none cursor-pointer pr-0.5"
+            >
+              {SUPPORTED_LANGUAGES.map((item) => (
+                <option key={item.code} value={item.code}>
+                  {item.nativeLabel}
+                </option>
+              ))}
+            </select>
+          </label>
         </div>
 
         {/* Center: 5 Single-Line Dedicated Page Links */}
@@ -135,26 +157,8 @@ export const Header: React.FC = () => {
           ))}
         </nav>
 
-        {/* Right: 4-Language Switcher + Utility Actions */}
-        <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
-          {/* 4-Language Switcher (EN / हिन्दी / বাংলা / ગુજરાતી) */}
-          <label className="inline-flex items-center gap-1 h-9 px-2 rounded-md border border-[#E5DACB] bg-white text-[#1F1718] hover:border-[#5A1424] transition-colors shrink-0">
-            <Globe className="w-3.5 h-3.5 text-[#5A1424] shrink-0" aria-hidden="true" />
-            <span className="sr-only">{t('languageLabel')}</span>
-            <select
-              value={lang}
-              onChange={(e) => setLang(e.target.value as AppLanguage)}
-              aria-label={t('languageLabel')}
-              className="bg-transparent text-xs font-semibold text-[#1F1718] focus:outline-none cursor-pointer pr-0.5"
-            >
-              {SUPPORTED_LANGUAGES.map((item) => (
-                <option key={item.code} value={item.code}>
-                  {item.nativeLabel}
-                </option>
-              ))}
-            </select>
-          </label>
-
+        {/* Right: Utility Actions */}
+        <div className="flex items-center gap-0.5 sm:gap-1.5 shrink-0">
           <PWAInstallButton variant="header" />
 
           <button

@@ -20,7 +20,7 @@ export const Footer: React.FC = () => {
     setActivePolicy,
     showToast,
   } = useStore();
-  const { t } = useLanguage();
+  const { lang, t } = useLanguage();
 
   const currentYear = new Date().getFullYear();
 
@@ -33,9 +33,11 @@ export const Footer: React.FC = () => {
             <button
               type="button"
               onClick={navigateToHome}
-              className="font-serif text-3xl font-semibold tracking-[0.14em] text-[#FAF7F2] hover:text-[#E2CCA2] transition-colors"
+              className={`font-serif text-3xl font-semibold text-[#FAF7F2] hover:text-[#E2CCA2] transition-colors ${
+                lang === 'en' ? 'tracking-[0.14em]' : 'tracking-normal'
+              }`}
             >
-              {storeSettings.brandName}
+              {lang === 'en' ? storeSettings.brandName || t('brandName') : t('brandName')}
             </button>
             <p className="text-sm text-[#E9DFD0]/85 leading-relaxed max-w-sm">
               {t('footerWholesaleNotice')}. Direct New Market, Kolkata B2B wholesale supply of

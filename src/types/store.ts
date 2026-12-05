@@ -72,6 +72,10 @@ export interface Product {
   isNewArrival: boolean;
   activeStatus: boolean;
   scheduledPublishAtMs?: number;
+  launchDate?: string;
+  stockEndDate?: string;
+  allowPreOrder?: boolean;
+  preOrderNote?: string;
   createdAtMs?: number;
 }
 
@@ -139,6 +143,7 @@ export interface CartItem {
   quantity: number;
   minOrderQty?: number;
   packSize?: number;
+  isPreOrder?: boolean;
   availableSizes: string[];
   availableColors: ProductColor[];
 }
@@ -262,6 +267,7 @@ export interface OrderLineItem {
   unitPriceInr: number;
   originalPriceInr: number;
   lineTotalInr: number;
+  isPreOrder?: boolean;
 }
 
 export interface OrderTaxBreakup {
@@ -474,6 +480,12 @@ export interface StoreSettings {
   privacyPolicyText: string;
   termsText: string;
   notificationTemplates: Record<NotificationTemplateEvent, NotificationTemplateConfig>;
+  stockUpdateMode?: boolean;
+  stockUpdateTitle?: string;
+  stockUpdateMessage?: string;
+  stockUpdateResumeAt?: string;
+  stockUpdateUpdatedBy?: string;
+  stockUpdateUpdatedAtMs?: number;
   updatedBy?: string;
   updatedAtMs?: number;
 }
@@ -749,6 +761,7 @@ export type AdminSection =
   | 'overview'
   | 'products'
   | 'inventory'
+  | 'stockUpdate'
   | 'orders'
   | 'customers'
   | 'coupons'

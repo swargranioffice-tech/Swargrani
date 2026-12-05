@@ -73,6 +73,12 @@ service cloud.firestore {
       );
     }
 
+    function isStockUpdateLocked() {
+      return exists(/databases/$(database)/documents/storeSettings/main)
+        && 'stockUpdateMode' in get(/databases/$(database)/documents/storeSettings/main).data
+        && get(/databases/$(database)/documents/storeSettings/main).data.stockUpdateMode == true;
+    }
+
     // 3. Entity Validators
     function isValidProduct(data) {
       return data.keys().hasAll([
@@ -91,7 +97,8 @@ service cloud.firestore {
           'colors', 'sizes', 'stockQuantity', 'reservedQuantity', 'soldQuantity',
           'specifications', 'rating', 'reviewCount', 'salesCount',
           'featuredStatus', 'bestSeller', 'isNewArrival', 'activeStatus',
-          'scheduledPublishAtMs', 'createdAt', 'updatedAt'
+          'scheduledPublishAtMs', 'launchDate', 'stockEndDate', 'allowPreOrder', 'preOrderNote',
+          'createdAt', 'updatedAt'
         ])
         && data.sku is string && data.sku.size() >= 3 && data.sku.size() <= 40
         && data.slug is string && data.slug.size() >= 3 && data.slug.size() <= 140
@@ -123,6 +130,10 @@ service cloud.firestore {
         && (!('reservedQuantity' in data) || (data.reservedQuantity is number && data.reservedQuantity >= 0))
         && (!('soldQuantity' in data) || (data.soldQuantity is number && data.soldQuantity >= 0))
         && (!('scheduledPublishAtMs' in data) || data.scheduledPublishAtMs is number)
+        && (!('launchDate' in data) || (data.launchDate is string && data.launchDate.size() == 10 && data.launchDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')))
+        && (!('stockEndDate' in data) || (data.stockEndDate is string && data.stockEndDate.size() == 10 && data.stockEndDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')))
+        && (!('allowPreOrder' in data) || data.allowPreOrder is bool)
+        && (!('preOrderNote' in data) || (data.preOrderNote is string && data.preOrderNote.size() <= 160))
         && data.specifications is map
         && data.rating is number && data.rating >= 0 && data.rating <= 5
         && data.reviewCount is number && data.reviewCount >= 0 && data.reviewCount <= 1000000
@@ -246,6 +257,8 @@ service cloud.firestore {
           'announcementText', 'featuredSectionTitle', 'featuredLimit',
           'showStitchedSection', 'showUnstitchedSection', 'returnPolicyText',
           'privacyPolicyText', 'termsText', 'notificationTemplates',
+          'stockUpdateMode', 'stockUpdateTitle', 'stockUpdateMessage',
+          'stockUpdateResumeAt', 'stockUpdateUpdatedBy', 'stockUpdateUpdatedAtMs',
           'updatedBy', 'updatedAt'
         ])
         && data.brandName is string && data.brandName.size() >= 2 && data.brandName.size() <= 80
@@ -281,6 +294,12 @@ service cloud.firestore {
         && (!('privacyPolicyText' in data) || (data.privacyPolicyText is string && data.privacyPolicyText.size() <= 2500))
         && (!('termsText' in data) || (data.termsText is string && data.termsText.size() <= 2500))
         && (!('notificationTemplates' in data) || data.notificationTemplates is map)
+        && (!('stockUpdateMode' in data) || data.stockUpdateMode is bool)
+        && (!('stockUpdateTitle' in data) || (data.stockUpdateTitle is string && data.stockUpdateTitle.size() <= 140))
+        && (!('stockUpdateMessage' in data) || (data.stockUpdateMessage is string && data.stockUpdateMessage.size() <= 600))
+        && (!('stockUpdateResumeAt' in data) || (data.stockUpdateResumeAt is string && data.stockUpdateResumeAt.size() <= 80))
+        && (!('stockUpdateUpdatedBy' in data) || (data.stockUpdateUpdatedBy is string && data.stockUpdateUpdatedBy.size() <= 160))
+        && (!('stockUpdateUpdatedAtMs' in data) || data.stockUpdateUpdatedAtMs is number)
         && (!('updatedBy' in data) || (data.updatedBy is string && data.updatedBy.size() <= 160))
         && data.updatedAt is timestamp;
     }
@@ -371,7 +390,7 @@ service cloud.firestore {
         && data.keys().hasOnly([
           'uid', 'productId', 'sku', 'productName', 'productSlug', 'productImage',
           'productType', 'selectedSize', 'selectedColorName', 'selectedColorHex',
-          'unitPrice', 'originalPrice', 'quantity', 'minOrderQty', 'packSize',
+          'unitPrice', 'originalPrice', 'quantity', 'minOrderQty', 'packSize', 'isPreOrder',
           'availableSizes', 'availableColors', 'updatedAt'
         ])
         && data.uid == userId
@@ -389,6 +408,7 @@ service cloud.firestore {
         && data.quantity is number && data.quantity >= 2 && data.quantity <= 1000
         && (!('minOrderQty' in data) || (data.minOrderQty is number && data.minOrderQty >= 2 && data.minOrderQty <= 1000))
         && (!('packSize' in data) || (data.packSize is number && data.packSize >= 2 && data.packSize <= 200))
+        && (!('isPreOrder' in data) || data.isPreOrder is bool)
         && (!('availableSizes' in data) || (data.availableSizes is list && data.availableSizes.size() <= 8))
         && (!('availableColors' in data) || (data.availableColors is list && data.availableColors.size() <= 6))
         && data.updatedAt is timestamp;
@@ -651,13 +671,15 @@ service cloud.firestore {
               'discountPrice', 'discountPercent', 'costPrice', 'fabric', 'occasion', 'workType',
               'colors', 'sizes', 'stockQuantity', 'reservedQuantity', 'soldQuantity',
               'specifications', 'rating', 'reviewCount', 'salesCount', 'featuredStatus',
-              'bestSeller', 'isNewArrival', 'activeStatus', 'scheduledPublishAtMs', 'updatedAt'
+              'bestSeller', 'isNewArrival', 'activeStatus', 'scheduledPublishAtMs',
+              'launchDate', 'stockEndDate', 'allowPreOrder', 'preOrderNote', 'updatedAt'
             ])
           ) ||
           (
             hasAdminRole(['Inventory Manager', 'Order Manager']) &&
             incoming().diff(existing()).affectedKeys().hasOnly([
-              'stockQuantity', 'reservedQuantity', 'soldQuantity', 'salesCount', 'updatedAt'
+              'stockQuantity', 'reservedQuantity', 'soldQuantity', 'salesCount',
+              'stockEndDate', 'allowPreOrder', 'preOrderNote', 'updatedAt'
             ])
           ) ||
           (
@@ -668,7 +690,8 @@ service cloud.firestore {
             incoming().stockQuantity >= existing().stockQuantity - 1000 &&
             incoming().stockQuantity <= existing().stockQuantity + 1000 &&
             incoming().salesCount >= existing().salesCount &&
-            incoming().salesCount <= existing().salesCount + 1000
+            incoming().salesCount <= existing().salesCount + 1000 &&
+            (isAdmin() || !isStockUpdateLocked())
           )
         );
       allow delete: if hasAdminRole(['Super Admin', 'Product Manager']) && isStrictDocId(productId);
@@ -700,7 +723,8 @@ service cloud.firestore {
               'stockQuantity', 'reservedQuantity', 'soldQuantity', 'updatedAt'
             ]) &&
             incoming().stockQuantity >= existing().stockQuantity - 1000 &&
-            incoming().stockQuantity <= existing().stockQuantity + 1000
+            incoming().stockQuantity <= existing().stockQuantity + 1000 &&
+            (isAdmin() || !isStockUpdateLocked())
           )
         );
       allow delete: if hasAdminRole(['Super Admin', 'Product Manager', 'Inventory Manager']) && isStrictDocId(variantId);
@@ -709,10 +733,10 @@ service cloud.firestore {
     match /stockHistory/{entryId} {
       allow get: if isStrictDocId(entryId) && isAdmin();
       allow list: if isAdmin();
-      allow create: if (isAdmin() || isVerifiedUser())
-        && isStrictDocId(entryId)
+      allow create: if isStrictDocId(entryId)
         && isValidStockHistory(incoming())
-        && incoming().createdAt == request.time;
+        && incoming().createdAt == request.time
+        && (isAdmin() || (isVerifiedUser() && !isStockUpdateLocked()));
       allow update, delete: if false;
     }
 
@@ -728,6 +752,7 @@ service cloud.firestore {
           isVerifiedUser()
           && incoming().diff(existing()).affectedKeys().hasOnly(['usedCount', 'updatedAt'])
           && incoming().usedCount == existing().usedCount + 1
+          && !isStockUpdateLocked()
         )
       );
       allow delete: if hasAdminRole(['Super Admin', 'Product Manager']) && isStrictDocId(couponCode);
@@ -741,14 +766,16 @@ service cloud.firestore {
         && incoming().keys().hasOnly(['couponCode', 'uid', 'count', 'updatedAt'])
         && incoming().uid == request.auth.uid
         && incoming().count == 1
-        && incoming().updatedAt == request.time;
+        && incoming().updatedAt == request.time
+        && (isAdmin() || !isStockUpdateLocked());
       allow update: if isVerifiedUser() && isStrictDocId(usageId)
         && existing().uid == request.auth.uid
         && incoming().uid == existing().uid
         && incoming().couponCode == existing().couponCode
         && incoming().count == existing().count + 1
         && incoming().updatedAt == request.time
-        && incoming().diff(existing()).affectedKeys().hasOnly(['count', 'updatedAt']);
+        && incoming().diff(existing()).affectedKeys().hasOnly(['count', 'updatedAt'])
+        && (isAdmin() || !isStockUpdateLocked());
     }
 
     match /banners/{bannerId} {
@@ -767,10 +794,24 @@ service cloud.firestore {
 
     match /storeSettings/{docId} {
       allow get: if docId == 'main';
-      allow create, update: if docId == 'main'
-        && isSuperAdmin()
+      allow create: if docId == 'main'
+        && hasAdminRole(['Super Admin', 'Product Manager', 'Inventory Manager'])
         && isValidStoreSettings(incoming())
         && incoming().updatedAt == request.time;
+      allow update: if docId == 'main'
+        && isValidStoreSettings(incoming())
+        && incoming().updatedAt == request.time
+        && (
+          isSuperAdmin() ||
+          (
+            hasAdminRole(['Product Manager', 'Inventory Manager']) &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'stockUpdateMode', 'stockUpdateTitle', 'stockUpdateMessage',
+              'stockUpdateResumeAt', 'stockUpdateUpdatedBy', 'stockUpdateUpdatedAtMs',
+              'updatedBy', 'updatedAt'
+            ])
+          )
+        );
     }
 
     match /blogs/{postId} {
@@ -834,7 +875,8 @@ service cloud.firestore {
         && (
           !('customerId' in incoming()) ||
           (isVerifiedUser() && incoming().customerId == request.auth.uid)
-        );
+        )
+        && (isAdmin() || !isStockUpdateLocked());
       allow update: if isStrictDocId(ticketId)
         && isValidSupportTicket(incoming())
         && incoming().ticketNumber == existing().ticketNumber
@@ -849,7 +891,8 @@ service cloud.firestore {
           ) ||
           (
             isVerifiedUser() && existing().customerId == request.auth.uid &&
-            incoming().diff(existing()).affectedKeys().hasOnly(['responses', 'updatedAt'])
+            incoming().diff(existing()).affectedKeys().hasOnly(['responses', 'updatedAt']) &&
+            !isStockUpdateLocked()
           )
         );
     }
@@ -902,12 +945,14 @@ service cloud.firestore {
         && incoming().keys().hasAll(['seq', 'updatedAt'])
         && incoming().keys().hasOnly(['seq', 'updatedAt'])
         && incoming().seq == 1
-        && incoming().updatedAt == request.time;
+        && incoming().updatedAt == request.time
+        && (isAdmin() || !isStockUpdateLocked());
       allow update: if isVerifiedUser() && counterId == 'orders'
         && incoming().keys().hasAll(['seq', 'updatedAt'])
         && incoming().keys().hasOnly(['seq', 'updatedAt'])
         && incoming().seq == existing().seq + 1
-        && incoming().updatedAt == request.time;
+        && incoming().updatedAt == request.time
+        && (isAdmin() || !isStockUpdateLocked());
     }
 
     // Orders: Strict owner read/create, RBAC admin management, pre-shipment COD/order cancellation
@@ -924,7 +969,8 @@ service cloud.firestore {
             && 'razorpayOrderId' in incoming().paymentGateway
             && incoming().paymentGateway.razorpayOrderId is string
             && incoming().paymentGateway.razorpayOrderId.size() >= 6)
-        );
+        )
+        && (isAdmin() || !isStockUpdateLocked());
       allow update: if isStrictDocId(orderId)
         && isValidOrder(incoming(), existing().customerId)
         && incoming().customerId == existing().customerId
@@ -949,6 +995,7 @@ service cloud.firestore {
             && incoming().diff(existing()).affectedKeys().hasOnly([
               'orderStatus', 'paymentStatus', 'trackingEvents', 'activityLog', 'updatedAt'
             ])
+            && !isStockUpdateLocked()
           )
         );
     }
@@ -968,7 +1015,8 @@ service cloud.firestore {
         && incoming().updatedAt == request.time
         && exists(/databases/$(database)/documents/orders/$(incoming().orderId))
         && get(/databases/$(database)/documents/orders/$(incoming().orderId)).data.customerId == request.auth.uid
-        && get(/databases/$(database)/documents/orders/$(incoming().orderId)).data.orderStatus == 'Delivered';
+        && get(/databases/$(database)/documents/orders/$(incoming().orderId)).data.orderStatus == 'Delivered'
+        && (isAdmin() || !isStockUpdateLocked());
       allow update: if hasAdminRole(['Super Admin', 'Order Manager', 'Customer Support'])
         && isStrictDocId(returnId)
         && isValidReturnRequest(incoming(), existing().customerId)
@@ -987,7 +1035,8 @@ service cloud.firestore {
       allow list: if hasAdminRole(['Super Admin', 'Order Manager', 'Customer Support']);
       allow create: if isOwner(userId) && isValidUserPreferences(incoming(), userId)
         && (!('accountStatus' in incoming()) || incoming().accountStatus == 'active')
-        && incoming().updatedAt == request.time;
+        && incoming().updatedAt == request.time
+        && (isAdmin() || !isStockUpdateLocked());
       allow update: if isValidUserPreferences(incoming(), userId)
         && incoming().uid == existing().uid
         && incoming().updatedAt == request.time
@@ -996,7 +1045,8 @@ service cloud.firestore {
             isOwner(userId) &&
             incoming().diff(existing()).affectedKeys().hasOnly([
               'displayName', 'recentlyViewed', 'registeredAtMs', 'updatedAt'
-            ])
+            ]) &&
+            (isAdmin() || !isStockUpdateLocked())
           ) ||
           (
             hasAdminRole(['Super Admin', 'Customer Support']) &&
@@ -1009,11 +1059,13 @@ service cloud.firestore {
       match /private/{docId} {
         allow get: if isOwner(userId) || hasAdminRole(['Super Admin', 'Order Manager', 'Customer Support']);
         allow create: if docId == 'info' && isOwner(userId) && isValidUserPrivateInfo(incoming(), userId)
-          && incoming().updatedAt == request.time;
+          && incoming().updatedAt == request.time
+          && (isAdmin() || !isStockUpdateLocked());
         allow update: if docId == 'info' && isOwner(userId) && isValidUserPrivateInfo(incoming(), userId)
           && incoming().uid == existing().uid
           && incoming().updatedAt == request.time
-          && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'phone', 'city', 'address', 'pincode', 'updatedAt']);
+          && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'phone', 'city', 'address', 'pincode', 'updatedAt'])
+          && (isAdmin() || !isStockUpdateLocked());
       }
 
       match /addresses/{addressId} {
@@ -1025,7 +1077,8 @@ service cloud.firestore {
         allow create: if isStrictDocId(addressId) && isOwner(userId)
           && isValidCustomerAddress(incoming(), userId)
           && incoming().createdAt == request.time
-          && incoming().updatedAt == request.time;
+          && incoming().updatedAt == request.time
+          && (isAdmin() || !isStockUpdateLocked());
         allow update: if isStrictDocId(addressId) && isOwner(userId)
           && isValidCustomerAddress(incoming(), userId)
           && incoming().uid == existing().uid
@@ -1034,8 +1087,10 @@ service cloud.firestore {
           && incoming().diff(existing()).affectedKeys().hasOnly([
             'fullName', 'mobile', 'pincode', 'houseNo', 'street', 'landmark',
             'city', 'state', 'addressType', 'isDefault', 'updatedAt'
-          ]);
-        allow delete: if isStrictDocId(addressId) && isOwner(userId);
+          ])
+          && (isAdmin() || !isStockUpdateLocked());
+        allow delete: if isStrictDocId(addressId) && isOwner(userId)
+          && (isAdmin() || !isStockUpdateLocked());
       }
 
       match /cart/{cartItemId} {
@@ -1043,7 +1098,8 @@ service cloud.firestore {
         allow list: if isOwner(userId) && resource.data.uid == request.auth.uid;
         allow create: if isStrictDocId(cartItemId) && isOwner(userId)
           && isValidCartLineItem(incoming(), userId)
-          && incoming().updatedAt == request.time;
+          && incoming().updatedAt == request.time
+          && (isAdmin() || !isStockUpdateLocked());
         allow update: if isStrictDocId(cartItemId) && isOwner(userId)
           && isValidCartLineItem(incoming(), userId)
           && incoming().uid == existing().uid
@@ -1051,8 +1107,10 @@ service cloud.firestore {
           && incoming().updatedAt == request.time
           && incoming().diff(existing()).affectedKeys().hasOnly([
             'selectedSize', 'selectedColorName', 'selectedColorHex', 'productImage', 'quantity', 'minOrderQty', 'packSize', 'updatedAt'
-          ]);
-        allow delete: if isStrictDocId(cartItemId) && isOwner(userId);
+          ])
+          && (isAdmin() || !isStockUpdateLocked());
+        allow delete: if isStrictDocId(cartItemId) && isOwner(userId)
+          && (isAdmin() || !isStockUpdateLocked());
       }
 
       match /wishlist/{productId} {
@@ -1061,8 +1119,10 @@ service cloud.firestore {
         allow create: if isStrictDocId(productId) && isOwner(userId)
           && isValidWishlistItem(incoming(), userId)
           && incoming().productId == productId
-          && incoming().addedAt == request.time;
-        allow delete: if isStrictDocId(productId) && isOwner(userId);
+          && incoming().addedAt == request.time
+          && (isAdmin() || !isStockUpdateLocked());
+        allow delete: if isStrictDocId(productId) && isOwner(userId)
+          && (isAdmin() || !isStockUpdateLocked());
       }
 
       match /inquiries/{inquiryId} {
@@ -1071,7 +1131,8 @@ service cloud.firestore {
         allow create: if isStrictDocId(inquiryId) && isOwner(userId)
           && isValidCustomSizeEnquiry(incoming(), userId)
           && incoming().status == 'submitted'
-          && incoming().createdAt == request.time;
+          && incoming().createdAt == request.time
+          && (isAdmin() || !isStockUpdateLocked());
         allow update: if isAdmin() && isStrictDocId(inquiryId)
           && isValidCustomSizeEnquiry(incoming(), userId)
           && incoming().uid == existing().uid
