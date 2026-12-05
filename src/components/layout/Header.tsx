@@ -4,6 +4,7 @@ import { useLanguage } from '../../context/LanguageContext';
 import { useStore } from '../../context/StoreContext';
 import { AppLanguage, SUPPORTED_LANGUAGES } from '../../data/translations';
 import { PWAInstallButton } from '../pwa/PWAInstallComponents';
+import { BrandLogo } from '../ui/BrandLogo';
 
 export const Header: React.FC = () => {
   const [showAnnouncement, setShowAnnouncement] = useState(true);
@@ -99,18 +100,15 @@ export const Header: React.FC = () => {
           <button
             type="button"
             onClick={navigateToHome}
-            className="flex items-baseline gap-1.5 sm:gap-2 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5A1424] rounded-sm"
+            aria-label={`${lang === 'en' ? storeSettings.brandName || t('brandName') : t('brandName')}.com Home`}
+            className="inline-flex items-center whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5A1424] rounded-sm"
           >
-            <span
-              className={`font-serif text-lg sm:text-[26px] font-semibold text-[#5A1424] ${
-                lang === 'en' ? 'tracking-[0.12em] sm:tracking-[0.14em]' : 'tracking-normal'
-              }`}
-            >
-              {lang === 'en' ? storeSettings.brandName || t('brandName') : t('brandName')}
-            </span>
-            <span className="hidden sm:inline text-[10px] font-semibold tracking-[0.16em] uppercase text-[#8B6B32]">
-              B2B
-            </span>
+            <BrandLogo
+              brandName={lang === 'en' ? storeSettings.brandName || t('brandName') : t('brandName')}
+              lang={lang}
+              theme="light"
+              size="md"
+            />
           </button>
 
           {/* 4-Language Switcher right beside the logo (EN / हिन्दी / বাংলা / ગુજરાતી) */}

@@ -14,6 +14,7 @@ import { useStore } from '../../context/StoreContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { SUPPORTED_LANGUAGES, AppLanguage } from '../../data/translations';
 import { adminService } from '../../services/adminService';
+import { BrandLogo } from '../ui/BrandLogo';
 
 export const StockUpdatePageView: React.FC = () => {
   const {
@@ -112,15 +113,14 @@ export const StockUpdatePageView: React.FC = () => {
         <div className="max-w-5xl mx-auto flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5 sm:gap-4 min-w-0">
             <div className="flex flex-col leading-none">
-              <span
-                className={`font-serif text-xl sm:text-2xl font-bold text-[#5A1424] ${
-                  lang === 'en' ? 'tracking-[0.14em]' : 'tracking-normal'
-                }`}
-              >
-                {brandWordmark}
-              </span>
-              <span className="text-[10px] uppercase tracking-[0.18em] text-[#8B5E1A] font-semibold mt-0.5">
-                New Market · Wholesale Only
+              <BrandLogo
+                brandName={brandWordmark}
+                lang={lang}
+                theme="light"
+                size="sm"
+              />
+              <span className="text-[10px] uppercase tracking-[0.18em] text-[#8B5E1A] font-semibold mt-1">
+                Wholesale Only
               </span>
             </div>
 

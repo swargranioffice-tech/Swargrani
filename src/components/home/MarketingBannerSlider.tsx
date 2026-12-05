@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronLeft, ChevronRight, ImagePlus, Upload } from 'lucide-react';
+import { ChevronLeft, ChevronRight, ImagePlus } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
 import { BannerItem, CategorySlug } from '../../types/store';
 import { isSafeMediaUrl } from '../../utils/wholesale';
@@ -9,9 +9,6 @@ const AUTO_SLIDE_INTERVAL_MS = 4500;
 export const MarketingBannerSlider: React.FC = () => {
   const {
     publishedBanners,
-    userProfile,
-    navigateToAdmin,
-    navigateToAdminLogin,
     navigateToCategory,
     navigateToProduct,
     navigateToContact,
@@ -71,36 +68,23 @@ export const MarketingBannerSlider: React.FC = () => {
     }
   };
 
-  // Empty Marketing Slider Slot (no fake images, clean upload prompt)
+  // Empty Marketing Slider Slot (visible cleanly without any Admin Upload Banners button)
   if (slides.length === 0) {
     return (
       <div className="bg-[#F3EDE2] border-b border-[#E5DACB]">
         <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 py-6 sm:py-8">
-          <div className="rounded-xl bg-white border border-dashed border-[#C8A464] px-6 py-7 sm:py-9 flex flex-col sm:flex-row items-center justify-between gap-4">
-            <div className="flex items-center gap-4 text-center sm:text-left">
-              <div className="w-12 h-12 rounded-lg bg-[#F3EDE2] text-[#5A1424] flex items-center justify-center shrink-0">
-                <ImagePlus className="w-6 h-6" />
-              </div>
-              <div>
-                <p className="font-display text-lg sm:text-xl font-semibold text-[#1F1718]">
-                  Marketing Banner Slider
-                </p>
-                <p className="text-xs sm:text-sm text-[#554749] mt-0.5">
-                  Upload multiple marketing images in Admin — they will auto-slide here automatically.
-                </p>
-              </div>
+          <div className="rounded-xl bg-white border border-[#E5DACB] px-6 py-7 sm:py-9 flex items-center justify-center sm:justify-start gap-4 text-center sm:text-left">
+            <div className="w-12 h-12 rounded-lg bg-[#F3EDE2] text-[#5A1424] flex items-center justify-center shrink-0">
+              <ImagePlus className="w-6 h-6" />
             </div>
-
-            <button
-              type="button"
-              onClick={() =>
-                userProfile.isAdmin ? navigateToAdmin('banners') : navigateToAdminLogin()
-              }
-              className="inline-flex items-center gap-2 min-h-[42px] px-5 py-2.5 rounded-md bg-[#5A1424] hover:bg-[#440D19] text-[#FAF7F2] text-xs font-semibold tracking-wide transition-colors whitespace-nowrap shrink-0"
-            >
-              <Upload className="w-4 h-4" />
-              <span>{userProfile.isAdmin ? 'Upload Marketing Images' : 'Admin Upload Banners'}</span>
-            </button>
+            <div>
+              <p className="font-display text-lg sm:text-xl font-semibold text-[#1F1718]">
+                Marketing Banner Slider
+              </p>
+              <p className="text-xs sm:text-sm text-[#554749] mt-0.5">
+                Featured wholesale promotions and seasonal collections will auto-slide here.
+              </p>
+            </div>
           </div>
         </div>
       </div>
@@ -173,18 +157,6 @@ export const MarketingBannerSlider: React.FC = () => {
               </div>
             );
           })}
-
-          {/* Admin Quick Upload / Manage Button */}
-          {userProfile.isAdmin && (
-            <button
-              type="button"
-              onClick={() => navigateToAdmin('banners')}
-              className="absolute top-3 right-3 z-20 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-[#1F1718]/80 hover:bg-[#5A1424] text-[#FAF7F2] text-xs font-semibold backdrop-blur-sm transition-colors"
-            >
-              <Upload className="w-3.5 h-3.5 text-[#E2CCA2]" />
-              <span>Manage Banners ({slides.length})</span>
-            </button>
-          )}
 
           {/* Optional Clean Bottom-Left Action Button only when Banner has a target link + custom CTA */}
           {hasClickableLink && currentSlide.ctaText && currentSlide.ctaText !== 'View' && (

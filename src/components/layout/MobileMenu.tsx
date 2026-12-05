@@ -13,6 +13,7 @@ import {
 import { useLanguage } from '../../context/LanguageContext';
 import { useStore } from '../../context/StoreContext';
 import { SUPPORTED_LANGUAGES } from '../../data/translations';
+import { BrandLogo } from '../ui/BrandLogo';
 import { CategorySlug } from '../../types/store';
 import { PWAInstallButton } from '../pwa/PWAInstallComponents';
 
@@ -75,18 +76,12 @@ export const MobileMenu: React.FC = () => {
             className="relative w-full max-w-[340px] h-full bg-[#FAF7F2] border-r border-[#E5DACB] flex flex-col overflow-y-auto z-10"
           >
             <div className="flex items-center justify-between px-6 py-5 border-b border-[#E5DACB]">
-              <div className="flex items-baseline gap-2">
-                <span
-                  className={`font-serif text-2xl font-semibold text-[#5A1424] ${
-                    lang === 'en' ? 'tracking-[0.14em]' : 'tracking-normal'
-                  }`}
-                >
-                  {t('brandName')}
-                </span>
-                <span className="text-[10px] font-semibold tracking-[0.16em] uppercase text-[#8B6B32]">
-                  B2B
-                </span>
-              </div>
+              <BrandLogo
+                brandName={t('brandName')}
+                lang={lang}
+                theme="light"
+                size="sm"
+              />
               <button
                 type="button"
                 onClick={() => setMobileMenuOpen(false)}

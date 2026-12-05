@@ -69,7 +69,7 @@ export const AeoFaqSection: React.FC<AeoFaqSectionProps> = ({
                   <MapPin className="w-4 h-4 text-[#5A1424] shrink-0 mt-0.5" />
                   <div>
                     <dt className="font-semibold text-[#1F1718]">Flagship Atelier</dt>
-                    <dd className="text-[#6B5D5F]">New Market, Kolkata - 700087</dd>
+                    <dd className="text-[#6B5D5F]">2nd Floor, Globe Shopping Mall, Near Khadya Bhawan, Kolkata - 700087</dd>
                   </div>
                 </div>
                 <div className="flex items-start gap-2.5">

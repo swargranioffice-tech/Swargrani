@@ -324,6 +324,8 @@ export interface Order {
   customerPhone: string;
   businessName?: string;
   gstin?: string;
+  gstState?: string;
+  gstBillingAddress?: string;
   deliveryAddress: {
     fullName: string;
     mobile: string;
@@ -359,8 +361,23 @@ export interface Order {
   trackingEvents: OrderTrackingEvent[];
   activityLog: OrderActivityEntry[];
   deliveredAtMs?: number;
+  zohoBilling?: OrderZohoBillingSync;
   createdAtMs: number;
   updatedAtMs: number;
+}
+
+export type ZohoBillingRegion = 'in' | 'com' | 'eu' | 'com.au' | 'jp';
+
+export type ZohoGstTreatment = 'business_gst' | 'business_none' | 'consumer';
+
+export interface OrderZohoBillingSync {
+  status: 'synced' | 'failed' | 'pending';
+  invoiceId?: string;
+  invoiceNumber?: string;
+  customerId?: string;
+  invoiceUrl?: string;
+  syncedAtMs?: number;
+  lastError?: string;
 }
 
 export type ReturnStatus =
@@ -486,6 +503,11 @@ export interface StoreSettings {
   stockUpdateResumeAt?: string;
   stockUpdateUpdatedBy?: string;
   stockUpdateUpdatedAtMs?: number;
+  zohoBillingEnabled?: boolean;
+  zohoBillingRegion?: ZohoBillingRegion;
+  zohoOrganizationId?: string;
+  zohoAutoSyncOrders?: boolean;
+  zohoDefaultGstTreatment?: ZohoGstTreatment;
   updatedBy?: string;
   updatedAtMs?: number;
 }
@@ -769,6 +791,7 @@ export type AdminSection =
   | 'videos'
   | 'seo'
   | 'reports'
+  | 'zohoBilling'
   | 'shipping'
   | 'support'
   | 'notifications'

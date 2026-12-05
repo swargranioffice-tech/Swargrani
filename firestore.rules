@@ -259,6 +259,8 @@ service cloud.firestore {
           'privacyPolicyText', 'termsText', 'notificationTemplates',
           'stockUpdateMode', 'stockUpdateTitle', 'stockUpdateMessage',
           'stockUpdateResumeAt', 'stockUpdateUpdatedBy', 'stockUpdateUpdatedAtMs',
+          'zohoBillingEnabled', 'zohoBillingRegion', 'zohoOrganizationId',
+          'zohoAutoSyncOrders', 'zohoDefaultGstTreatment',
           'updatedBy', 'updatedAt'
         ])
         && data.brandName is string && data.brandName.size() >= 2 && data.brandName.size() <= 80
@@ -300,6 +302,11 @@ service cloud.firestore {
         && (!('stockUpdateResumeAt' in data) || (data.stockUpdateResumeAt is string && data.stockUpdateResumeAt.size() <= 80))
         && (!('stockUpdateUpdatedBy' in data) || (data.stockUpdateUpdatedBy is string && data.stockUpdateUpdatedBy.size() <= 160))
         && (!('stockUpdateUpdatedAtMs' in data) || data.stockUpdateUpdatedAtMs is number)
+        && (!('zohoBillingEnabled' in data) || data.zohoBillingEnabled is bool)
+        && (!('zohoBillingRegion' in data) || data.zohoBillingRegion in ['in', 'com', 'eu', 'com.au', 'jp'])
+        && (!('zohoOrganizationId' in data) || (data.zohoOrganizationId is string && data.zohoOrganizationId.size() <= 64))
+        && (!('zohoAutoSyncOrders' in data) || data.zohoAutoSyncOrders is bool)
+        && (!('zohoDefaultGstTreatment' in data) || data.zohoDefaultGstTreatment in ['business_gst', 'business_none', 'consumer'])
         && (!('updatedBy' in data) || (data.updatedBy is string && data.updatedBy.size() <= 160))
         && data.updatedAt is timestamp;
     }
@@ -448,11 +455,12 @@ service cloud.firestore {
         ])
         && data.keys().hasOnly([
           'orderNumber', 'invoiceNumber', 'customerId', 'customerName', 'customerEmail',
-          'customerPhone', 'businessName', 'gstin', 'deliveryAddress', 'items', 'subtotalInr', 'discountInr',
+          'customerPhone', 'businessName', 'gstin', 'gstState', 'gstBillingAddress',
+          'deliveryAddress', 'items', 'subtotalInr', 'discountInr',
           'couponCode', 'shippingFeeInr', 'codFeeInr', 'taxBreakup', 'totalInr',
           'paymentMethod', 'paymentStatus', 'paymentGateway', 'orderStatus',
           'courierName', 'trackingNumber', 'estimatedDelivery', 'trackingEvents',
-          'activityLog', 'deliveredAtMs', 'createdAt', 'updatedAt'
+          'activityLog', 'deliveredAtMs', 'zohoBilling', 'createdAt', 'updatedAt'
         ])
         && data.orderNumber is string && data.orderNumber.matches('^SWG-[0-9]{4}-[0-9]{6}$')
         && data.invoiceNumber is string && data.invoiceNumber.size() >= 8 && data.invoiceNumber.size() <= 32
@@ -462,6 +470,8 @@ service cloud.firestore {
         && data.customerPhone is string && data.customerPhone.size() >= 10 && data.customerPhone.size() <= 24
         && (!('businessName' in data) || (data.businessName is string && data.businessName.size() <= 140))
         && (!('gstin' in data) || (data.gstin is string && data.gstin.size() <= 24))
+        && (!('gstState' in data) || (data.gstState is string && data.gstState.size() <= 80))
+        && (!('gstBillingAddress' in data) || (data.gstBillingAddress is string && data.gstBillingAddress.size() <= 300))
         && data.deliveryAddress is map
         && data.items is list && data.items.size() >= 1 && data.items.size() <= 25 && data.items[0] is map
         && data.subtotalInr is number && data.subtotalInr > 0 && data.subtotalInr <= 50000000
@@ -484,6 +494,7 @@ service cloud.firestore {
         && data.trackingEvents is list && data.trackingEvents.size() >= 1 && data.trackingEvents.size() <= 20 && data.trackingEvents[0] is map
         && data.activityLog is list && data.activityLog.size() >= 1 && data.activityLog.size() <= 40 && data.activityLog[0] is map
         && (!('deliveredAtMs' in data) || data.deliveredAtMs is number)
+        && (!('zohoBilling' in data) || data.zohoBilling is map)
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -810,6 +821,14 @@ service cloud.firestore {
               'stockUpdateResumeAt', 'stockUpdateUpdatedBy', 'stockUpdateUpdatedAtMs',
               'updatedBy', 'updatedAt'
             ])
+          ) ||
+          (
+            hasAdminRole(['Order Manager']) &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'zohoBillingEnabled', 'zohoBillingRegion', 'zohoOrganizationId',
+              'zohoAutoSyncOrders', 'zohoDefaultGstTreatment',
+              'updatedBy', 'updatedAt'
+            ])
           )
         );
     }
@@ -984,8 +1003,14 @@ service cloud.firestore {
             incoming().diff(existing()).affectedKeys().hasOnly([
               'orderStatus', 'paymentStatus', 'paymentGateway', 'courierName',
               'trackingNumber', 'estimatedDelivery', 'trackingEvents',
-              'activityLog', 'deliveredAtMs', 'updatedAt'
+              'activityLog', 'deliveredAtMs', 'zohoBilling', 'updatedAt'
             ])
+          ) ||
+          (
+            isVerifiedUser()
+            && existing().customerId == request.auth.uid
+            && incoming().diff(existing()).affectedKeys().hasOnly(['zohoBilling', 'updatedAt'])
+            && !isStockUpdateLocked()
           ) ||
           (
             isVerifiedUser()

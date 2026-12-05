@@ -7,6 +7,7 @@ import {
   CheckCircle2,
   CreditCard,
   Download,
+  FileText,
   Loader2,
   Lock,
   MapPin,
@@ -26,6 +27,7 @@ import { catalogService } from '../../services/catalogService';
 import { calculateGstBreakup, firestoreService } from '../../services/firestoreService';
 import { downloadInvoicePdf } from '../../services/invoiceService';
 import { paymentService } from '../../services/paymentService';
+import { zohoBillingService } from '../../services/zohoBillingService';
 import {
   CustomerAddress,
   Order,
@@ -40,6 +42,47 @@ import {
 } from '../../utils/wholesale';
 import { AddressManager } from '../common/AddressManager';
 import { ResilientImage } from '../ui/ResilientImage';
+
+const GSTIN_REGEX = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/;
+
+const INDIAN_STATES = [
+  'Andhra Pradesh',
+  'Arunachal Pradesh',
+  'Assam',
+  'Bihar',
+  'Chhattisgarh',
+  'Delhi',
+  'Goa',
+  'Gujarat',
+  'Haryana',
+  'Himachal Pradesh',
+  'Jammu and Kashmir',
+  'Jharkhand',
+  'Karnataka',
+  'Kerala',
+  'Ladakh',
+  'Madhya Pradesh',
+  'Maharashtra',
+  'Manipur',
+  'Meghalaya',
+  'Mizoram',
+  'Nagaland',
+  'Odisha',
+  'Puducherry',
+  'Punjab',
+  'Rajasthan',
+  'Sikkim',
+  'Tamil Nadu',
+  'Telangana',
+  'Tripura',
+  'Uttar Pradesh',
+  'Uttarakhand',
+  'West Bengal',
+  'Chandigarh',
+  'Dadra and Nagar Haveli and Daman and Diu',
+  'Andaman and Nicobar Islands',
+  'Lakshadweep',
+];
 
 export const CheckoutView: React.FC = () => {
   const {
@@ -66,8 +109,13 @@ export const CheckoutView: React.FC = () => {
   const { t } = useLanguage();
   const [step, setStep] = useState<1 | 2 | 3 | 4>(1);
   const [selectedAddress, setSelectedAddress] = useState<CustomerAddress | null>(null);
+  const [wantGstInvoice, setWantGstInvoice] = useState(false);
   const [businessName, setBusinessName] = useState('');
   const [gstin, setGstin] = useState('');
+  const [gstState, setGstState] = useState('');
+  const [sameAsDeliveryForGst, setSameAsDeliveryForGst] = useState(true);
+  const [gstBillingAddress, setGstBillingAddress] = useState('');
+  const [gstFormError, setGstFormError] = useState('');
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('COD');
   const [gatewayConfig, setGatewayConfig] = useState<PaymentGatewayConfig | null>(null);
   const [couponInput, setCouponInput] = useState('');
@@ -99,6 +147,12 @@ export const CheckoutView: React.FC = () => {
       setSelectedAddress(def);
     }
   }, [addresses, selectedAddress]);
+
+  useEffect(() => {
+    if (selectedAddress?.state && !gstState) {
+      setGstState(selectedAddress.state);
+    }
+  }, [selectedAddress?.state, gstState]);
 
   const pinStatus = useMemo(() => {
     if (!selectedAddress) return null;
@@ -135,12 +189,18 @@ export const CheckoutView: React.FC = () => {
     shippingFeeInr,
   ]);
 
+  const effectiveSupplyState =
+    (wantGstInvoice && gstState.trim()) ||
+    selectedAddress?.state ||
+    storeSettings.originState ||
+    'West Bengal';
+
   const taxBreakup = useMemo(
     () =>
       calculateGstBreakup(
         bagSubtotalInr,
         couponDiscountInr,
-        selectedAddress?.state || storeSettings.originState || 'West Bengal',
+        effectiveSupplyState,
         storeSettings.originState,
         storeSettings.gstRateBelow1000,
         storeSettings.gstRateAbove1000
@@ -148,12 +208,14 @@ export const CheckoutView: React.FC = () => {
     [
       bagSubtotalInr,
       couponDiscountInr,
-      selectedAddress?.state,
+      effectiveSupplyState,
       storeSettings.originState,
       storeSettings.gstRateBelow1000,
       storeSettings.gstRateAbove1000,
     ]
   );
+
+  const isGstinValid = gstin.trim().length === 15 && GSTIN_REGEX.test(gstin.trim().toUpperCase());
 
   const finalPayableInr = Math.max(
     0,
@@ -252,10 +314,20 @@ export const CheckoutView: React.FC = () => {
               <div className="space-y-1">
                 <p className="font-semibold text-[#1F1718]">Wholesale Buyer &amp; Delivery Address</p>
                 {(completedOrder.businessName || completedOrder.gstin) && (
-                  <p className="font-semibold text-[#5A1424]">
-                    {completedOrder.businessName}
-                    {completedOrder.gstin ? ` · GSTIN: ${completedOrder.gstin}` : ''}
-                  </p>
+                  <div className="space-y-0.5 text-[#5A1424]">
+                    <p className="font-semibold">
+                      {completedOrder.businessName}
+                      {completedOrder.gstin ? ` · GSTIN: ${completedOrder.gstin}` : ''}
+                    </p>
+                    {completedOrder.gstState && (
+                      <p className="text-[11px] text-[#554749]">
+                        Place of Supply: {completedOrder.gstState}
+                        {completedOrder.gstBillingAddress
+                          ? ` · GST Billing: ${completedOrder.gstBillingAddress}`
+                          : ''}
+                      </p>
+                    )}
+                  </div>
                 )}
                 <p className="text-[#554749]">
                   {completedOrder.deliveryAddress.fullName}, {completedOrder.deliveryAddress.houseNo},{' '}
@@ -393,6 +465,21 @@ export const CheckoutView: React.FC = () => {
       };
       const nowMs = Date.now();
 
+      const normalizedGstin = wantGstInvoice ? gstin.trim().toUpperCase() : '';
+      const normalizedBusinessName = wantGstInvoice ? businessName.trim() : '';
+      const normalizedGstState = wantGstInvoice
+        ? (gstState.trim() || selectedAddress.state)
+        : '';
+      const normalizedGstBillingAddress =
+        wantGstInvoice && !sameAsDeliveryForGst ? gstBillingAddress.trim() : '';
+
+      if (wantGstInvoice && (!normalizedBusinessName || !GSTIN_REGEX.test(normalizedGstin))) {
+        setCheckoutError(t('gstInvalidError'));
+        setStep(3);
+        setPlacingOrder(false);
+        return;
+      }
+
       if (paymentMethod === 'COD') {
         const order = await firestoreService.createOrder({
           orderNumber,
@@ -401,8 +488,12 @@ export const CheckoutView: React.FC = () => {
           customerName: userProfile.name || selectedAddress.fullName,
           customerEmail: userProfile.email,
           customerPhone: selectedAddress.mobile,
-          ...(businessName.trim() ? { businessName: businessName.trim() } : {}),
-          ...(gstin.trim() ? { gstin: gstin.trim().toUpperCase() } : {}),
+          ...(normalizedBusinessName ? { businessName: normalizedBusinessName } : {}),
+          ...(normalizedGstin ? { gstin: normalizedGstin } : {}),
+          ...(normalizedGstState ? { gstState: normalizedGstState } : {}),
+          ...(normalizedGstBillingAddress
+            ? { gstBillingAddress: normalizedGstBillingAddress }
+            : {}),
           deliveryAddress: addrPayload,
           items: lineItems,
           subtotalInr: bagSubtotalInr,
@@ -422,7 +513,7 @@ export const CheckoutView: React.FC = () => {
               stage: 'Order Placed',
               note: 'Cash on Delivery order confirmed. Payment pending collection upon delivery.',
               timestampMs: nowMs,
-              location: 'Kolkata Atelier (New Market)',
+              location: storeSettings.businessAddress || '2nd Floor, Globe Shopping Mall, Near Khadya Bhawan, Kolkata - 700087',
             },
           ],
           activityLog: [
@@ -449,6 +540,10 @@ export const CheckoutView: React.FC = () => {
             subject: tpl.subject || `SWARGRANI Order Confirmed (${orderNumber})`,
             message: tpl.body || `Your COD order ${orderNumber} for ${formatInr(finalPayableInr)} is confirmed.`,
           });
+        }
+
+        if (storeSettings.zohoBillingEnabled && storeSettings.zohoAutoSyncOrders) {
+          void zohoBillingService.syncOrderToZoho(order, storeSettings);
         }
 
         clearBag();
@@ -531,8 +626,12 @@ export const CheckoutView: React.FC = () => {
         customerName: userProfile.name || selectedAddress.fullName,
         customerEmail: userProfile.email,
         customerPhone: selectedAddress.mobile,
-        ...(businessName.trim() ? { businessName: businessName.trim() } : {}),
-        ...(gstin.trim() ? { gstin: gstin.trim().toUpperCase() } : {}),
+        ...(normalizedBusinessName ? { businessName: normalizedBusinessName } : {}),
+        ...(normalizedGstin ? { gstin: normalizedGstin } : {}),
+        ...(normalizedGstState ? { gstState: normalizedGstState } : {}),
+        ...(normalizedGstBillingAddress
+          ? { gstBillingAddress: normalizedGstBillingAddress }
+          : {}),
         deliveryAddress: addrPayload,
         items: lineItems,
         subtotalInr: bagSubtotalInr,
@@ -590,6 +689,10 @@ export const CheckoutView: React.FC = () => {
         message: `Thank you for shopping with SWARGRANI. Order ${orderNumber} total ${formatInr(finalPayableInr)}.`,
       });
 
+      if (storeSettings.zohoBillingEnabled && storeSettings.zohoAutoSyncOrders) {
+        void zohoBillingService.syncOrderToZoho(order, storeSettings);
+      }
+
       clearBag();
       if (appliedCoupon) removeCoupon();
       setCompletedOrder(order);
@@ -626,7 +729,7 @@ export const CheckoutView: React.FC = () => {
             {[
               { id: 1, label: '1. Cart' },
               { id: 2, label: '2. Address' },
-              { id: 3, label: '3. Payment' },
+              { id: 3, label: '3. Payment & GST' },
               { id: 4, label: '4. Confirm' },
             ].map((item) => (
               <button
@@ -735,50 +838,22 @@ export const CheckoutView: React.FC = () => {
                     onClick={() => setStep(2)}
                     className="min-h-[44px] px-7 py-2.5 bg-[#5A1424] hover:bg-[#440D19] disabled:bg-[#9E8B8E] text-[#FAF7F2] text-xs font-semibold uppercase tracking-wider rounded-md"
                   >
-                    Continue to Business &amp; Delivery Address
+                    Continue to Delivery Address
                   </button>
                 </div>
               </div>
             )}
 
-            {/* STEP 2: Wholesale Business Info & Delivery Address */}
+            {/* STEP 2: Delivery Address */}
             {step === 2 && (
               <div className="p-6 rounded-xl border border-[#E5DACB] bg-[#FAF7F2] space-y-6">
-                {/* Wholesale Business & GST Details */}
-                <div className="p-4 rounded-xl bg-[#F3EDE2]/75 border border-[#C8A464]/50 space-y-3">
-                  <div className="flex items-center gap-2 text-sm font-semibold text-[#1F1718]">
-                    <Building2 className="w-4 h-4 text-[#5A1424]" />
-                    <span>{t('wholesaleBillingTitle')}</span>
-                  </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <label className="space-y-1 text-xs">
-                      <span className="font-medium text-[#3B2E30]">{t('businessNameLabel')}</span>
-                      <input
-                        type="text"
-                        value={businessName}
-                        onChange={(e) => setBusinessName(e.target.value)}
-                        placeholder={t('businessNamePlaceholder')}
-                        className="w-full min-h-[40px] px-3 py-1.5 bg-white border border-[#E5DACB] rounded-md text-xs text-[#1F1718] focus:outline-none focus:border-[#5A1424]"
-                      />
-                    </label>
-                    <label className="space-y-1 text-xs">
-                      <span className="font-medium text-[#3B2E30]">{t('gstinLabel')}</span>
-                      <input
-                        type="text"
-                        maxLength={15}
-                        value={gstin}
-                        onChange={(e) => setGstin(e.target.value.toUpperCase().replace(/[^0-9A-Z]/g, ''))}
-                        placeholder={t('gstinPlaceholder')}
-                        className="w-full min-h-[40px] px-3 py-1.5 bg-white border border-[#E5DACB] rounded-md text-xs uppercase tabular-nums text-[#1F1718] focus:outline-none focus:border-[#5A1424]"
-                      />
-                    </label>
-                  </div>
-                </div>
-
                 <AddressManager
                   selectable
                   selectedAddressId={selectedAddress?.id}
-                  onSelectAddress={(addr) => setSelectedAddress(addr)}
+                  onSelectAddress={(addr) => {
+                    setSelectedAddress(addr);
+                    if (!gstState) setGstState(addr.state);
+                  }}
                 />
 
                 {selectedAddress && pinStatus && (
@@ -799,20 +874,23 @@ export const CheckoutView: React.FC = () => {
                   <button
                     type="button"
                     disabled={!selectedAddress}
-                    onClick={() => setStep(3)}
+                    onClick={() => {
+                      setGstFormError('');
+                      setStep(3);
+                    }}
                     className="min-h-[44px] px-7 py-2.5 bg-[#5A1424] hover:bg-[#440D19] disabled:opacity-50 text-[#FAF7F2] text-xs font-semibold uppercase tracking-wider rounded-md"
                   >
-                    Continue to Payment Method
+                    {t('proceedToPayment')}
                   </button>
                 </div>
               </div>
             )}
 
-            {/* STEP 3: Payment Method (Razorpay + COD) */}
+            {/* STEP 3: Payment Method & GST Details */}
             {step === 3 && (
-              <div className="p-6 rounded-xl border border-[#E5DACB] bg-[#FAF7F2] space-y-5">
+              <div className="p-6 rounded-xl border border-[#E5DACB] bg-[#FAF7F2] space-y-6">
                 <h2 className="font-serif text-2xl font-semibold text-[#1F1718]">
-                  Step 3: Select Payment Method
+                  Step 3: Payment Method &amp; GST Details
                 </h2>
 
                 <div className="space-y-3.5">
@@ -839,14 +917,6 @@ export const CheckoutView: React.FC = () => {
                       </div>
                       <span className="text-xs font-semibold text-[#1F5132]">No extra fee</span>
                     </div>
-
-                    {gatewayConfig && !gatewayConfig.razorpayConfigured && (
-                      <div className="p-2.5 rounded-md bg-[#FAF7F2] border border-[#C8A464]/50 text-[11px] text-[#554749]">
-                        Server Note: Razorpay Test Mode keys (<code>RAZORPAY_KEY_ID</code> and{' '}
-                        <code>RAZORPAY_KEY_SECRET</code>) are not configured in server Secrets yet.
-                        Add keys to accept online payments, or choose Cash on Delivery below.
-                      </div>
-                    )}
                   </div>
 
                   {/* Cash on Delivery Option */}
@@ -880,6 +950,152 @@ export const CheckoutView: React.FC = () => {
                   </div>
                 </div>
 
+                {/* GST Details Option (after Proceed to Payment) */}
+                <div className="p-5 rounded-xl bg-[#F3EDE2]/75 border border-[#C8A464]/55 space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex items-center gap-2.5">
+                      <div className="w-9 h-9 rounded-lg bg-[#5A1424] text-[#FAF7F2] flex items-center justify-center shrink-0">
+                        <FileText className="w-4 h-4 text-[#C8A464]" />
+                      </div>
+                      <div>
+                        <p className="text-sm font-semibold text-[#1F1718]">
+                          {t('gstDetailsTitle')}
+                        </p>
+                        <p className="text-xs text-[#554749]">{t('gstDetailsToggle')}</p>
+                      </div>
+                    </div>
+
+                    <label className="inline-flex items-center gap-2.5 cursor-pointer select-none">
+                      <input
+                        type="checkbox"
+                        checked={wantGstInvoice}
+                        onChange={(e) => {
+                          setWantGstInvoice(e.target.checked);
+                          setGstFormError('');
+                          if (e.target.checked && !gstState && selectedAddress?.state) {
+                            setGstState(selectedAddress.state);
+                          }
+                        }}
+                        className="w-4 h-4 accent-[#5A1424] rounded cursor-pointer"
+                      />
+                      <span className="text-xs font-semibold text-[#5A1424]">
+                        {wantGstInvoice ? 'GST Invoice Enabled' : 'Add GST Details'}
+                      </span>
+                    </label>
+                  </div>
+
+                  {wantGstInvoice && (
+                    <div className="pt-3 border-t border-[#E5DACB] space-y-4">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                        <label className="space-y-1 text-xs">
+                          <span className="flex items-center justify-between font-medium text-[#3B2E30]">
+                            <span>{t('gstinLabel')} *</span>
+                            {gstin.length > 0 && (
+                              <span
+                                className={`text-[11px] font-semibold tabular-nums ${
+                                  isGstinValid ? 'text-[#1F5132]' : 'text-[#8B1E2B]'
+                                }`}
+                              >
+                                {isGstinValid ? 'Valid GSTIN' : `${gstin.length}/15`}
+                              </span>
+                            )}
+                          </span>
+                          <input
+                            type="text"
+                            maxLength={15}
+                            value={gstin}
+                            onChange={(e) => {
+                              setGstin(e.target.value.toUpperCase().replace(/[^0-9A-Z]/g, ''));
+                              setGstFormError('');
+                            }}
+                            placeholder={t('gstinPlaceholder')}
+                            className="w-full min-h-[42px] px-3 py-2 bg-white border border-[#E5DACB] rounded-md text-xs uppercase tracking-wide tabular-nums text-[#1F1718] focus:outline-none focus:border-[#5A1424]"
+                          />
+                        </label>
+
+                        <label className="space-y-1 text-xs">
+                          <span className="font-medium text-[#3B2E30]">
+                            {t('businessNameLabel')} *
+                          </span>
+                          <input
+                            type="text"
+                            maxLength={140}
+                            value={businessName}
+                            onChange={(e) => {
+                              setBusinessName(e.target.value);
+                              setGstFormError('');
+                            }}
+                            placeholder={t('businessNamePlaceholder')}
+                            className="w-full min-h-[42px] px-3 py-2 bg-white border border-[#E5DACB] rounded-md text-xs text-[#1F1718] focus:outline-none focus:border-[#5A1424]"
+                          />
+                        </label>
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 items-end">
+                        <label className="space-y-1 text-xs">
+                          <span className="font-medium text-[#3B2E30]">{t('gstStateLabel')}</span>
+                          <select
+                            value={gstState || selectedAddress?.state || 'West Bengal'}
+                            onChange={(e) => setGstState(e.target.value)}
+                            className="w-full min-h-[42px] px-3 py-2 bg-white border border-[#E5DACB] rounded-md text-xs text-[#1F1718] focus:outline-none focus:border-[#5A1424]"
+                          >
+                            {INDIAN_STATES.map((st) => (
+                              <option key={st} value={st}>
+                                {st}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+
+                        <div className="min-h-[42px] px-3.5 py-2 rounded-md bg-white border border-[#E5DACB] flex items-center justify-between text-xs">
+                          <span className="text-[#554749]">Applicable GST Type</span>
+                          <span className="font-semibold text-[#5A1424]">
+                            {taxBreakup.isIntraState ? 'CGST + SGST (Intra-State)' : 'IGST (Inter-State)'}
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="space-y-2.5">
+                        <label className="inline-flex items-center gap-2 text-xs font-medium text-[#3B2E30] cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={sameAsDeliveryForGst}
+                            onChange={(e) => setSameAsDeliveryForGst(e.target.checked)}
+                            className="w-3.5 h-3.5 accent-[#5A1424] rounded cursor-pointer"
+                          />
+                          <span>{t('gstSameAsDelivery')}</span>
+                        </label>
+
+                        {!sameAsDeliveryForGst && (
+                          <label className="block space-y-1 text-xs">
+                            <span className="font-medium text-[#3B2E30]">
+                              {t('gstBillingAddressLabel')}
+                            </span>
+                            <input
+                              type="text"
+                              maxLength={280}
+                              value={gstBillingAddress}
+                              onChange={(e) => setGstBillingAddress(e.target.value)}
+                              placeholder="Shop / Building, Street, Market Area, City, PIN"
+                              className="w-full min-h-[42px] px-3 py-2 bg-white border border-[#E5DACB] rounded-md text-xs text-[#1F1718] focus:outline-none focus:border-[#5A1424]"
+                            />
+                          </label>
+                        )}
+                      </div>
+
+                      {gstFormError && (
+                        <div
+                          role="alert"
+                          className="p-3 rounded-lg bg-[#F6EAEC] border border-[#8B1E2B]/30 text-xs text-[#8B1E2B] flex items-center gap-2 font-medium"
+                        >
+                          <AlertCircle className="w-4 h-4 shrink-0" />
+                          <span>{gstFormError}</span>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+
                 <div className="flex items-center justify-between pt-2">
                   <button
                     type="button"
@@ -890,7 +1106,14 @@ export const CheckoutView: React.FC = () => {
                   </button>
                   <button
                     type="button"
-                    onClick={() => setStep(4)}
+                    onClick={() => {
+                      if (wantGstInvoice && (!businessName.trim() || !isGstinValid)) {
+                        setGstFormError(t('gstInvalidError'));
+                        return;
+                      }
+                      setGstFormError('');
+                      setStep(4);
+                    }}
                     className="min-h-[44px] px-7 py-2.5 bg-[#5A1424] hover:bg-[#440D19] text-[#FAF7F2] text-xs font-semibold uppercase tracking-wider rounded-md"
                   >
                     Review Final Order Summary
@@ -899,7 +1122,7 @@ export const CheckoutView: React.FC = () => {
               </div>
             )}
 
-            {/* STEP 4 (Steps 5–7 Summary & Confirm Order) */}
+            {/* STEP 4: Final Summary & Confirm Order */}
             {step === 4 && (
               <div className="p-6 rounded-xl border border-[#C8A464]/60 bg-[#FAF7F2] space-y-5">
                 <div className="flex items-center gap-2.5">
@@ -914,12 +1137,6 @@ export const CheckoutView: React.FC = () => {
                     <p className="font-semibold text-[#5A1424] uppercase tracking-wider">
                       Delivering To ({selectedAddress.addressType})
                     </p>
-                    {(businessName.trim() || gstin.trim()) && (
-                      <p className="font-semibold text-[#1F1718]">
-                        {businessName.trim() || 'Wholesale Buyer'}
-                        {gstin.trim() ? ` · GSTIN: ${gstin.trim()}` : ''}
-                      </p>
-                    )}
                     <p className="font-semibold text-sm text-[#1F1718]">
                       {selectedAddress.fullName} · {selectedAddress.mobile}
                     </p>
@@ -930,6 +1147,41 @@ export const CheckoutView: React.FC = () => {
                     </p>
                   </div>
                 )}
+
+                <div className="p-4 rounded-lg bg-[#F3EDE2]/70 border border-[#E5DACB] text-xs flex items-start justify-between gap-3">
+                  <div className="space-y-1">
+                    <p className="font-semibold text-[#5A1424] uppercase tracking-wider flex items-center gap-1.5">
+                      <Building2 className="w-3.5 h-3.5" />
+                      <span>{t('gstDetailsTitle')}</span>
+                    </p>
+                    {wantGstInvoice && (businessName.trim() || gstin.trim()) ? (
+                      <>
+                        <p className="text-sm font-semibold text-[#1F1718]">
+                          {businessName.trim()}
+                          {gstin.trim() ? ` · GSTIN: ${gstin.trim()}` : ''}
+                        </p>
+                        <p className="text-[#554749]">
+                          Place of Supply: {gstState || selectedAddress?.state || storeSettings.originState}
+                          {!sameAsDeliveryForGst && gstBillingAddress.trim()
+                            ? ` · Billing Address: ${gstBillingAddress.trim()}`
+                            : ' · Billing Address: Same as delivery address'}
+                        </p>
+                      </>
+                    ) : (
+                      <p className="text-[#554749]">No GSTIN added — standard tax invoice will be issued.</p>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!wantGstInvoice) setWantGstInvoice(true);
+                      setStep(3);
+                    }}
+                    className="font-semibold text-[#5A1424] underline shrink-0"
+                  >
+                    {wantGstInvoice ? 'Edit' : '+ Add GST Details'}
+                  </button>
+                </div>
 
                 <div className="p-4 rounded-lg bg-[#F3EDE2]/70 border border-[#E5DACB] text-xs flex items-center justify-between">
                   <div>

@@ -55,7 +55,7 @@ export const DEFAULT_STORE_SETTINGS: StoreSettings = {
   faviconUrl: '',
   supportEmail: 'order@swargrani.com',
   supportPhone: '+91 8479006624',
-  businessAddress: 'New Market, Kolkata - 700087',
+  businessAddress: '2nd Floor, Globe Shopping Mall, Near Khadya Bhawan, Kolkata - 700087',
   instagramUrl: 'https://instagram.com/swargrani',
   facebookUrl: 'https://facebook.com/swargrani',
   whatsappNumber: '+91 8479006624',
@@ -88,7 +88,7 @@ export const DEFAULT_STORE_SETTINGS: StoreSettings = {
     order_confirmation: {
       enabled: true,
       subject: 'Order {{orderNumber}} Confirmed — SWARGRANI',
-      body: 'Thank you for your patronage. Your order {{orderNumber}} totaling {{total}} has been confirmed at our New Market, Kolkata Atelier.',
+      body: 'Thank you for your patronage. Your order {{orderNumber}} totaling {{total}} has been confirmed at our 2nd Floor, Globe Shopping Mall, Near Khadya Bhawan, Kolkata - 700087 showroom.',
     },
     order_shipped: {
       enabled: true,
@@ -125,6 +125,11 @@ export const DEFAULT_STORE_SETTINGS: StoreSettings = {
   stockUpdateTitle: '',
   stockUpdateMessage: '',
   stockUpdateResumeAt: '',
+  zohoBillingEnabled: false,
+  zohoBillingRegion: 'in',
+  zohoOrganizationId: '',
+  zohoAutoSyncOrders: false,
+  zohoDefaultGstTreatment: 'business_gst',
 };
 
 export const ROLE_PERMISSIONS: Record<AdminRoleType, AdminSection[]> = {
@@ -140,6 +145,7 @@ export const ROLE_PERMISSIONS: Record<AdminRoleType, AdminSection[]> = {
     'videos',
     'seo',
     'reports',
+    'zohoBilling',
     'shipping',
     'support',
     'notifications',
@@ -148,7 +154,7 @@ export const ROLE_PERMISSIONS: Record<AdminRoleType, AdminSection[]> = {
     'logs',
   ],
   'Product Manager': ['overview', 'products', 'inventory', 'stockUpdate', 'coupons', 'banners', 'videos', 'seo', 'logs'],
-  'Order Manager': ['overview', 'orders', 'shipping', 'customers', 'reports', 'support', 'logs'],
+  'Order Manager': ['overview', 'orders', 'shipping', 'customers', 'reports', 'zohoBilling', 'support', 'logs'],
   'Inventory Manager': ['overview', 'inventory', 'stockUpdate', 'products', 'shipping', 'logs'],
   'Customer Support': ['overview', 'support', 'customers', 'orders', 'logs'],
 };
@@ -691,9 +697,15 @@ export const adminService = {
           return;
         }
         const data = snap.data() as Partial<StoreSettings> & { updatedAt?: unknown };
+        const rawAddr = typeof data.businessAddress === 'string' ? data.businessAddress.trim() : '';
+        const normalizedBusinessAddress =
+          !rawAddr || rawAddr.toLowerCase() === 'new market, kolkata - 700087'
+            ? DEFAULT_STORE_SETTINGS.businessAddress
+            : rawAddr;
         onData({
           ...DEFAULT_STORE_SETTINGS,
           ...data,
+          businessAddress: normalizedBusinessAddress,
           courierPartners: Array.isArray(data.courierPartners)
             ? data.courierPartners
             : DEFAULT_STORE_SETTINGS.courierPartners,
@@ -734,7 +746,59 @@ export const adminService = {
       if (!payload.stockUpdateResumeAt) delete payload.stockUpdateResumeAt;
       if (!payload.stockUpdateUpdatedBy) delete payload.stockUpdateUpdatedBy;
       if (typeof payload.stockUpdateUpdatedAtMs !== 'number') delete payload.stockUpdateUpdatedAtMs;
+      if (typeof payload.zohoBillingEnabled !== 'boolean') payload.zohoBillingEnabled = false;
+      if (!payload.zohoBillingRegion) payload.zohoBillingRegion = 'in';
+      if (!payload.zohoOrganizationId) delete payload.zohoOrganizationId;
+      if (typeof payload.zohoAutoSyncOrders !== 'boolean') payload.zohoAutoSyncOrders = false;
+      if (!payload.zohoDefaultGstTreatment) payload.zohoDefaultGstTreatment = 'business_gst';
       await setDoc(doc(db, 'storeSettings', 'main'), payload);
+    } catch (error) {
+      handleFirestoreError(error, OperationType.WRITE, path);
+    }
+  },
+
+  async saveZohoBillingConfig(
+    currentSettings: StoreSettings,
+    patch: {
+      zohoBillingEnabled: boolean;
+      zohoBillingRegion: StoreSettings['zohoBillingRegion'];
+      zohoOrganizationId: string;
+      zohoAutoSyncOrders: boolean;
+      zohoDefaultGstTreatment: StoreSettings['zohoDefaultGstTreatment'];
+    },
+    actorEmail: string
+  ): Promise<void> {
+    const path = 'storeSettings/main';
+    try {
+      const ref = doc(db, 'storeSettings', 'main');
+      const snap = await getDoc(ref);
+      const cleanOrgId = patch.zohoOrganizationId.trim().slice(0, 64);
+      const cleanRegion = patch.zohoBillingRegion || 'in';
+      const cleanGstTreatment = patch.zohoDefaultGstTreatment || 'business_gst';
+      const cleanActor = actorEmail.trim().slice(0, 160);
+
+      if (snap.exists()) {
+        await updateDoc(ref, {
+          zohoBillingEnabled: Boolean(patch.zohoBillingEnabled),
+          zohoBillingRegion: cleanRegion,
+          zohoOrganizationId: cleanOrgId,
+          zohoAutoSyncOrders: Boolean(patch.zohoAutoSyncOrders),
+          zohoDefaultGstTreatment: cleanGstTreatment,
+          updatedBy: cleanActor,
+          updatedAt: serverTimestamp(),
+        });
+      } else {
+        const merged: StoreSettings = {
+          ...DEFAULT_STORE_SETTINGS,
+          ...currentSettings,
+          zohoBillingEnabled: Boolean(patch.zohoBillingEnabled),
+          zohoBillingRegion: cleanRegion,
+          zohoOrganizationId: cleanOrgId,
+          zohoAutoSyncOrders: Boolean(patch.zohoAutoSyncOrders),
+          zohoDefaultGstTreatment: cleanGstTreatment,
+        };
+        await this.saveStoreSettings(merged, cleanActor);
+      }
     } catch (error) {
       handleFirestoreError(error, OperationType.WRITE, path);
     }

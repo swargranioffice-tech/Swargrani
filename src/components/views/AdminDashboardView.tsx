@@ -15,6 +15,7 @@ import {
   Menu,
   MessageSquare,
   Package,
+  Receipt,
   Search,
   Settings,
   ShieldCheck,
@@ -45,6 +46,8 @@ import { AdminSeoSitemapPanel } from '../admin/AdminSeoSitemapPanel';
 import { AdminSocialVideosPanel } from '../admin/AdminSocialVideosPanel';
 import { AdminStockUpdatePanel } from '../admin/AdminStockUpdatePanel';
 import { AdminSupportSettingsPanel } from '../admin/AdminSupportSettingsPanel';
+import { AdminZohoBillingPanel } from '../admin/AdminZohoBillingPanel';
+import { BrandLogo } from '../ui/BrandLogo';
 import { AdminOrdersPanel } from './AdminOrdersPanel';
 import { AdminLoginView } from './AdminLoginView';
 
@@ -91,6 +94,7 @@ const ADMIN_NAV_GROUPS: NavGroup[] = [
     group: 'Finance & Care',
     items: [
       { id: 'reports', label: 'Financial Reports', icon: FileSpreadsheet },
+      { id: 'zohoBilling', label: 'Zoho Billing', icon: Receipt },
       { id: 'support', label: 'Support Centre', icon: MessageSquare },
       { id: 'notifications', label: 'Notification Templates', icon: Bell },
     ],
@@ -230,10 +234,13 @@ export const AdminDashboardView: React.FC<{ initialSection?: AdminSection }> = (
     <div className="flex flex-col h-full bg-[#1F1718] text-[#FAF7F2]">
       <div className="px-5 py-5 border-b border-[#FAF7F2]/10 flex items-center justify-between">
         <div>
-          <p className="font-serif text-xl font-bold tracking-wider text-[#FAF7F2]">
-            {storeSettings.brandName}
-          </p>
-          <p className="text-[10px] uppercase tracking-[0.2em] text-[#C8A464]">
+          <BrandLogo
+            brandName={storeSettings.brandName}
+            lang="en"
+            theme="dark"
+            size="sm"
+          />
+          <p className="text-[10px] uppercase tracking-[0.2em] text-[#C8A464] mt-1">
             Admin Command
           </p>
         </div>
@@ -277,6 +284,11 @@ export const AdminDashboardView: React.FC<{ initialSection?: AdminSection }> = (
                     </span>
                     {item.id === 'stockUpdate' && storeSettings.stockUpdateMode && (
                       <span className="px-1.5 py-0.5 rounded bg-amber-400 text-[#1F1718] text-[10px] font-bold">
+                        ON
+                      </span>
+                    )}
+                    {item.id === 'zohoBilling' && storeSettings.zohoBillingEnabled && (
+                      <span className="px-1.5 py-0.5 rounded bg-[#1F5132] text-[#FAF7F2] text-[10px] font-bold">
                         ON
                       </span>
                     )}
@@ -558,6 +570,8 @@ export const AdminDashboardView: React.FC<{ initialSection?: AdminSection }> = (
               returnsList={returnsList}
             />
           )}
+
+          {effectiveSection === 'zohoBilling' && <AdminZohoBillingPanel orders={orders} />}
 
           {effectiveSection === 'shipping' && (
             <AdminReportsShippingPanel

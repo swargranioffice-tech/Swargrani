@@ -42,7 +42,7 @@ export const WholesaleInfoView: React.FC = () => {
       icon: Truck,
       title: 'Pan-India Transport & Parcel Dispatch',
       detail:
-        `Dispatched directly from our New Market, Kolkata (${storeSettings.businessAddress}) wholesale hub via insured courier and transport bilti.`,
+        `Dispatched directly from our Kolkata wholesale hub (${storeSettings.businessAddress}) via insured courier and transport bilti.`,
     },
   ];
 
@@ -102,7 +102,7 @@ export const WholesaleInfoView: React.FC = () => {
               <Building2 className="w-5 h-5 text-[#5A1424] shrink-0 mt-0.5" />
               <div className="text-xs sm:text-sm text-[#3B2E30]">
                 <p className="font-semibold text-[#1F1718]">
-                  Bulk Catalogue Rate Sheets &amp; New Market Showroom Visits
+                  Bulk Catalogue Rate Sheets &amp; Showroom Visits
                 </p>
                 <p className="text-[#554749] mt-0.5">
                   {storeSettings.businessAddress} · {storeSettings.supportPhone} ·{' '}

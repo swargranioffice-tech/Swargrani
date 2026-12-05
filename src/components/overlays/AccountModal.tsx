@@ -231,7 +231,7 @@ export const AccountModal: React.FC = () => {
                     }}
                     className="font-semibold text-[#5A1424] hover:underline"
                   >
-                    Admin Login (/admin/login)
+                    Admin Login
                   </button>
                 </div>
               </div>

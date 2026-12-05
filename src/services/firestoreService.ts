@@ -123,6 +123,8 @@ function mapOrderDoc(id: string, data: Record<string, unknown>): Order {
     customerPhone: String(data.customerPhone ?? ''),
     businessName: data.businessName ? String(data.businessName) : undefined,
     gstin: data.gstin ? String(data.gstin) : undefined,
+    gstState: data.gstState ? String(data.gstState) : undefined,
+    gstBillingAddress: data.gstBillingAddress ? String(data.gstBillingAddress) : undefined,
     deliveryAddress: (data.deliveryAddress as Order['deliveryAddress']) ?? {
       fullName: '',
       mobile: '',
@@ -165,6 +167,10 @@ function mapOrderDoc(id: string, data: Record<string, unknown>): Order {
       ? (data.activityLog as OrderActivityEntry[])
       : [],
     deliveredAtMs: typeof data.deliveredAtMs === 'number' ? data.deliveredAtMs : undefined,
+    zohoBilling:
+      data.zohoBilling && typeof data.zohoBilling === 'object'
+        ? (data.zohoBilling as Order['zohoBilling'])
+        : undefined,
     createdAtMs: toMs(data.createdAt),
     updatedAtMs: toMs(data.updatedAt),
   };
@@ -1140,10 +1146,13 @@ export const firestoreService = {
       if (!orderInput.couponCode) delete payload.couponCode;
       if (!orderInput.businessName) delete payload.businessName;
       if (!orderInput.gstin) delete payload.gstin;
+      if (!orderInput.gstState) delete payload.gstState;
+      if (!orderInput.gstBillingAddress) delete payload.gstBillingAddress;
       if (!orderInput.courierName) delete payload.courierName;
       if (!orderInput.trackingNumber) delete payload.trackingNumber;
       if (!orderInput.estimatedDelivery) delete payload.estimatedDelivery;
       if (typeof orderInput.deliveredAtMs !== 'number') delete payload.deliveredAtMs;
+      if (!orderInput.zohoBilling) delete payload.zohoBilling;
 
       const isPaidNow = orderInput.paymentStatus === 'Paid';
 
@@ -1731,4 +1740,20 @@ export const firestoreService = {
       handleFirestoreError(error, OperationType.DELETE, path);
     }
   },
+
+  async updateOrderZohoSync(
+    orderId: string,
+    zohoBilling: NonNullable<Order['zohoBilling']>
+  ): Promise<void> {
+    const path = `orders/${orderId}`;
+    try {
+      await updateDoc(doc(db, 'orders', orderId), {
+        zohoBilling,
+        updatedAt: serverTimestamp(),
+      });
+    } catch (error) {
+      handleFirestoreError(error, OperationType.UPDATE, path);
+    }
+  },
 };
+

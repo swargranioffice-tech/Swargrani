@@ -16,7 +16,11 @@ export function downloadInvoicePdf(order: Order, settings?: StoreSettings): void
   const tagline = (settings?.tagline || 'ELEGANCE IN EVERY THREAD').toUpperCase();
   const storeGstin = (settings?.gstin || import.meta.env.VITE_STORE_GSTIN || '').trim();
   const storeState = (settings?.originState || import.meta.env.VITE_STORE_STATE || 'West Bengal').trim();
-  const storeAddress = (settings?.businessAddress || 'New Market, Kolkata - 700087').trim();
+  const rawAddress = (settings?.businessAddress || '').trim();
+  const storeAddress =
+    !rawAddress || rawAddress.toLowerCase() === 'new market, kolkata - 700087'
+      ? '2nd Floor, Globe Shopping Mall, Near Khadya Bhawan, Kolkata - 700087'
+      : rawAddress;
   const storeContact = `${settings?.supportEmail || 'order@swargrani.com'} · ${
     settings?.supportPhone || '+91 8479006624'
   } · www.swargrani.com`;
@@ -102,8 +106,12 @@ export function downloadInvoicePdf(order: Order, settings?: StoreSettings): void
   doc.setFontSize(9);
   doc.setTextColor(31, 23, 24);
   doc.text('BILLING & SHIPPING ADDRESS', margin, y);
+  if (order.businessName || order.gstin) {
+    doc.text('BUYER GST DETAILS', pageWidth / 2 + 20, y);
+  }
 
-  y += 14;
+  const blockStartY = y + 14;
+  y = blockStartY;
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(10);
   doc.text(order.deliveryAddress.fullName || order.customerName, margin, y);
@@ -115,19 +123,47 @@ export function downloadInvoicePdf(order: Order, settings?: StoreSettings): void
     order.deliveryAddress.landmark ? `, Near ${order.deliveryAddress.landmark}` : ''
   }`;
   const addressLine2 = `${order.deliveryAddress.city}, ${order.deliveryAddress.state} - ${order.deliveryAddress.pincode}`;
-  doc.text(addressLine1.slice(0, 88), margin, y);
+  doc.text(addressLine1.slice(0, 56), margin, y);
   y += 13;
   doc.text(addressLine2, margin, y);
   y += 13;
   doc.text(
     `Phone: ${order.deliveryAddress.mobile || order.customerPhone}${
-      order.customerEmail ? `  |  Email: ${order.customerEmail}` : ''
+      order.customerEmail ? `  |  ${order.customerEmail}` : ''
     }`,
     margin,
     y
   );
 
-  y += 24;
+  let rightY = blockStartY;
+  if (order.businessName || order.gstin) {
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(9.5);
+    doc.setTextColor(90, 20, 36);
+    if (order.businessName) {
+      doc.text(order.businessName.slice(0, 44), pageWidth / 2 + 20, rightY);
+      rightY += 13;
+    }
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(9);
+    doc.setTextColor(85, 71, 73);
+    if (order.gstin) {
+      doc.text(`Buyer GSTIN: ${order.gstin}`, pageWidth / 2 + 20, rightY);
+      rightY += 13;
+    }
+    doc.text(
+      `Place of Supply: ${order.gstState || order.deliveryAddress.state}`,
+      pageWidth / 2 + 20,
+      rightY
+    );
+    rightY += 13;
+    if (order.gstBillingAddress) {
+      doc.text(`GST Addr: ${order.gstBillingAddress.slice(0, 46)}`, pageWidth / 2 + 20, rightY);
+      rightY += 13;
+    }
+  }
+
+  y = Math.max(y, rightY) + 20;
 
   doc.setFillColor(243, 237, 226);
   doc.rect(margin, y, contentWidth, 24, 'F');
@@ -247,7 +283,11 @@ export function downloadPackingSlipPdf(order: Order, settings?: StoreSettings): 
   let y = 40;
 
   const brandName = (settings?.brandName || 'SWARGRANI').trim();
-  const storeAddress = (settings?.businessAddress || 'New Market, Kolkata - 700087').trim();
+  const rawAddress = (settings?.businessAddress || '').trim();
+  const storeAddress =
+    !rawAddress || rawAddress.toLowerCase() === 'new market, kolkata - 700087'
+      ? '2nd Floor, Globe Shopping Mall, Near Khadya Bhawan, Kolkata - 700087'
+      : rawAddress;
 
   doc.setDrawColor(90, 20, 36);
   doc.setLineWidth(1.5);

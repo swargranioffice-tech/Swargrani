@@ -31,6 +31,10 @@
   }
 }
 
+.font-brand-wordmark {
+  font-family: "Cormorant Garamond", "Noto Sans Devanagari", "Noto Sans Bengali", "Noto Sans Gujarati", "Noto Sans Sinhala", "Noto Serif Tibetan", Georgia, serif;
+}
+
 .tabular-nums {
   font-variant-numeric: tabular-nums;
 }

@@ -9,7 +9,7 @@ export const HOMEPAGE_AEO_FAQS: AeoFaqItem[] = [
   {
     question: 'What is SWARGRANI.com known for?',
     answer:
-      'SWARGRANI is a luxury Indian women’s fashion house headquartered at New Market, Kolkata - 700087. We craft ready-to-wear stitched suits, heirloom unstitched Banarasi and Chanderi dress materials, and contemporary Indo-Western fusion ensembles finished with authentic handloom weaves and artisan zardozi embroidery.',
+      'SWARGRANI is a luxury Indian women’s fashion house headquartered at 2nd Floor, Globe Shopping Mall, Near Khadya Bhawan, Kolkata - 700087. We craft ready-to-wear stitched suits, heirloom unstitched Banarasi and Chanderi dress materials, and contemporary Indo-Western fusion ensembles finished with authentic handloom weaves and artisan zardozi embroidery.',
   },
   {
     question: 'What is the difference between Stitched Suits, Unstitched Suits, and Indo-Western sets at SWARGRANI?',

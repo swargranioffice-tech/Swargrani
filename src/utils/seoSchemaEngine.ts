@@ -129,7 +129,7 @@ export function buildRouteSeoPayload(params: {
     telephone: storeSettings.supportPhone || '+91 8479006624',
     address: {
       '@type': 'PostalAddress',
-      streetAddress: storeSettings.businessAddress || 'New Market, Kolkata - 700087',
+      streetAddress: storeSettings.businessAddress || '2nd Floor, Globe Shopping Mall, Near Khadya Bhawan, Kolkata - 700087',
       addressLocality: 'Kolkata',
       addressRegion: 'West Bengal',
       postalCode: '700087',
@@ -158,7 +158,7 @@ export function buildRouteSeoPayload(params: {
         : 'UPI, Credit Card, Debit Card, Net Banking, Wallets',
     address: {
       '@type': 'PostalAddress',
-      streetAddress: storeSettings.businessAddress || 'New Market, Kolkata - 700087',
+      streetAddress: storeSettings.businessAddress || '2nd Floor, Globe Shopping Mall, Near Khadya Bhawan, Kolkata - 700087',
       addressLocality: 'Kolkata',
       addressRegion: 'West Bengal',
       postalCode: '700087',
@@ -488,9 +488,9 @@ export function buildRouteSeoPayload(params: {
       ])
     );
   } else if (activeView.type === 'contact') {
-    title = `Contact ${brandName} — New Market, Kolkata Flagship & Styling`;
+    title = `Contact ${brandName} — Globe Shopping Mall, Kolkata Flagship & Styling`;
     description =
-      'Reach SWARGRANI client concierge at New Market, Kolkata - 700087, +91 8479006624, or order@swargrani.com for custom tailoring, bridal styling, and order support.';
+      'Reach SWARGRANI client concierge at 2nd Floor, Globe Shopping Mall, Near Khadya Bhawan, Kolkata - 700087, +91 8479006624, or order@swargrani.com for custom tailoring, bridal styling, and order support.';
     graph.push({
       '@type': 'ContactPage',
       '@id': `${canonicalUrl}#contact`,

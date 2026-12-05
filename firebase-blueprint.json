@@ -228,6 +228,8 @@
         "customerPhone": { "type": "string", "minLength": 10, "maxLength": 24 },
         "businessName": { "type": "string", "maxLength": 140 },
         "gstin": { "type": "string", "maxLength": 24 },
+        "gstState": { "type": "string", "maxLength": 80 },
+        "gstBillingAddress": { "type": "string", "maxLength": 300 },
         "deliveryAddress": { "type": "object" },
         "items": { "type": "array" },
         "subtotalInr": { "type": "number" },
@@ -259,6 +261,7 @@
         "trackingEvents": { "type": "array" },
         "activityLog": { "type": "array" },
         "deliveredAtMs": { "type": "number" },
+        "zohoBilling": { "type": "object", "description": "Optional Zoho Billing invoice synchronization metadata" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
@@ -438,6 +441,11 @@
         "stockUpdateResumeAt": { "type": "string", "maxLength": 80, "description": "Optional expected reopening time or schedule text" },
         "stockUpdateUpdatedBy": { "type": "string", "maxLength": 160 },
         "stockUpdateUpdatedAtMs": { "type": "number" },
+        "zohoBillingEnabled": { "type": "boolean", "description": "Enable Zoho Billing integration for wholesale GST invoicing" },
+        "zohoBillingRegion": { "type": "string", "enum": ["in", "com", "eu", "com.au", "jp"], "description": "Zoho Data Center region" },
+        "zohoOrganizationId": { "type": "string", "maxLength": 64, "description": "Zoho Billing Organization ID" },
+        "zohoAutoSyncOrders": { "type": "boolean", "description": "Automatically sync new wholesale orders to Zoho Billing" },
+        "zohoDefaultGstTreatment": { "type": "string", "enum": ["business_gst", "business_none", "consumer"], "description": "Default GST treatment in Zoho Billing" },
         "updatedBy": { "type": "string", "maxLength": 160 },
         "updatedAt": { "type": "string", "format": "date-time" }
       },

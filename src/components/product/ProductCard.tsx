@@ -90,7 +90,6 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, compact = fal
                 <p className="font-serif text-base font-semibold text-[#1F1718]">
                   {t('noPhotoUploaded')}
                 </p>
-                <p className="text-[11px] text-[#6B5D5F] mt-1">{t('noPhotoSubtext')}</p>
               </div>
             )}
           </button>
@@ -163,10 +162,12 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, compact = fal
         >
           <div className="flex items-center justify-between gap-2 text-[11px] text-[#6B5D5F]">
             <span className="truncate font-medium tabular-nums">{product.sku}</span>
-            <span className="inline-flex items-center gap-1 text-[#1F1718] font-medium tabular-nums shrink-0">
-              <Star className="w-3 h-3 fill-[#C8A464] text-[#C8A464]" />
-              <span>{product.rating.toFixed(1)}</span>
-            </span>
+            {product.reviewCount > 0 && product.rating > 0 && (
+              <span className="inline-flex items-center gap-1 text-[#1F1718] font-medium tabular-nums shrink-0">
+                <Star className="w-3 h-3 fill-[#C8A464] text-[#C8A464]" />
+                <span>{product.rating.toFixed(1)}</span>
+              </span>
+            )}
           </div>
 
           <button

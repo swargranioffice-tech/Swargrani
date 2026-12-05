@@ -18,6 +18,7 @@ import {
   clearGeoCache,
   generateDynamicGeoBundle,
 } from './server/geoEngine.ts';
+import { registerZohoBillingRoutes } from './server/zohoBilling.ts';
 
 dotenv.config();
 
@@ -192,6 +193,38 @@ async function verifyFirebaseAdminFromToken(
   }
 }
 
+async function verifyFirebaseUserFromToken(
+  authHeader?: string
+): Promise<{ ok: boolean; uid?: string; email?: string }> {
+  if (!authHeader?.startsWith('Bearer ') || !firebaseAppletConfig.apiKey) {
+    return { ok: false };
+  }
+  const idToken = authHeader.slice('Bearer '.length).trim();
+  if (!idToken) return { ok: false };
+
+  try {
+    const lookupRes = await fetch(
+      `https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${encodeURIComponent(
+        firebaseAppletConfig.apiKey
+      )}`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ idToken }),
+      }
+    );
+    if (!lookupRes.ok) return { ok: false };
+    const data = (await lookupRes.json()) as {
+      users?: Array<{ localId?: string; email?: string }>;
+    };
+    const user = data.users?.[0];
+    if (!user?.localId) return { ok: false };
+    return { ok: true, uid: user.localId, email: user.email };
+  } catch {
+    return { ok: false };
+  }
+}
+
 function serializeDiagnostics(bundle: SitemapBundle) {
   return {
     ok: true,
@@ -310,6 +343,12 @@ async function startServer() {
 
   app.get('/api/health', (_req: Request, res: Response) => {
     res.json({ ok: true, service: 'swargrani-storefront' });
+  });
+
+  // Zoho Billing OAuth 2.0 + GST Invoice Synchronization API
+  registerZohoBillingRoutes(app, {
+    verifyFirebaseAdminFromToken,
+    verifyFirebaseUserFromToken,
   });
 
   // Authenticated Admin Real Image & Video Upload (no fake images)

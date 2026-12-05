@@ -5,7 +5,6 @@ import {
   PackageCheck,
   Search,
   SlidersHorizontal,
-  Upload,
   X,
 } from 'lucide-react';
 import { useLanguage } from '../../context/LanguageContext';
@@ -21,10 +20,7 @@ export const WholesaleCatalogueHome: React.FC = () => {
   const {
     publishedProducts,
     productsLoading,
-    userProfile,
     navigateToWholesaleInfo,
-    navigateToAdmin,
-    navigateToAdminLogin,
   } = useStore();
   const { t } = useLanguage();
 
@@ -233,33 +229,37 @@ export const WholesaleCatalogueHome: React.FC = () => {
                 }`}
               >
                 <span>{tab.label}</span>
-                <span
-                  className={`text-[11px] tabular-nums ${
-                    active ? 'text-[#E2CCA2]' : 'text-[#6B5D5F]'
-                  }`}
-                >
-                  ({count})
-                </span>
+                {count > 0 && (
+                  <span
+                    className={`text-[11px] tabular-nums ${
+                      active ? 'text-[#E2CCA2]' : 'text-[#6B5D5F]'
+                    }`}
+                  >
+                    ({count})
+                  </span>
+                )}
               </button>
             );
           })}
         </div>
 
         {/* Active Count + Clear Row */}
-        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#554749]">
-          <p className="font-medium tabular-nums">
-            {t('showingLots', { count: filteredProducts.length })}
-          </p>
-          {hasActiveFilters && (
-            <button
-              type="button"
-              onClick={resetFilters}
-              className="text-xs font-semibold text-[#5A1424] hover:underline"
-            >
-              {t('clearFilters')}
-            </button>
-          )}
-        </div>
+        {publishedProducts.length > 0 && (
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#554749]">
+            <p className="font-medium tabular-nums">
+              {t('showingLots', { count: filteredProducts.length })}
+            </p>
+            {hasActiveFilters && (
+              <button
+                type="button"
+                onClick={resetFilters}
+                className="text-xs font-semibold text-[#5A1424] hover:underline"
+              >
+                {t('clearFilters')}
+              </button>
+            )}
+          </div>
+        )}
 
         {/* Loading Skeleton */}
         {productsLoading && (
@@ -281,42 +281,20 @@ export const WholesaleCatalogueHome: React.FC = () => {
           </div>
         )}
 
-        {/* Empty State: No Fake Images Shown When Database Has 0 Real Products */}
+        {/* Clean Customer-Facing Empty Catalogue State */}
         {!productsLoading && publishedProducts.length === 0 && (
-          <div className="rounded-xl bg-white border border-[#E5DACB] p-8 sm:p-12 text-center max-w-2xl mx-auto space-y-4">
-            <div className="w-14 h-14 rounded-full bg-[#F3EDE2] border border-[#C8A464]/50 flex items-center justify-center mx-auto text-[#5A1424]">
-              <Upload className="w-6 h-6" />
-            </div>
+          <div className="rounded-xl bg-white border border-[#E5DACB] p-8 sm:p-10 text-center max-w-xl mx-auto space-y-3.5">
             <h2 className="font-serif text-2xl sm:text-3xl font-semibold text-[#1F1718]">
-              {t('emptyCatalogTitle')}
+              {t('allCategories')}
             </h2>
-            <p className="text-sm text-[#554749] leading-relaxed max-w-lg mx-auto">
-              {t('emptyCatalogDesc')}
+            <p className="text-sm text-[#554749] leading-relaxed">
+              Fresh wholesale stitched, unstitched &amp; Indo-Western sets are being added to the catalogue.
             </p>
-            <div className="pt-2 flex flex-wrap items-center justify-center gap-3">
-              {userProfile.isAdmin ? (
-                <button
-                  type="button"
-                  onClick={() => navigateToAdmin('products')}
-                  className="inline-flex items-center gap-2 min-h-[44px] px-6 py-2.5 bg-[#5A1424] hover:bg-[#440D19] text-[#FAF7F2] text-xs font-semibold uppercase tracking-wider rounded-md transition-colors"
-                >
-                  <Upload className="w-4 h-4" />
-                  <span>{t('emptyCatalogAdminCta')}</span>
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={navigateToAdminLogin}
-                  className="inline-flex items-center gap-2 min-h-[44px] px-6 py-2.5 bg-[#5A1424] hover:bg-[#440D19] text-[#FAF7F2] text-xs font-semibold uppercase tracking-wider rounded-md transition-colors"
-                >
-                  <Upload className="w-4 h-4" />
-                  <span>{t('emptyCatalogLoginCta')}</span>
-                </button>
-              )}
+            <div className="pt-1 flex items-center justify-center">
               <button
                 type="button"
                 onClick={navigateToWholesaleInfo}
-                className="inline-flex items-center gap-2 min-h-[44px] px-5 py-2.5 border border-[#5A1424]/30 hover:border-[#5A1424] text-[#5A1424] text-xs font-semibold uppercase tracking-wider rounded-md transition-colors"
+                className="inline-flex items-center gap-2 min-h-[42px] px-5 py-2 border border-[#5A1424]/30 hover:border-[#5A1424] text-[#5A1424] text-xs font-semibold uppercase tracking-wider rounded-md transition-colors"
               >
                 <span>{t('navWholesaleInfo')}</span>
               </button>

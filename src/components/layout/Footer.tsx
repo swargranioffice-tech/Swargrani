@@ -1,8 +1,9 @@
 import React from 'react';
-import { Globe, Instagram, Mail, MapPin, Phone } from 'lucide-react';
+import { Instagram, Mail, MapPin, Phone } from 'lucide-react';
 import { useLanguage } from '../../context/LanguageContext';
 import { useStore } from '../../context/StoreContext';
 import { PWAInstallButton } from '../pwa/PWAInstallComponents';
+import { BrandLogo } from '../ui/BrandLogo';
 
 export const Footer: React.FC = () => {
   const {
@@ -18,7 +19,6 @@ export const Footer: React.FC = () => {
     userProfile,
     storeSettings,
     setActivePolicy,
-    showToast,
   } = useStore();
   const { lang, t } = useLanguage();
 
@@ -33,11 +33,15 @@ export const Footer: React.FC = () => {
             <button
               type="button"
               onClick={navigateToHome}
-              className={`font-serif text-3xl font-semibold text-[#FAF7F2] hover:text-[#E2CCA2] transition-colors ${
-                lang === 'en' ? 'tracking-[0.14em]' : 'tracking-normal'
-              }`}
+              aria-label={`${lang === 'en' ? storeSettings.brandName || t('brandName') : t('brandName')}.com Home`}
+              className="inline-flex items-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E2CCA2] rounded-sm"
             >
-              {lang === 'en' ? storeSettings.brandName || t('brandName') : t('brandName')}
+              <BrandLogo
+                brandName={lang === 'en' ? storeSettings.brandName || t('brandName') : t('brandName')}
+                lang={lang}
+                theme="dark"
+                size="lg"
+              />
             </button>
             <p className="text-sm text-[#E9DFD0]/85 leading-relaxed max-w-sm">
               {t('footerWholesaleNotice')}. Direct New Market, Kolkata B2B wholesale supply of
@@ -53,16 +57,6 @@ export const Footer: React.FC = () => {
               >
                 <Instagram className="w-4 h-4" />
               </a>
-              <button
-                type="button"
-                aria-label="SWARGRANI Wholesale Portal"
-                onClick={() =>
-                  showToast('SWARGRANI.com — Official New Market Kolkata B2B Wholesale Hub.', 'info')
-                }
-                className="w-10 h-10 rounded-full border border-[#C8A464]/40 flex items-center justify-center text-[#E2CCA2] hover:bg-[#C8A464] hover:text-[#230B12] transition-colors"
-              >
-                <Globe className="w-4 h-4" />
-              </button>
               <button
                 type="button"
                 aria-label="Contact Wholesale Desk"
@@ -254,17 +248,7 @@ export const Footer: React.FC = () => {
         {/* Bottom Copyright Bar */}
         <div className="mt-12 pt-7 border-t border-[#3E1822] flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-[#E9DFD0]/70">
           <p>© {currentYear} SWARGRANI.com. All rights reserved.</p>
-          <div className="flex flex-wrap items-center gap-4">
-            <span>{t('footerWholesaleNotice')}</span>
-            <a
-              href="/sitemap_index.xml"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="text-[#E2CCA2]/80 hover:text-[#FAF7F2] underline underline-offset-4"
-            >
-              XML Sitemap
-            </a>
-          </div>
+          <span>{t('footerWholesaleNotice')}</span>
         </div>
       </div>
     </footer>

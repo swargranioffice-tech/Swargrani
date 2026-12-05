@@ -3,10 +3,7 @@ import {
   Check,
   Download,
   PlusSquare,
-  RefreshCw,
   Share,
-  Smartphone,
-  WifiOff,
   X,
 } from 'lucide-react';
 import { usePWA } from '../../hooks/usePWA';
@@ -280,51 +277,10 @@ export const PWASplashOverlay: React.FC = () => {
 };
 
 export const PWAStatusOverlays: React.FC = () => {
-  const { isOnline, hasUpdate, applyServiceWorkerUpdate } = usePWA();
-  const [dismissedUpdate, setDismissedUpdate] = useState(false);
-
   return (
     <>
       <PWASplashOverlay />
       <IOSInstallGuideModal />
-
-      {!isOnline && (
-        <div
-          role="status"
-          aria-live="polite"
-          className="fixed bottom-4 left-4 z-50 flex items-center gap-2 rounded-lg bg-[#230B12] border border-[#C8A464]/50 px-3.5 py-2 text-xs font-medium text-[#FAF7F2] shadow-lg"
-        >
-          <WifiOff className="w-3.5 h-3.5 text-[#E2CCA2] shrink-0" />
-          <span>Offline Mode — Viewing cached storefront assets.</span>
-        </div>
-      )}
-
-      {hasUpdate && !dismissedUpdate && (
-        <div
-          role="status"
-          aria-live="polite"
-          className="fixed bottom-4 right-4 z-50 flex items-center gap-3 rounded-xl bg-[#5A1424] border border-[#C8A464]/60 px-4 py-2.5 text-xs text-[#FAF7F2] shadow-xl"
-        >
-          <Smartphone className="w-4 h-4 text-[#E2CCA2] shrink-0" />
-          <span>New version of SWARGRANI available.</span>
-          <button
-            type="button"
-            onClick={applyServiceWorkerUpdate}
-            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-[#C8A464] text-[#230B12] font-semibold hover:bg-[#E2CCA2] transition-colors whitespace-nowrap"
-          >
-            <RefreshCw className="w-3 h-3" />
-            <span>Update</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setDismissedUpdate(true)}
-            aria-label="Dismiss update notification"
-            className="p-0.5 text-[#FAF7F2]/75 hover:text-white"
-          >
-            <X className="w-3.5 h-3.5" />
-          </button>
-        </div>
-      )}
     </>
   );
 };

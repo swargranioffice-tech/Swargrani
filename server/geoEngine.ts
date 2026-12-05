@@ -143,7 +143,7 @@ const DEFAULT_BRAND: LiveStoreBrand = {
   tagline: 'Elegance in Every Thread',
   supportEmail: 'order@swargrani.com',
   supportPhone: '+91 8479006624',
-  businessAddress: 'New Market, Kolkata - 700087, West Bengal, India',
+  businessAddress: '2nd Floor, Globe Shopping Mall, Near Khadya Bhawan, Kolkata - 700087, West Bengal, India',
   instagramUrl: 'https://instagram.com/swargrani',
   facebookUrl: 'https://facebook.com/swargrani',
   pinterestUrl: 'https://pinterest.com/swargrani',
@@ -155,7 +155,7 @@ const CORE_AEO_FAQS: Array<{ question: string; answer: string }> = [
   {
     question: 'What is SWARGRANI.com known for?',
     answer:
-      'SWARGRANI is an Indian luxury women’s fashion house based at New Market, Kolkata - 700087, specializing in ready-to-wear stitched suits, heirloom unstitched Banarasi and Chanderi dress materials, and contemporary Indo-Western fusion ensembles crafted with authentic zardozi, gota patti, and handloom artistry.',
+      'SWARGRANI is an Indian luxury women’s fashion house based at 2nd Floor, Globe Shopping Mall, Near Khadya Bhawan, Kolkata - 700087, specializing in ready-to-wear stitched suits, heirloom unstitched Banarasi and Chanderi dress materials, and contemporary Indo-Western fusion ensembles crafted with authentic zardozi, gota patti, and handloom artistry.',
   },
   {
     question: 'Does SWARGRANI offer both stitched suits and unstitched dress materials?',
@@ -297,7 +297,12 @@ async function fetchPublicBrandSettings(config: FirestoreConfigLike): Promise<Li
       tagline: String(d.tagline || DEFAULT_BRAND.tagline),
       supportEmail: String(d.supportEmail || DEFAULT_BRAND.supportEmail),
       supportPhone: String(d.supportPhone || DEFAULT_BRAND.supportPhone),
-      businessAddress: String(d.businessAddress || DEFAULT_BRAND.businessAddress),
+      businessAddress: (() => {
+        const raw = String(d.businessAddress || '').trim();
+        return !raw || raw.toLowerCase() === 'new market, kolkata - 700087'
+          ? DEFAULT_BRAND.businessAddress
+          : raw;
+      })(),
       instagramUrl: String(d.instagramUrl || DEFAULT_BRAND.instagramUrl),
       facebookUrl: String(d.facebookUrl || DEFAULT_BRAND.facebookUrl),
       pinterestUrl: String(d.pinterestUrl || DEFAULT_BRAND.pinterestUrl),
@@ -601,7 +606,7 @@ export async function generateDynamicGeoBundle(
     },
     address: {
       '@type': 'PostalAddress',
-      streetAddress: 'New Market',
+      streetAddress: '2nd Floor, Globe Shopping Mall, Near Khadya Bhawan',
       addressLocality: 'Kolkata',
       addressRegion: 'West Bengal',
       postalCode: '700087',

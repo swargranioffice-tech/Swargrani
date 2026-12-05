@@ -7,6 +7,7 @@ import {
   Loader2,
   Package,
   Printer,
+  Receipt,
   RefreshCcw,
   Truck,
 } from 'lucide-react';
@@ -17,6 +18,7 @@ import { adminService } from '../../services/adminService';
 import { firestoreService } from '../../services/firestoreService';
 import { downloadInvoicePdf, downloadPackingSlipPdf } from '../../services/invoiceService';
 import { paymentService } from '../../services/paymentService';
+import { zohoBillingService } from '../../services/zohoBillingService';
 import {
   Order,
   OrderStage,
@@ -102,6 +104,17 @@ export const AdminOrdersPanel: React.FC<{
   const [editEta, setEditEta] = useState('');
   const [editNote, setEditNote] = useState('');
   const [savingOrder, setSavingOrder] = useState(false);
+  const [syncingZohoOrderId, setSyncingZohoOrderId] = useState<string | null>(null);
+
+  const handleSyncOrderToZoho = async (order: Order) => {
+    setSyncingZohoOrderId(order.id);
+    try {
+      const res = await zohoBillingService.syncOrderToZoho(order, storeSettings);
+      showToast(res.message, res.ok ? 'success' : 'error');
+    } finally {
+      setSyncingZohoOrderId(null);
+    }
+  };
 
   // Return editor states
   const [selectedReturn, setSelectedReturn] = useState<ReturnRequest | null>(null);
@@ -248,6 +261,9 @@ export const AdminOrdersPanel: React.FC<{
       'Order Number',
       'Date',
       'Customer',
+      'Business Name',
+      'GSTIN',
+      'GST State',
       'Email',
       'Phone',
       'City',
@@ -266,6 +282,9 @@ export const AdminOrdersPanel: React.FC<{
       o.orderNumber,
       new Date(o.createdAtMs).toISOString().slice(0, 10),
       o.customerName,
+      o.businessName || '',
+      o.gstin || '',
+      o.gstState || '',
       o.customerEmail,
       o.customerPhone,
       o.deliveryAddress.city,
@@ -735,6 +754,12 @@ export const AdminOrdersPanel: React.FC<{
                         </td>
                         <td className="py-3.5 px-3">
                           <p className="font-medium text-[#1F1718]">{order.customerName}</p>
+                          {(order.businessName || order.gstin) && (
+                            <p className="text-[11px] font-semibold text-[#5A1424]">
+                              {order.businessName}
+                              {order.gstin ? ` · GSTIN: ${order.gstin}` : ''}
+                            </p>
+                          )}
                           <p className="text-[11px] text-[#6B5D5F]">
                             {order.deliveryAddress.city}, {order.deliveryAddress.pincode}
                           </p>
@@ -742,6 +767,11 @@ export const AdminOrdersPanel: React.FC<{
                         <td className="py-3.5 px-3">
                           <p className="font-semibold text-[#1F1718]">{order.paymentMethod}</p>
                           <p className="text-[11px] text-[#5A1424]">{order.paymentStatus}</p>
+                          {order.zohoBilling?.status === 'synced' && (
+                            <p className="text-[10px] font-semibold text-[#1F5132]">
+                              Zoho: {order.zohoBilling.invoiceNumber || 'Synced'}
+                            </p>
+                          )}
                         </td>
                         <td className="py-3.5 px-3">
                           <span className="font-semibold text-[#1F1718]">{order.orderStatus}</span>
@@ -764,6 +794,33 @@ export const AdminOrdersPanel: React.FC<{
                               <Truck className="w-3.5 h-3.5" />
                               <span>Manage</span>
                             </button>
+                            {storeSettings.zohoBillingEnabled && (
+                              <button
+                                type="button"
+                                disabled={
+                                  syncingZohoOrderId === order.id ||
+                                  order.orderStatus === 'Cancelled'
+                                }
+                                onClick={() => handleSyncOrderToZoho(order)}
+                                title={
+                                  order.zohoBilling?.status === 'synced'
+                                    ? `Synced to Zoho (${order.zohoBilling.invoiceNumber || order.zohoBilling.invoiceId}) — Click to re-sync`
+                                    : 'Sync Invoice to Zoho Billing'
+                                }
+                                aria-label={`Sync ${order.orderNumber} to Zoho Billing`}
+                                className={`p-1.5 rounded-md border ${
+                                  order.zohoBilling?.status === 'synced'
+                                    ? 'border-[#1F5132]/40 text-[#1F5132] bg-[#EAF4EE]'
+                                    : 'border-[#E5DACB] hover:border-[#5A1424] text-[#5A1424]'
+                                } disabled:opacity-40`}
+                              >
+                                {syncingZohoOrderId === order.id ? (
+                                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                ) : (
+                                  <Receipt className="w-3.5 h-3.5" />
+                                )}
+                              </button>
+                            )}
                             <button
                               type="button"
                               onClick={() => downloadInvoicePdf(order, storeSettings)}
@@ -829,6 +886,24 @@ export const AdminOrdersPanel: React.FC<{
                   onSubmit={handleSaveOrderUpdate}
                   className="flex-1 overflow-y-auto p-6 space-y-5"
                 >
+                  {(selectedOrder.businessName || selectedOrder.gstin) && (
+                    <div className="p-3.5 rounded-lg bg-[#F3EDE2]/75 border border-[#C8A464]/50 space-y-1">
+                      <p className="text-[11px] font-semibold uppercase tracking-wider text-[#5A1424]">
+                        Buyer GST Details
+                      </p>
+                      <p className="font-semibold text-[#1F1718]">
+                        {selectedOrder.businessName || 'Wholesale Buyer'}
+                        {selectedOrder.gstin ? ` · GSTIN: ${selectedOrder.gstin}` : ''}
+                      </p>
+                      <p className="text-[11px] text-[#554749]">
+                        Place of Supply: {selectedOrder.gstState || selectedOrder.deliveryAddress.state}
+                        {selectedOrder.gstBillingAddress
+                          ? ` · GST Billing Address: ${selectedOrder.gstBillingAddress}`
+                          : ''}
+                      </p>
+                    </div>
+                  )}
+
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                     <div>
                       <label className="font-semibold text-[#1F1718]">Order Status</label>
