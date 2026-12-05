@@ -4,12 +4,14 @@ import React, {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from 'react';
 import {
   ConfirmationResult,
   createUserWithEmailAndPassword,
   EmailAuthProvider,
+  getRedirectResult,
   onAuthStateChanged,
   reauthenticateWithCredential,
   RecaptchaVerifier,
@@ -18,6 +20,7 @@ import {
   signInWithEmailAndPassword,
   signInWithPhoneNumber,
   signInWithPopup,
+  signInWithRedirect,
   signOut,
   updatePassword,
   updateProfile,
@@ -31,7 +34,12 @@ import {
   getProductPackSize,
   normalizeWholesaleQuantity,
 } from '../utils/wholesale';
-import { auth, googleProvider, testFirestoreConnection } from '../lib/firebase';
+import {
+  auth,
+  authPopupRedirectResolver,
+  googleProvider,
+  testFirestoreConnection,
+} from '../lib/firebase';
 import { firestoreService } from '../services/firestoreService';
 import {
   adminService,
@@ -182,7 +190,8 @@ interface StoreContextValue {
   notifications: NotificationLog[];
   userSupportTickets: SupportTicket[];
 
-  signInWithGoogle: () => Promise<void>;
+  googleAuthLoading: boolean;
+  signInWithGoogle: () => Promise<AuthActionResult>;
   registerWithEmailPassword: (params: {
     fullName: string;
     mobile: string;
@@ -257,11 +266,64 @@ function mapFirebaseAuthError(error: unknown): {
   providerNotEnabled?: boolean;
 } {
   const code = (error as { code?: string })?.code || '';
+  if (code === 'auth/popup-blocked') {
+    return {
+      message:
+        'Google Sign-In popup was blocked by your browser. Please allow popups for this site or open the app in a full browser tab and try again.',
+    };
+  }
+  if (code === 'auth/popup-closed-by-user') {
+    return {
+      message: 'Google Sign-In was closed before finishing. Click "Continue with Google" to try again.',
+    };
+  }
+  if (code === 'auth/cancelled-popup-request') {
+    return {
+      message: 'A Google Sign-In window is already open. Please complete sign-in there or try again.',
+    };
+  }
+  if (code === 'auth/unauthorized-domain') {
+    const host = typeof window !== 'undefined' ? window.location.hostname : 'this domain';
+    return {
+      message: `Google Sign-In is not authorized for "${host}". Add "${host}" under Firebase Console -> Authentication -> Settings -> Authorized domains.`,
+    };
+  }
+  if (code === 'auth/network-request-failed') {
+    return {
+      message: 'Network error while connecting to Google Sign-In. Please check your connection and try again.',
+    };
+  }
+  if (code === 'auth/account-exists-with-different-credential') {
+    return {
+      message:
+        'An account with this email already exists using a different sign-in method (such as Email & Password). Please sign in with that method.',
+    };
+  }
+  if (code === 'auth/user-disabled') {
+    return {
+      message: 'This account has been disabled. Please contact SWARGRANI support for assistance.',
+    };
+  }
+  if (
+    code === 'auth/web-storage-unsupported' ||
+    code === 'auth/operation-not-supported-in-this-environment'
+  ) {
+    return {
+      message:
+        'Browser storage or popups are restricted in this browser view. Please enable cookies/popups or open this page in Chrome or Safari.',
+    };
+  }
+  if (code === 'auth/internal-error') {
+    return {
+      message:
+        'Google Sign-In could not complete due to a browser popup or cookie restriction. Please allow popups and third-party cookies for this site and retry.',
+    };
+  }
   if (code === 'auth/operation-not-allowed') {
     return {
       providerNotEnabled: true,
       message:
-        'This sign-in provider is not yet enabled in Firebase Console (Authentication -> Sign-in method). Enable Email/Password and Phone providers there, or continue with Google Sign-In.',
+        'This sign-in provider is not yet enabled in Firebase Console (Authentication -> Sign-in method). Enable it there or try another sign-in option.',
     };
   }
   if (code === 'auth/billing-not-enabled') {
@@ -406,6 +468,8 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const [activeView, setActiveView] = useState<ActiveView>(getInitialViewFromLocation);
 
   const [userProfile, setUserProfile] = useState<UserProfile>(EMPTY_USER);
+  const [googleAuthLoading, setGoogleAuthLoading] = useState(false);
+  const googleAuthInFlightRef = useRef(false);
   const [addresses, setAddresses] = useState<CustomerAddress[]>([]);
   const [orders, setOrders] = useState<Order[]>([]);
   const [returnsList, setReturnsList] = useState<ReturnRequest[]>([]);
@@ -492,7 +556,32 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     return Boolean(userProfile.emailVerified || userProfile.providerIds?.includes('phone'));
   }, [userProfile.isSignedIn, userProfile.emailVerified, userProfile.providerIds]);
 
-  // Auth listener
+  // Complete any pending mobile/standalone Google redirect sign-in on startup
+  useEffect(() => {
+    let active = true;
+    getRedirectResult(auth, authPopupRedirectResolver)
+      .then((cred) => {
+        if (!active || !cred?.user) return;
+        setAccountOpen(false);
+        showToast(
+          `Signed in as ${cred.user.displayName || cred.user.email || 'Patron'}.`,
+          'success'
+        );
+      })
+      .catch((error) => {
+        if (!active) return;
+        const code = (error as { code?: string })?.code || '';
+        if (code && code !== 'auth/no-auth-event') {
+          const mapped = mapFirebaseAuthError(error);
+          showToast(mapped.message, 'error');
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [showToast]);
+
+  // Auth listener (wrapped in try/catch/finally so transient Firestore errors never block sign-in)
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, async (firebaseUser) => {
       if (!firebaseUser) {
@@ -510,43 +599,55 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       const isPhoneVerified = Boolean(firebaseUser.phoneNumber);
       const isVerified = firebaseUser.emailVerified || isPhoneVerified;
 
-      const adminDetail = await adminService.checkAdminRoleDetail(
-        firebaseUser.uid,
-        firebaseUser.email,
-        firebaseUser.emailVerified,
-        firebaseUser.displayName
-      );
-
+      let adminDetail: { isAdmin: boolean; role?: AdminRoleType } = { isAdmin: false };
       let privateInfo: Partial<UserProfile> | null = null;
       let prefs: {
         recentlyViewed: string[];
         accountStatus: 'active' | 'suspended';
         suspensionReason?: string;
       } = { recentlyViewed: [], accountStatus: 'active' };
-      if (isVerified) {
-        privateInfo = await firestoreService.loadUserPrivateInfo(firebaseUser.uid);
-        prefs = await firestoreService.loadUserPreferences(firebaseUser.uid);
-      }
 
-      setUserProfile((prev) => ({
-        ...prev,
-        uid: firebaseUser.uid,
-        name: firebaseUser.displayName || prev.name || 'Patron',
-        email: firebaseUser.email || '',
-        emailVerified: firebaseUser.emailVerified,
-        photoURL: firebaseUser.photoURL || '',
-        phone: privateInfo?.phone || firebaseUser.phoneNumber || prev.phone || '',
-        city: privateInfo?.city || prev.city || '',
-        address: privateInfo?.address || prev.address || '',
-        pincode: privateInfo?.pincode || prev.pincode || '',
-        isSignedIn: true,
-        isAdmin: adminDetail.isAdmin,
-        adminRole: adminDetail.role as AdminRoleType | undefined,
-        accountStatus: prefs.accountStatus,
-        suspensionReason: prefs.suspensionReason,
-        providerIds,
-      }));
-      setAuthReady(true);
+      try {
+        adminDetail = await adminService.checkAdminRoleDetail(
+          firebaseUser.uid,
+          firebaseUser.email,
+          firebaseUser.emailVerified,
+          firebaseUser.displayName
+        );
+
+        if (isVerified) {
+          const [loadedPrivate, loadedPrefs] = await Promise.all([
+            firestoreService.loadUserPrivateInfo(firebaseUser.uid).catch(() => null),
+            firestoreService
+              .loadUserPreferences(firebaseUser.uid)
+              .catch(() => ({ recentlyViewed: [] as string[], accountStatus: 'active' as const })),
+          ]);
+          privateInfo = loadedPrivate;
+          prefs = loadedPrefs;
+        }
+      } catch (err) {
+        console.warn('Auth profile enrichment fallback:', err);
+      } finally {
+        setUserProfile((prev) => ({
+          ...prev,
+          uid: firebaseUser.uid,
+          name: firebaseUser.displayName || prev.name || 'Patron',
+          email: firebaseUser.email || '',
+          emailVerified: firebaseUser.emailVerified,
+          photoURL: firebaseUser.photoURL || '',
+          phone: privateInfo?.phone || firebaseUser.phoneNumber || prev.phone || '',
+          city: privateInfo?.city || prev.city || '',
+          address: privateInfo?.address || prev.address || '',
+          pincode: privateInfo?.pincode || prev.pincode || '',
+          isSignedIn: true,
+          isAdmin: adminDetail.isAdmin,
+          adminRole: adminDetail.role as AdminRoleType | undefined,
+          accountStatus: prefs.accountStatus,
+          suspensionReason: prefs.suspensionReason,
+          providerIds,
+        }));
+        setAuthReady(true);
+      }
     });
 
     return () => unsub();
@@ -1360,13 +1461,63 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     [userProfile.uid, isUserVerified]
   );
 
-  const signInWithGoogle = useCallback(async () => {
+  const signInWithGoogle = useCallback(async (): Promise<AuthActionResult> => {
+    if (googleAuthInFlightRef.current) {
+      return {
+        ok: false,
+        message: 'Google Sign-In is already in progress. Please complete it in the Google window.',
+      };
+    }
+
+    googleAuthInFlightRef.current = true;
+    setGoogleAuthLoading(true);
+
     try {
-      const cred = await signInWithPopup(auth, googleProvider);
-      showToast(`Signed in as ${cred.user.displayName || cred.user.email}.`, 'success');
+      // IMPORTANT: Invoke signInWithPopup immediately inside the click gesture (no prior awaits)
+      // so Safari, iOS Chrome, and Firefox do not block the OAuth popup.
+      const cred = await signInWithPopup(auth, googleProvider, authPopupRedirectResolver);
+      setAccountOpen(false);
+      const displayName = cred.user.displayName || cred.user.email || 'Patron';
+      showToast(`Signed in as ${displayName}.`, 'success');
+      return { ok: true, message: `Signed in as ${displayName}.` };
     } catch (error) {
-      const msg = error instanceof Error ? error.message : 'Sign-in cancelled.';
-      showToast(msg, 'error');
+      const code = (error as { code?: string })?.code || '';
+      let isInsideIframe = false;
+      try {
+        isInsideIframe = typeof window !== 'undefined' && window.self !== window.top;
+      } catch {
+        isInsideIframe = true;
+      }
+
+      // On standalone mobile/desktop browsers (NOT inside an iframe), fall back to redirect if popup is blocked
+      if (
+        !isInsideIframe &&
+        (code === 'auth/popup-blocked' || code === 'auth/operation-not-supported-in-this-environment')
+      ) {
+        try {
+          await signInWithRedirect(auth, googleProvider, authPopupRedirectResolver);
+          return { ok: true, message: 'Redirecting to Google Sign-In...' };
+        } catch (redirectError) {
+          const mappedRedirect = mapFirebaseAuthError(redirectError);
+          showToast(mappedRedirect.message, 'error');
+          return {
+            ok: false,
+            message: mappedRedirect.message,
+            providerNotEnabled: mappedRedirect.providerNotEnabled,
+          };
+        }
+      }
+
+      const mapped = mapFirebaseAuthError(error);
+      showToast(mapped.message, code === 'auth/popup-closed-by-user' ? 'info' : 'error');
+      return {
+        ok: false,
+        message: mapped.message,
+        providerNotEnabled: mapped.providerNotEnabled,
+      };
+    } finally {
+      googleAuthInFlightRef.current = false;
+      setGoogleAuthLoading(false);
     }
   }, [showToast]);
 
@@ -1677,6 +1828,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     returnsList,
     notifications,
     userSupportTickets,
+    googleAuthLoading,
     signInWithGoogle,
     registerWithEmailPassword,
     loginWithEmailPassword,

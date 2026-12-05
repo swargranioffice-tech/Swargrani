@@ -15,6 +15,7 @@ export const WishlistDrawer: React.FC = () => {
     addToBag,
     navigateToProduct,
     userProfile,
+    googleAuthLoading,
     signInWithGoogle,
   } = useStore();
 
@@ -60,10 +61,11 @@ export const WishlistDrawer: React.FC = () => {
                 <span className="text-[#554749]">Sign in to sync your wishlist across devices.</span>
                 <button
                   type="button"
-                  onClick={signInWithGoogle}
-                  className="font-semibold text-[#5A1424] underline whitespace-nowrap"
+                  disabled={googleAuthLoading}
+                  onClick={() => void signInWithGoogle()}
+                  className="font-semibold text-[#5A1424] underline whitespace-nowrap disabled:opacity-55"
                 >
-                  Google Sign-In
+                  {googleAuthLoading ? 'Signing in...' : 'Google Sign-In'}
                 </button>
               </div>
             )}

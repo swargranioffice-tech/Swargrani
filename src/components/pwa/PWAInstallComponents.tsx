@@ -77,10 +77,10 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
         type="button"
         onClick={handleClick}
         aria-label="Install SWARGRANI App"
-        className="inline-flex items-center gap-1.5 h-9 px-3 rounded-full border border-[#C8A464]/70 bg-[#F3EDE2]/90 hover:bg-[#5A1424] text-[#5A1424] hover:text-[#FAF7F2] hover:border-[#5A1424] text-[12px] font-semibold tracking-[0.02em] transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5A1424]"
+        className="hidden sm:inline-flex items-center gap-1.5 h-9 px-3 rounded-full border border-[#C8A464]/70 bg-[#F3EDE2]/90 hover:bg-[#5A1424] text-[#5A1424] hover:text-[#FAF7F2] hover:border-[#5A1424] text-[12px] font-semibold tracking-[0.02em] transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5A1424]"
       >
         <Download className="w-3.5 h-3.5 shrink-0" />
-        <span className="hidden sm:inline">Install App</span>
+        <span>Install App</span>
       </button>
     );
   }

@@ -328,8 +328,10 @@ async function startServer() {
     })
   );
 
-  // Enforce X-Robots-Tag: noindex, nofollow on excluded private/transactional routes
+  // Allow Firebase Google Sign-In OAuth popups to communicate with opener window cleanly
+  // and enforce X-Robots-Tag: noindex, nofollow on excluded private/transactional routes
   app.use((req: Request, res: Response, next: NextFunction) => {
+    res.setHeader('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
     if (isExcludedRoutePath(req.path)) {
       res.setHeader('X-Robots-Tag', 'noindex, nofollow');
     }

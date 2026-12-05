@@ -1,5 +1,5 @@
 /* SWARGRANI.com Progressive Web App Service Worker */
-const SW_VERSION = 'swargrani-v1.1.0';
+const SW_VERSION = 'swargrani-v1.2.0';
 const STATIC_CACHE = `${SW_VERSION}-static`;
 const PAGES_CACHE = `${SW_VERSION}-pages`;
 
@@ -15,6 +15,8 @@ const ESSENTIAL_ASSETS = [
 ];
 
 const SENSITIVE_OR_DYNAMIC_PREFIXES = [
+  '/__/auth',
+  '/__/firebase',
   '/admin',
   '/auth',
   '/login',
@@ -34,6 +36,13 @@ const NEVER_CACHE_HOSTS = [
   'identitytoolkit.googleapis.com',
   'securetoken.googleapis.com',
   'firebaseinstallations.googleapis.com',
+  'accounts.google.com',
+  'apis.google.com',
+  'www.googleapis.com',
+  'oauth2.googleapis.com',
+  'content.googleapis.com',
+  'ssl.gstatic.com',
+  'www.gstatic.com',
   'api.razorpay.com',
   'checkout.razorpay.com',
   'www.instagram.com',
@@ -41,6 +50,12 @@ const NEVER_CACHE_HOSTS = [
   'www.facebook.com',
   'facebook.com',
   'connect.facebook.net',
+];
+
+const NEVER_CACHE_HOST_SUFFIXES = [
+  '.firebaseapp.com',
+  '.web.app',
+  '.googleapis.com',
 ];
 
 const STATIC_EXTENSIONS = /\.(?:js|mjs|css|png|jpg|jpeg|webp|avif|svg|ico|woff|woff2|ttf)$/i;
@@ -116,8 +131,14 @@ self.addEventListener('fetch', (event) => {
   // Only handle http(s) requests
   if (url.protocol !== 'http:' && url.protocol !== 'https:') return;
 
-  // Bypass Firebase, Razorpay, Meta embeds, and any sensitive/API/SEO endpoints completely
+  // Bypass Firebase, Google OAuth, Razorpay, Meta embeds, and any sensitive/API/SEO endpoints completely
   if (NEVER_CACHE_HOSTS.includes(url.hostname)) return;
+  if (
+    url.hostname !== 'fonts.googleapis.com' &&
+    NEVER_CACHE_HOST_SUFFIXES.some((suffix) => url.hostname.endsWith(suffix))
+  ) {
+    return;
+  }
   if (url.origin === self.location.origin && isSensitivePath(url.pathname)) return;
   if (url.pathname.startsWith('/@vite') || url.pathname.startsWith('/__vite')) return;
 

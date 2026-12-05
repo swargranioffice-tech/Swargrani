@@ -28,24 +28,24 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({
 
   const baseSize =
     size === 'lg'
-      ? 'text-[26px] sm:text-[34px]'
+      ? 'text-[24px] sm:text-[34px]'
       : size === 'sm'
-      ? 'text-[18px] sm:text-[21px]'
-      : 'text-[19px] sm:text-[26px]';
+      ? 'text-[17px] sm:text-[21px]'
+      : 'text-[16px] min-[390px]:text-[18px] sm:text-[26px]';
 
   const dotSize =
     size === 'lg'
-      ? 'text-[24px] sm:text-[30px]'
+      ? 'text-[22px] sm:text-[30px]'
       : size === 'sm'
-      ? 'text-[17px] sm:text-[20px]'
-      : 'text-[18px] sm:text-[24px]';
+      ? 'text-[16px] sm:text-[20px]'
+      : 'text-[15px] min-[390px]:text-[17px] sm:text-[24px]';
 
   const comSize =
     size === 'lg'
-      ? 'text-[16px] sm:text-[20px]'
+      ? 'text-[15px] sm:text-[20px]'
       : size === 'sm'
-      ? 'text-[12px] sm:text-[14px]'
-      : 'text-[13px] sm:text-[16px]';
+      ? 'text-[11px] sm:text-[14px]'
+      : 'text-[11px] min-[390px]:text-[12.5px] sm:text-[16px]';
 
   const primaryInk = isDark
     ? 'text-[#FAF7F2] group-hover:text-[#F6E8C8]'

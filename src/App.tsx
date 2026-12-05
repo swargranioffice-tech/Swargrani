@@ -68,7 +68,7 @@ const StorefrontRouter: React.FC = () => {
 
   return (
     <div
-      className={`min-h-screen flex flex-col bg-[#FAF7F2] text-[#1F1718] ${
+      className={`min-h-screen w-full max-w-full overflow-x-clip flex flex-col bg-[#FAF7F2] text-[#1F1718] ${
         hasMobileBottomNav ? 'pb-[64px] md:pb-0' : ''
       }`}
     >

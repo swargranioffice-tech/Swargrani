@@ -25,8 +25,8 @@ export const Footer: React.FC = () => {
   const currentYear = new Date().getFullYear();
 
   return (
-    <footer className="bg-[#230B12] text-[#FAF7F2] border-t border-[#3E1822]">
-      <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 py-14 lg:py-16">
+    <footer className="w-full max-w-full overflow-x-clip bg-[#230B12] text-[#FAF7F2] border-t border-[#3E1822]">
+      <div className="w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 py-12 sm:py-14 lg:py-16">
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-10 lg:gap-8">
           {/* Brand Column */}
           <div className="lg:col-span-4 space-y-4">
@@ -246,9 +246,9 @@ export const Footer: React.FC = () => {
         </div>
 
         {/* Bottom Copyright Bar */}
-        <div className="mt-12 pt-7 border-t border-[#3E1822] flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-[#E9DFD0]/70">
+        <div className="mt-10 sm:mt-12 pt-6 sm:pt-7 border-t border-[#3E1822] flex flex-col sm:flex-row items-center justify-between gap-2.5 sm:gap-4 text-xs text-center sm:text-left text-[#E9DFD0]/70">
           <p>© {currentYear} SWARGRANI.com. All rights reserved.</p>
-          <span>{t('footerWholesaleNotice')}</span>
+          <span className="max-w-full break-words">{t('footerWholesaleNotice')}</span>
         </div>
       </div>
     </footer>

@@ -23,11 +23,15 @@
     font-family: var(--font-sans);
     background-color: var(--color-ivory);
     color: var(--color-ink);
+    width: 100%;
+    max-width: 100%;
     overflow-x: clip;
     -webkit-text-size-adjust: 100%;
   }
 
-  body {
+  body, #root {
+    width: 100%;
+    max-width: 100%;
     overflow-x: clip;
     overscroll-behavior-y: none;
   }
