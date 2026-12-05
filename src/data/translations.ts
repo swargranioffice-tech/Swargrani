@@ -1,4 +1,5 @@
 export type AppLanguage = 'en' | 'hi' | 'bn' | 'gu' | 'ne' | 'dz' | 'si';
+export type LanguagePreference = 'auto' | AppLanguage;
 
 export interface LanguageOption {
   code: AppLanguage;
@@ -31,6 +32,7 @@ export const TRANSLATIONS = {
     navOrders: 'My Orders',
     navAdmin: 'Admin Portal',
     languageLabel: 'Language',
+    languageAutoLabel: 'Auto',
 
     // Page 1 — New Market Wholesale Catalogue
     wholesaleEyebrow: 'New Market, Kolkata · Direct B2B Fashion Hub',
@@ -172,6 +174,7 @@ export const TRANSLATIONS = {
     navOrders: 'मेरे ऑर्डर',
     navAdmin: 'एडमिन पोर्टल',
     languageLabel: 'भाषा',
+    languageAutoLabel: 'ऑटो',
 
     wholesaleEyebrow: 'न्यू मार्केट, कोलकाता · डायरेक्ट B2B फैशन हब',
     wholesaleHeroTitle: 'स्वर्गरानी थोक कैटलॉग',
@@ -303,6 +306,7 @@ export const TRANSLATIONS = {
     navOrders: 'আমার অর্ডার',
     navAdmin: 'অ্যাডমিন পোর্টাল',
     languageLabel: 'ভাষা',
+    languageAutoLabel: 'অটো',
 
     wholesaleEyebrow: 'নিউ মার্কেট, কলকাতা · সরাসরি B2B ফ্যাশন হাব',
     wholesaleHeroTitle: 'স্বর্গরানী পাইকারি ক্যাটালগ',
@@ -434,6 +438,7 @@ export const TRANSLATIONS = {
     navOrders: 'મારા ઓર્ડર્સ',
     navAdmin: 'એડમિન પોર્ટલ',
     languageLabel: 'ભાષા',
+    languageAutoLabel: 'ઓટો',
 
     wholesaleEyebrow: 'ન્યુ માર્કેટ, કોલકાતા · ડાયરેક્ટ B2B ફેશન હબ',
     wholesaleHeroTitle: 'સ્વર્ગરાની હોલસેલ કેટલોગ',
@@ -565,6 +570,7 @@ export const TRANSLATIONS = {
     navOrders: 'मेरा अर्डरहरू',
     navAdmin: 'एडमिन पोर्टल',
     languageLabel: 'भाषा',
+    languageAutoLabel: 'अटो',
 
     wholesaleEyebrow: 'न्यु मार्केट, कोलकाता · सिधा B2B फेसन हब',
     wholesaleHeroTitle: 'स्वर्गरानी थोक क्याटलग',
@@ -696,6 +702,7 @@ export const TRANSLATIONS = {
     navOrders: 'ངེའི་མངགས་ཉོ',
     navAdmin: 'བདག་སྐྱོང་པ',
     languageLabel: 'སྐད་ཡིག',
+    languageAutoLabel: 'རང་བཞིན',
 
     wholesaleEyebrow: 'ནིའུ་མར་ཀེཊ། ཀོལ་ཀ་ཏ · B2B གྱོན་ཆས་སྡེབ་ཚོང་ལྟེ་བ',
     wholesaleHeroTitle: 'སྭརྒ་ར་ནི སྡེབ་ཚོང་དཀར་ཆག',
@@ -827,6 +834,7 @@ export const TRANSLATIONS = {
     navOrders: 'මගේ ඇණවුම්',
     navAdmin: 'පරිපාලක',
     languageLabel: 'භාෂාව',
+    languageAutoLabel: 'ස්වයං',
 
     wholesaleEyebrow: 'නව වෙළඳපොළ, කොල්කටා · සෘජු B2B විලාසිතා මධ්‍යස්ථානය',
     wholesaleHeroTitle: 'ස්වර්ගරාණි තොග නාමාවලිය',

@@ -35,7 +35,9 @@ export const MobileMenu: React.FC = () => {
     wishlist,
     bagCount,
   } = useStore();
-  const { lang, setLang, t } = useLanguage();
+  const { lang, preference, detectedLang, setLang, t } = useLanguage();
+  const detectedLangLabel =
+    SUPPORTED_LANGUAGES.find((item) => item.code === detectedLang)?.nativeLabel || 'English';
 
   const primaryLinks: Array<{ id: string; label: string; action: () => void }> = [
     { id: 'products', label: t('navProducts'), action: navigateToHome },
@@ -93,15 +95,26 @@ export const MobileMenu: React.FC = () => {
             </div>
 
             <div className="p-6 flex-1 space-y-6">
-              {/* 4-Language Switcher */}
+              {/* Language Switcher with Auto visitor detection */}
               <div className="space-y-2">
                 <p className="flex items-center gap-1.5 text-xs font-semibold tracking-[0.1em] uppercase text-[#6B5D5F]">
                   <Globe className="w-3.5 h-3.5 text-[#5A1424]" />
                   <span>{t('languageLabel')}</span>
                 </p>
+                <button
+                  type="button"
+                  onClick={() => setLang('auto')}
+                  className={`w-full px-3 py-2 rounded-md border text-xs font-semibold transition-colors ${
+                    preference === 'auto'
+                      ? 'bg-[#5A1424] text-[#FAF7F2] border-[#5A1424]'
+                      : 'bg-white text-[#1F1718] border-[#E5DACB]'
+                  }`}
+                >
+                  {t('languageAutoLabel')} ({detectedLangLabel})
+                </button>
                 <div className="grid grid-cols-2 gap-2">
                   {SUPPORTED_LANGUAGES.map((item) => {
-                    const active = lang === item.code;
+                    const active = preference === item.code;
                     return (
                       <button
                         key={item.code}

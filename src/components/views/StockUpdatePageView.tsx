@@ -12,7 +12,7 @@ import {
 } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
 import { useLanguage } from '../../context/LanguageContext';
-import { SUPPORTED_LANGUAGES, AppLanguage } from '../../data/translations';
+import { SUPPORTED_LANGUAGES, LanguagePreference } from '../../data/translations';
 import { adminService } from '../../services/adminService';
 import { BrandLogo } from '../ui/BrandLogo';
 
@@ -25,7 +25,9 @@ export const StockUpdatePageView: React.FC = () => {
     logAdminActivity,
     showToast,
   } = useStore();
-  const { lang, setLang, t } = useLanguage();
+  const { lang, preference, detectedLang, setLang, t } = useLanguage();
+  const detectedLangLabel =
+    SUPPORTED_LANGUAGES.find((item) => item.code === detectedLang)?.nativeLabel || 'English';
   const [unlocking, setUnlocking] = useState(false);
 
   const brandWordmark =
@@ -128,10 +130,13 @@ export const StockUpdatePageView: React.FC = () => {
               <Globe className="w-3.5 h-3.5 text-[#5A1424] shrink-0" />
               <select
                 aria-label={t('languageLabel')}
-                value={lang}
-                onChange={(e) => setLang(e.target.value as AppLanguage)}
+                value={preference}
+                onChange={(e) => setLang(e.target.value as LanguagePreference)}
                 className="bg-transparent text-xs font-semibold text-[#1F1718] focus:outline-none cursor-pointer pr-1"
               >
+                <option value="auto">
+                  {t('languageAutoLabel')} ({detectedLangLabel})
+                </option>
                 {SUPPORTED_LANGUAGES.map((opt) => (
                   <option key={opt.code} value={opt.code}>
                     {opt.nativeLabel}

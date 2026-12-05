@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Globe, Heart, Menu, Search, ShoppingBag, User, X } from 'lucide-react';
 import { useLanguage } from '../../context/LanguageContext';
 import { useStore } from '../../context/StoreContext';
-import { AppLanguage, SUPPORTED_LANGUAGES } from '../../data/translations';
+import { LanguagePreference, SUPPORTED_LANGUAGES } from '../../data/translations';
 import { PWAInstallButton } from '../pwa/PWAInstallComponents';
 import { BrandLogo } from '../ui/BrandLogo';
 
@@ -25,7 +25,9 @@ export const Header: React.FC = () => {
     setAccountOpen,
     setMobileMenuOpen,
   } = useStore();
-  const { lang, setLang, t } = useLanguage();
+  const { lang, preference, detectedLang, setLang, t } = useLanguage();
+  const detectedLangLabel =
+    SUPPORTED_LANGUAGES.find((item) => item.code === detectedLang)?.nativeLabel || 'English';
 
   const navItems: Array<{
     id: string;
@@ -111,16 +113,19 @@ export const Header: React.FC = () => {
             />
           </button>
 
-          {/* 4-Language Switcher right beside the logo (EN / हिन्दी / বাংলা / ગુજરાતી) */}
+          {/* Language Switcher with Auto visitor language detection */}
           <label className="inline-flex items-center gap-1 h-8 sm:h-9 px-1.5 sm:px-2.5 rounded-md border border-[#E5DACB] bg-white text-[#1F1718] hover:border-[#5A1424] transition-colors shrink-0">
             <Globe className="w-3.5 h-3.5 text-[#5A1424] shrink-0" aria-hidden="true" />
             <span className="sr-only">{t('languageLabel')}</span>
             <select
-              value={lang}
-              onChange={(e) => setLang(e.target.value as AppLanguage)}
+              value={preference}
+              onChange={(e) => setLang(e.target.value as LanguagePreference)}
               aria-label={t('languageLabel')}
-              className="bg-transparent text-[11px] sm:text-xs font-semibold text-[#1F1718] focus:outline-none cursor-pointer pr-0.5"
+              className="bg-transparent text-[11px] sm:text-xs font-semibold text-[#1F1718] focus:outline-none cursor-pointer pr-0.5 max-w-[116px] sm:max-w-none"
             >
+              <option value="auto">
+                {t('languageAutoLabel')} ({detectedLangLabel})
+              </option>
               {SUPPORTED_LANGUAGES.map((item) => (
                 <option key={item.code} value={item.code}>
                   {item.nativeLabel}
