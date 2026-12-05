@@ -119,7 +119,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, compact = fal
             )}
           </div>
 
-          {/* Wishlist button */}
+          {/* Wishlist button (40px touch target on mobile/tablet) */}
           <button
             type="button"
             onClick={(e) => {
@@ -131,7 +131,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, compact = fal
                 ? `Remove ${product.name} from wishlist`
                 : `Add ${product.name} to wishlist`
             }
-            className={`absolute top-2.5 right-2.5 w-9 h-9 rounded-full flex items-center justify-center transition-all duration-200 backdrop-blur-sm border ${
+            className={`absolute top-2 right-2 sm:top-2.5 sm:right-2.5 w-10 h-10 rounded-full flex items-center justify-center active:scale-95 transition-all duration-200 backdrop-blur-sm border ${
               wishlisted
                 ? 'bg-[#5A1424] text-[#FAF7F2] border-[#5A1424]'
                 : 'bg-[#FAF7F2]/92 text-[#1F1718] border-[#E5DACB] hover:bg-[#5A1424] hover:text-[#FAF7F2] hover:border-[#5A1424]'
@@ -141,14 +141,14 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, compact = fal
           </button>
 
           {/* Quick View overlay button */}
-          <div className="absolute inset-x-2.5 bottom-2.5 flex items-center gap-1.5 opacity-100 lg:opacity-0 lg:translate-y-1.5 transition-all duration-200 group-hover:opacity-100 group-hover:translate-y-0">
+          <div className="absolute inset-x-2 sm:inset-x-2.5 bottom-2 sm:bottom-2.5 flex items-center gap-1.5 opacity-100 lg:opacity-0 lg:translate-y-1.5 transition-all duration-200 group-hover:opacity-100 group-hover:translate-y-0">
             <button
               type="button"
               onClick={(e) => {
                 e.stopPropagation();
                 setQuickViewProduct(product);
               }}
-              className="flex-1 inline-flex items-center justify-center gap-1.5 min-h-[36px] px-2.5 py-1.5 bg-[#FAF7F2]/95 hover:bg-[#5A1424] text-[#1F1718] hover:text-[#FAF7F2] text-[11px] font-semibold border border-[#E5DACB] rounded-md shadow-sm transition-colors whitespace-nowrap"
+              className="flex-1 inline-flex items-center justify-center gap-1.5 min-h-[38px] px-2 sm:px-2.5 py-1.5 bg-[#FAF7F2]/95 hover:bg-[#5A1424] text-[#1F1718] hover:text-[#FAF7F2] text-[11px] font-semibold border border-[#E5DACB] rounded-md shadow-sm active:scale-[0.98] transition-all whitespace-nowrap"
             >
               <Eye className="w-3.5 h-3.5 shrink-0" />
               <span className="truncate">{t('quickView')}</span>
@@ -158,7 +158,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, compact = fal
 
         {/* Wholesale Metadata, MOQ, Schedule Dates & Bulk Set Actions */}
         <div
-          className={`flex flex-col flex-1 ${compact ? 'p-3 gap-2' : 'p-3 sm:p-4 gap-2'}`}
+          className={`flex flex-col flex-1 ${compact ? 'p-2.5 sm:p-3 gap-1.5 sm:gap-2' : 'p-2.5 sm:p-4 gap-1.5 sm:gap-2'}`}
         >
           <div className="flex items-center justify-between gap-2 text-[11px] text-[#6B5D5F]">
             <span className="truncate font-medium tabular-nums">{product.sku}</span>
@@ -245,7 +245,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, compact = fal
 
           {/* Swatches */}
           {product.colors.length > 0 && (
-            <div className="flex items-center gap-1.5 pt-0.5" role="group" aria-label="Available colours">
+            <div className="flex items-center gap-2 sm:gap-1.5 pt-0.5" role="group" aria-label="Available colours">
               {product.colors.slice(0, 5).map((color) => {
                 const active = selectedColor?.name === color.name;
                 return (
@@ -259,7 +259,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, compact = fal
                       e.stopPropagation();
                       setSelectedColor(color);
                     }}
-                    className={`w-4 h-4 rounded-full border transition-transform ${
+                    className={`w-5 h-5 sm:w-4 sm:h-4 rounded-full border transition-transform ${
                       active
                         ? 'scale-110 ring-2 ring-[#5A1424] ring-offset-1 ring-offset-white border-[#5A1424]'
                         : 'border-[#C8A464]/70 hover:scale-105'
@@ -277,7 +277,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, compact = fal
               type="button"
               disabled={availability.isBlockedOutOfStock}
               onClick={() => addToBag(product, defaultSize, selectedColor, moq, true)}
-              className={`w-full inline-flex items-center justify-center gap-1.5 min-h-[38px] px-3 py-2 text-[#FAF7F2] text-[11px] sm:text-xs font-semibold tracking-wide rounded-md transition-colors whitespace-nowrap ${
+              className={`w-full inline-flex items-center justify-center gap-1.5 min-h-[42px] sm:min-h-[40px] px-2.5 sm:px-3 py-2 text-[#FAF7F2] text-[11px] sm:text-xs font-semibold tracking-wide rounded-md active:scale-[0.98] transition-all whitespace-nowrap ${
                 availability.isPreOrder
                   ? 'bg-[#8B5A12] hover:bg-[#6E460C]'
                   : 'bg-[#5A1424] hover:bg-[#440D19] disabled:bg-[#9E8B8E]'

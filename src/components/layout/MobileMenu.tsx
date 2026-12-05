@@ -75,7 +75,7 @@ export const MobileMenu: React.FC = () => {
             exit={{ x: '-100%' }}
             transition={{ duration: 0.28, ease: [0.16, 1, 0.3, 1] }}
             aria-label="Mobile navigation"
-            className="relative w-full max-w-[340px] h-full bg-[#FAF7F2] border-r border-[#E5DACB] flex flex-col overflow-y-auto z-10"
+            className="relative w-full max-w-[340px] h-[100dvh] pb-safe bg-[#FAF7F2] border-r border-[#E5DACB] flex flex-col overflow-y-auto z-10"
           >
             <div className="flex items-center justify-between px-6 py-5 border-b border-[#E5DACB]">
               <BrandLogo

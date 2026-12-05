@@ -355,27 +355,27 @@ export const AdminDashboardView: React.FC<{ initialSection?: AdminSection }> = (
       {/* Main Workspace */}
       <div className="flex-1 flex flex-col min-w-0">
         {/* Top Command Header */}
-        <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-[#E5DACB] px-4 sm:px-6 lg:px-8 py-3.5 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
+        <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-[#E5DACB] px-3 sm:px-6 lg:px-8 py-3 sm:py-3.5 flex items-center justify-between gap-2.5 sm:gap-4">
+          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
             <button
               type="button"
               onClick={() => setMobileNavOpen(true)}
               aria-label="Open admin navigation"
-              className="lg:hidden p-2 rounded-lg border border-[#E5DACB] text-[#5A1424]"
+              className="lg:hidden w-11 h-11 inline-flex items-center justify-center rounded-lg border border-[#E5DACB] text-[#5A1424] shrink-0 active:scale-95 transition-transform"
             >
-              <Menu className="w-4 h-4" />
+              <Menu className="w-5 h-5" />
             </button>
-            <div>
-              <h1 className="font-serif text-xl sm:text-2xl font-semibold text-[#1F1718] leading-tight">
+            <div className="min-w-0">
+              <h1 className="font-serif text-lg sm:text-2xl font-semibold text-[#1F1718] leading-tight truncate">
                 {activeNavLabel}
               </h1>
-              <p className="text-[11px] text-[#6B5D5F]">
+              <p className="text-[11px] text-[#6B5D5F] truncate">
                 {userProfile.adminRole || 'Admin'} · {userProfile.email}
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2 sm:gap-3 shrink-0">
             {storeSettings.stockUpdateMode && (
               <button
                 type="button"

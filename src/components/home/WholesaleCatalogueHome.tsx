@@ -113,11 +113,11 @@ export const WholesaleCatalogueHome: React.FC = () => {
       <MarketingBannerSlider />
 
       {/* Main Live Catalogue Workspace */}
-      <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 py-6 sm:py-8 space-y-5">
+      <div className="max-w-[1440px] mx-auto px-3 sm:px-6 lg:px-10 py-4 sm:py-7 lg:py-8 space-y-4 sm:space-y-5">
         {/* Search, Toggles & Sort Bar */}
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3.5">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
           {/* Search Input */}
-          <div className="relative flex-1 max-w-xl">
+          <div className="relative flex-1 lg:max-w-xl">
             <Search className="w-4 h-4 text-[#6B5D5F] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="search"
@@ -139,8 +139,8 @@ export const WholesaleCatalogueHome: React.FC = () => {
             )}
           </div>
 
-          {/* Wholesale Filter Toggles & Sort */}
-          <div className="flex flex-wrap items-center gap-2.5">
+          {/* Wholesale Filter Toggles & Sort (single-row swipeable rail on mobile/tablet) */}
+          <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5 lg:flex-wrap lg:overflow-visible">
             <button
               type="button"
               onClick={() => {
@@ -151,13 +151,13 @@ export const WholesaleCatalogueHome: React.FC = () => {
                 });
               }}
               aria-pressed={readyStockOnly}
-              className={`inline-flex items-center gap-1.5 min-h-[42px] px-3.5 py-2 rounded-md border text-xs font-medium transition-colors whitespace-nowrap ${
+              className={`inline-flex items-center gap-1.5 min-h-[42px] px-3 sm:px-3.5 py-2 rounded-md border text-xs font-medium transition-colors whitespace-nowrap shrink-0 active:scale-[0.98] ${
                 readyStockOnly
                   ? 'bg-[#5A1424] text-[#FAF7F2] border-[#5A1424]'
                   : 'bg-white text-[#1F1718] border-[#E5DACB] hover:border-[#5A1424]'
               }`}
             >
-              <PackageCheck className="w-3.5 h-3.5" />
+              <PackageCheck className="w-3.5 h-3.5 shrink-0" />
               <span>{t('inStockOnly')}</span>
             </button>
 
@@ -171,13 +171,13 @@ export const WholesaleCatalogueHome: React.FC = () => {
                 });
               }}
               aria-pressed={preOrderOnly}
-              className={`inline-flex items-center gap-1.5 min-h-[42px] px-3.5 py-2 rounded-md border text-xs font-medium transition-colors whitespace-nowrap ${
+              className={`inline-flex items-center gap-1.5 min-h-[42px] px-3 sm:px-3.5 py-2 rounded-md border text-xs font-medium transition-colors whitespace-nowrap shrink-0 active:scale-[0.98] ${
                 preOrderOnly
                   ? 'bg-[#8B5A12] text-[#FAF7F2] border-[#8B5A12]'
                   : 'bg-white text-[#1F1718] border-[#E5DACB] hover:border-[#8B5A12]'
               }`}
             >
-              <Clock className="w-3.5 h-3.5" />
+              <Clock className="w-3.5 h-3.5 shrink-0" />
               <span>{t('preOrderOnlyFilter')}</span>
             </button>
 
@@ -185,17 +185,17 @@ export const WholesaleCatalogueHome: React.FC = () => {
               type="button"
               onClick={() => setWithVideoOnly((prev) => !prev)}
               aria-pressed={withVideoOnly}
-              className={`inline-flex items-center gap-1.5 min-h-[42px] px-3.5 py-2 rounded-md border text-xs font-medium transition-colors whitespace-nowrap ${
+              className={`inline-flex items-center gap-1.5 min-h-[42px] px-3 sm:px-3.5 py-2 rounded-md border text-xs font-medium transition-colors whitespace-nowrap shrink-0 active:scale-[0.98] ${
                 withVideoOnly
                   ? 'bg-[#5A1424] text-[#FAF7F2] border-[#5A1424]'
                   : 'bg-white text-[#1F1718] border-[#E5DACB] hover:border-[#5A1424]'
               }`}
             >
-              <Film className="w-3.5 h-3.5" />
+              <Film className="w-3.5 h-3.5 shrink-0" />
               <span>{t('videoOnly')}</span>
             </button>
 
-            <div className="inline-flex items-center gap-2 min-h-[42px] px-3 py-1.5 bg-white border border-[#E5DACB] rounded-md">
+            <div className="inline-flex items-center gap-2 min-h-[42px] px-3 py-1.5 bg-white border border-[#E5DACB] rounded-md shrink-0">
               <SlidersHorizontal className="w-3.5 h-3.5 text-[#5A1424] shrink-0" />
               <select
                 value={sortBy}
@@ -212,8 +212,8 @@ export const WholesaleCatalogueHome: React.FC = () => {
           </div>
         </div>
 
-        {/* Horizontal Category Tabs */}
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-2 border-b border-[#E5DACB]">
+        {/* Horizontal Swipeable Category Tabs */}
+        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-2.5 border-b border-[#E5DACB]">
           {categoryTabs.map((tab) => {
             const count = categoryCounts[tab.id] || 0;
             const active = selectedCategory === tab.id;
@@ -222,7 +222,7 @@ export const WholesaleCatalogueHome: React.FC = () => {
                 key={tab.id}
                 type="button"
                 onClick={() => setSelectedCategory(tab.id)}
-                className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md text-xs font-medium whitespace-nowrap shrink-0 transition-colors ${
+                className={`inline-flex items-center gap-1.5 min-h-[40px] px-3.5 py-2 rounded-md text-xs font-medium whitespace-nowrap shrink-0 transition-colors active:scale-[0.98] ${
                   active
                     ? 'bg-[#5A1424] text-[#FAF7F2]'
                     : 'bg-[#F3EDE2]/75 text-[#3B2E30] hover:bg-[#EBD2D4]/60 hover:text-[#5A1424]'
@@ -263,7 +263,7 @@ export const WholesaleCatalogueHome: React.FC = () => {
 
         {/* Loading Skeleton */}
         {productsLoading && (
-          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3.5 sm:gap-5 lg:gap-6">
+          <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-2.5 sm:gap-4 lg:gap-6">
             {[0, 1, 2, 3, 4, 5, 6, 7].map((i) => (
               <div
                 key={i}
@@ -319,9 +319,9 @@ export const WholesaleCatalogueHome: React.FC = () => {
           </div>
         )}
 
-        {/* Responsive 2-Column Mobile / 4-Column Desktop Wholesale Product Grid */}
+        {/* Responsive 2-Column Mobile / 3-Column Tablet / 4-Column Desktop Wholesale Product Grid */}
         {!productsLoading && filteredProducts.length > 0 && (
-          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3.5 sm:gap-5 lg:gap-6">
+          <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-2.5 sm:gap-4 lg:gap-6">
             {filteredProducts.map((product) => (
               <ProductCard key={product.id} product={product} />
             ))}

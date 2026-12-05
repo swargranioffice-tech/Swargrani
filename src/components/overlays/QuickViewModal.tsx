@@ -73,7 +73,7 @@ export const QuickViewModal: React.FC = () => {
 
   return (
     <AnimatePresence>
-      <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+      <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4">
         <motion.div
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
@@ -83,26 +83,31 @@ export const QuickViewModal: React.FC = () => {
         />
 
         <motion.div
-          initial={{ opacity: 0, scale: 0.96, y: 12 }}
-          animate={{ opacity: 1, scale: 1, y: 0 }}
-          exit={{ opacity: 0, scale: 0.96, y: 12 }}
-          transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+          initial={{ opacity: 0, y: 28 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: 24 }}
+          transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
           role="dialog"
           aria-modal="true"
           aria-label={`Quick view: ${quickViewProduct.name}`}
-          className="relative z-10 w-full max-w-3xl max-h-[92vh] overflow-y-auto bg-[#FAF7F2] border border-[#C8A464]/50 rounded-xl shadow-2xl grid grid-cols-1 md:grid-cols-12"
+          className="relative z-10 w-full max-w-3xl max-h-[92dvh] overflow-y-auto bg-[#FAF7F2] border-t sm:border border-[#C8A464]/50 rounded-t-3xl sm:rounded-xl shadow-2xl grid grid-cols-1 md:grid-cols-12 pb-safe"
         >
+          {/* Mobile bottom-sheet grab handle */}
+          <div className="sm:hidden col-span-full flex justify-center pt-2.5 pb-1 bg-[#FAF7F2]">
+            <span aria-hidden="true" className="w-10 h-1 rounded-full bg-[#C8A464]/60" />
+          </div>
+
           <button
             type="button"
             onClick={() => setQuickViewProduct(null)}
             aria-label="Close quick view"
-            className="absolute top-3 right-3 z-20 w-10 h-10 rounded-full bg-[#FAF7F2]/95 border border-[#E5DACB] flex items-center justify-center text-[#1F1718] hover:bg-[#5A1424] hover:text-[#FAF7F2]"
+            className="absolute top-3 right-3 z-20 w-10 h-10 rounded-full bg-[#FAF7F2]/95 border border-[#E5DACB] flex items-center justify-center text-[#1F1718] hover:bg-[#5A1424] hover:text-[#FAF7F2] active:scale-95 transition-all"
           >
             <X className="w-4 h-4" />
           </button>
 
           {/* Left Real Photo / Video Frame */}
-          <div className="md:col-span-5 relative aspect-[3/4] md:aspect-auto md:min-h-[420px] bg-[#1A090E] flex flex-col">
+          <div className="md:col-span-5 relative aspect-[4/3] sm:aspect-[3/4] md:aspect-auto md:min-h-[420px] bg-[#1A090E] flex flex-col">
             <div className="flex-1 relative overflow-hidden bg-[#F3EDE2]">
               {showVideo && safeVideoUrl ? (
                 <video

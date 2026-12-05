@@ -79,7 +79,7 @@ export const BagDrawer: React.FC = () => {
             exit={{ x: '100%' }}
             transition={{ duration: 0.28, ease: [0.16, 1, 0.3, 1] }}
             aria-label={t('bagTitle')}
-            className="relative z-10 w-full max-w-md h-full bg-[#FAF7F2] border-l border-[#E5DACB] flex flex-col"
+            className="relative z-10 w-full max-w-md h-[100dvh] bg-[#FAF7F2] border-l border-[#E5DACB] flex flex-col"
           >
             {/* Header */}
             <div className="px-6 py-5 border-b border-[#E5DACB] flex items-center justify-between">
@@ -371,7 +371,7 @@ export const BagDrawer: React.FC = () => {
 
             {/* Footer Totals & Checkout Navigation */}
             {bag.length > 0 && (
-              <div className="p-5 sm:p-6 bg-[#F3EDE2]/75 border-t border-[#E5DACB] space-y-4">
+              <div className="p-4 sm:p-6 pb-safe bg-[#F3EDE2]/75 border-t border-[#E5DACB] space-y-3.5 sm:space-y-4">
                 {hasUnderMoqItem && (
                   <p className="text-xs font-semibold text-[#8B1E2B]">
                     {t('bagSingleSaleBlocked')}

@@ -35,7 +35,7 @@ export const SearchOverlay: React.FC = () => {
   return (
     <AnimatePresence>
       {isSearchOpen && (
-        <div className="fixed inset-0 z-50 flex items-start justify-center pt-6 sm:pt-14 px-4">
+        <div className="fixed inset-0 z-50 flex items-start justify-center pt-3 sm:pt-14 px-2.5 sm:px-4">
           <motion.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
@@ -86,7 +86,7 @@ export const SearchOverlay: React.FC = () => {
             </form>
 
             {/* Quick Suggestion Terms */}
-            <div className="px-5 py-3 bg-[#F3EDE2]/60 border-b border-[#E9DFD0] flex items-center gap-2 overflow-x-auto">
+            <div className="px-4 sm:px-5 py-3 bg-[#F3EDE2]/60 border-b border-[#E9DFD0] flex items-center gap-2 overflow-x-auto no-scrollbar">
               <span className="text-[11px] uppercase tracking-wider text-[#6B5D5F] shrink-0">
                 Try:
               </span>

@@ -71,30 +71,30 @@ export const Header: React.FC = () => {
     <header className="sticky top-0 z-40 w-full bg-[#FAF7F2]/95 backdrop-blur-md border-b border-[#E5DACB]">
       {/* 1. Wholesale-Only Announcement Bar */}
       {showAnnouncement && storeSettings.announcementEnabled && (
-        <div className="bg-[#5A1424] text-[#FAF7F2] px-4 py-1.5 text-center relative flex items-center justify-center min-h-[34px]">
-          <p className="text-[12px] tracking-[0.04em] font-medium pr-8 truncate">
+        <div className="bg-[#5A1424] text-[#FAF7F2] px-3 sm:px-4 py-1 text-center relative flex items-center justify-center min-h-[30px] sm:min-h-[34px]">
+          <p className="text-[11px] sm:text-[12px] tracking-[0.03em] font-medium pr-8 truncate">
             {t('announcementWholesale')}
           </p>
           <button
             type="button"
             onClick={() => setShowAnnouncement(false)}
             aria-label="Dismiss announcement"
-            className="absolute right-3 top-1/2 -translate-y-1/2 p-1 text-[#FAF7F2]/80 hover:text-[#FAF7F2] transition-colors"
+            className="absolute right-1.5 sm:right-3 top-1/2 -translate-y-1/2 w-8 h-8 inline-flex items-center justify-center text-[#FAF7F2]/80 hover:text-[#FAF7F2] transition-colors"
           >
             <X className="w-3.5 h-3.5" />
           </button>
         </div>
       )}
 
-      {/* 2. Clean 3-Zone Navigation Bar */}
-      <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 h-16 flex items-center justify-between gap-3 lg:gap-6">
-        {/* Left: Mobile Menu + Brand Wordmark + Language Switcher */}
-        <div className="flex items-center gap-2 sm:gap-3 shrink-0 min-w-0">
+      {/* 2. Clean 3-Zone Navigation Bar (compact 56px on phones, 64px on tablet/desktop) */}
+      <div className="max-w-[1440px] mx-auto px-3 sm:px-6 lg:px-10 h-14 sm:h-16 flex items-center justify-between gap-2 sm:gap-3 lg:gap-6">
+        {/* Left: Mobile/Tablet Menu + Brand Wordmark + Language Switcher */}
+        <div className="flex items-center gap-1.5 sm:gap-3 shrink-0 min-w-0">
           <button
             type="button"
             onClick={() => setMobileMenuOpen(true)}
             aria-label="Open navigation menu"
-            className="lg:hidden inline-flex items-center justify-center w-9 h-9 -ml-1.5 text-[#1F1718] hover:text-[#5A1424] transition-colors shrink-0"
+            className="lg:hidden inline-flex items-center justify-center w-10 h-10 sm:w-11 sm:h-11 -ml-1.5 text-[#1F1718] hover:text-[#5A1424] active:scale-95 transition-all shrink-0"
           >
             <Menu className="w-5 h-5" />
           </button>
@@ -114,14 +114,14 @@ export const Header: React.FC = () => {
           </button>
 
           {/* Language Switcher with Auto visitor language detection */}
-          <label className="inline-flex items-center gap-1 h-8 sm:h-9 px-1.5 sm:px-2.5 rounded-md border border-[#E5DACB] bg-white text-[#1F1718] hover:border-[#5A1424] transition-colors shrink-0">
+          <label className="inline-flex items-center gap-1 h-9 px-1.5 sm:px-2.5 rounded-md border border-[#E5DACB] bg-white text-[#1F1718] hover:border-[#5A1424] transition-colors shrink-0">
             <Globe className="w-3.5 h-3.5 text-[#5A1424] shrink-0" aria-hidden="true" />
             <span className="sr-only">{t('languageLabel')}</span>
             <select
               value={preference}
               onChange={(e) => setLang(e.target.value as LanguagePreference)}
               aria-label={t('languageLabel')}
-              className="bg-transparent text-[11px] sm:text-xs font-semibold text-[#1F1718] focus:outline-none cursor-pointer pr-0.5 max-w-[116px] sm:max-w-none"
+              className="bg-transparent text-[11px] sm:text-xs font-semibold text-[#1F1718] focus:outline-none cursor-pointer pr-0.5 max-w-[82px] sm:max-w-[130px] md:max-w-none truncate"
             >
               <option value="auto">
                 {t('languageAutoLabel')} ({detectedLangLabel})
@@ -160,7 +160,7 @@ export const Header: React.FC = () => {
           ))}
         </nav>
 
-        {/* Right: Utility Actions */}
+        {/* Right: Utility Actions (streamlined on phones since MobileBottomNav covers Saved/Account) */}
         <div className="flex items-center gap-0.5 sm:gap-1.5 shrink-0">
           <PWAInstallButton variant="header" />
 
@@ -168,7 +168,7 @@ export const Header: React.FC = () => {
             type="button"
             onClick={() => setSearchOpen(true)}
             aria-label="Search wholesale catalogue"
-            className="inline-flex items-center justify-center w-9 h-9 sm:w-10 sm:h-10 rounded-full text-[#1F1718] hover:text-[#5A1424] hover:bg-[#F3EDE2] transition-colors"
+            className="inline-flex items-center justify-center w-10 h-10 sm:w-11 sm:h-11 rounded-full text-[#1F1718] hover:text-[#5A1424] hover:bg-[#F3EDE2] active:scale-95 transition-all"
           >
             <Search className="w-[18px] h-[18px]" />
           </button>
@@ -177,13 +177,13 @@ export const Header: React.FC = () => {
             type="button"
             onClick={() => setAccountOpen(true)}
             aria-label={userProfile.isSignedIn ? `Account: ${userProfile.name}` : 'Open account'}
-            className="inline-flex items-center justify-center w-9 h-9 sm:w-10 sm:h-10 rounded-full text-[#1F1718] hover:text-[#5A1424] hover:bg-[#F3EDE2] transition-colors relative"
+            className="hidden md:inline-flex items-center justify-center w-10 h-10 sm:w-11 sm:h-11 rounded-full text-[#1F1718] hover:text-[#5A1424] hover:bg-[#F3EDE2] active:scale-95 transition-all relative"
           >
             <User className="w-[18px] h-[18px]" />
             {userProfile.isSignedIn && (
               <span
                 aria-hidden="true"
-                className="absolute bottom-2 right-2 w-2 h-2 rounded-full bg-[#C8A464] ring-2 ring-[#FAF7F2]"
+                className="absolute bottom-2.5 right-2.5 w-2 h-2 rounded-full bg-[#C8A464] ring-2 ring-[#FAF7F2]"
               />
             )}
           </button>
@@ -192,11 +192,11 @@ export const Header: React.FC = () => {
             type="button"
             onClick={() => setWishlistOpen(true)}
             aria-label={`Open wishlist (${wishlist.length} items)`}
-            className="hidden sm:inline-flex items-center justify-center w-9 h-9 sm:w-10 sm:h-10 rounded-full text-[#1F1718] hover:text-[#5A1424] hover:bg-[#F3EDE2] transition-colors relative"
+            className="hidden md:inline-flex items-center justify-center w-10 h-10 sm:w-11 sm:h-11 rounded-full text-[#1F1718] hover:text-[#5A1424] hover:bg-[#F3EDE2] active:scale-95 transition-all relative"
           >
             <Heart className="w-[18px] h-[18px]" />
             {wishlist.length > 0 && (
-              <span className="absolute top-1 right-0.5 min-w-[17px] h-[17px] px-1 rounded-full bg-[#EBD2D4] text-[#5A1424] text-[10px] font-semibold tabular-nums flex items-center justify-center">
+              <span className="absolute top-1.5 right-1 min-w-[17px] h-[17px] px-1 rounded-full bg-[#EBD2D4] text-[#5A1424] text-[10px] font-semibold tabular-nums flex items-center justify-center">
                 {wishlist.length}
               </span>
             )}
@@ -206,11 +206,11 @@ export const Header: React.FC = () => {
             type="button"
             onClick={() => setBagOpen(true)}
             aria-label={`Open wholesale bag (${bagCount} pcs)`}
-            className="inline-flex items-center justify-center w-9 h-9 sm:w-10 sm:h-10 rounded-full text-[#1F1718] hover:text-[#5A1424] hover:bg-[#F3EDE2] transition-colors relative"
+            className="inline-flex items-center justify-center w-10 h-10 sm:w-11 sm:h-11 rounded-full text-[#1F1718] hover:text-[#5A1424] hover:bg-[#F3EDE2] active:scale-95 transition-all relative"
           >
             <ShoppingBag className="w-[18px] h-[18px]" />
             {bagCount > 0 && (
-              <span className="absolute top-1 right-0.5 min-w-[17px] h-[17px] px-1 rounded-full bg-[#5A1424] text-[#FAF7F2] text-[10px] font-semibold tabular-nums flex items-center justify-center">
+              <span className="absolute top-1.5 right-1 min-w-[17px] h-[17px] px-1 rounded-full bg-[#5A1424] text-[#FAF7F2] text-[10px] font-semibold tabular-nums flex items-center justify-center">
                 {bagCount}
               </span>
             )}

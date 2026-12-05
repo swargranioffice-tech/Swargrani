@@ -7,6 +7,7 @@ import React from 'react';
 import { LanguageProvider } from './context/LanguageContext';
 import { StoreProvider, useStore } from './context/StoreContext';
 import { Header } from './components/layout/Header';
+import { MobileBottomNav } from './components/layout/MobileBottomNav';
 import { MobileMenu } from './components/layout/MobileMenu';
 import { Footer } from './components/layout/Footer';
 import { WholesaleCatalogueHome } from './components/home/WholesaleCatalogueHome';
@@ -63,12 +64,18 @@ const StorefrontRouter: React.FC = () => {
     );
   }
 
+  const hasMobileBottomNav = activeView.type !== 'product' && activeView.type !== 'checkout';
+
   return (
-    <div className="min-h-screen flex flex-col bg-[#FAF7F2] text-[#1F1718]">
+    <div
+      className={`min-h-screen flex flex-col bg-[#FAF7F2] text-[#1F1718] ${
+        hasMobileBottomNav ? 'pb-[64px] md:pb-0' : ''
+      }`}
+    >
       <Header />
       <MobileMenu />
 
-      <main className="flex-1">
+      <main className="flex-1 min-w-0">
         {/* Page 1: All Wholesale Products + Dedicated Instagram / Facebook Embed Showcase */}
         {activeView.type === 'home' && (
           <>
@@ -102,6 +109,7 @@ const StorefrontRouter: React.FC = () => {
       </main>
 
       <Footer />
+      <MobileBottomNav />
 
       {/* Global Interactive Overlays */}
       <SearchOverlay />

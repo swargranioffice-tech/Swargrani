@@ -36,7 +36,7 @@ export const WishlistDrawer: React.FC = () => {
             exit={{ x: '100%' }}
             transition={{ duration: 0.28, ease: [0.16, 1, 0.3, 1] }}
             aria-label="Saved Wishlist"
-            className="relative z-10 w-full max-w-md h-full bg-[#FAF7F2] border-l border-[#E5DACB] flex flex-col"
+            className="relative z-10 w-full max-w-md h-[100dvh] pb-safe bg-[#FAF7F2] border-l border-[#E5DACB] flex flex-col"
           >
             <div className="px-6 py-5 border-b border-[#E5DACB] flex items-center justify-between">
               <div className="flex items-center gap-2.5">

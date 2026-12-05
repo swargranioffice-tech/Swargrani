@@ -403,14 +403,14 @@ export const CategoryPageView: React.FC<CategoryPageViewProps> = ({
             <button
               type="button"
               onClick={() => setMobileFiltersOpen(true)}
-              className="lg:hidden inline-flex items-center gap-2 min-h-[42px] px-4 py-2 rounded-lg bg-[#5A1424] text-[#FAF7F2] text-xs font-semibold"
+              className="lg:hidden inline-flex items-center gap-2 min-h-[44px] px-4 py-2 rounded-lg bg-[#5A1424] text-[#FAF7F2] text-xs font-semibold active:scale-[0.98] transition-transform"
             >
               <Filter className="w-3.5 h-3.5" />
               <span>Filters{activeFilterCount > 0 ? ` (${activeFilterCount})` : ''}</span>
             </button>
 
             {/* Sort Selector */}
-            <div className="inline-flex items-center gap-2 bg-[#FAF7F2] border border-[#E5DACB] rounded-lg px-3 min-h-[42px]">
+            <div className="inline-flex items-center gap-2 bg-[#FAF7F2] border border-[#E5DACB] rounded-lg px-3 min-h-[44px]">
               <SlidersHorizontal className="w-3.5 h-3.5 text-[#5A1424]" />
               <label htmlFor="catalogue-sort" className="sr-only">
                 Sort products
@@ -436,11 +436,11 @@ export const CategoryPageView: React.FC<CategoryPageViewProps> = ({
 
         {/* Category Quick Pills + Subcategory Selector */}
         <div className="space-y-3 pb-6 mb-8 border-b border-[#E9DFD0]">
-          <div className="flex items-center gap-2 overflow-x-auto pb-1">
+          <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
             <button
               type="button"
               onClick={() => navigateToCategory('all')}
-              className={`px-3.5 py-2 rounded-md text-xs font-medium whitespace-nowrap shrink-0 transition-colors ${
+              className={`min-h-[40px] px-3.5 py-2 rounded-md text-xs font-medium whitespace-nowrap shrink-0 transition-colors ${
                 filters.category === 'all'
                   ? 'bg-[#5A1424] text-[#FAF7F2]'
                   : 'bg-[#F3EDE2] text-[#1F1718] hover:bg-[#EBD2D4]/60'

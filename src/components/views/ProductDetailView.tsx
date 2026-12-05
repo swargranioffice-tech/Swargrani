@@ -190,14 +190,14 @@ export const ProductDetailView: React.FC<ProductDetailViewProps> = ({ slug }) =>
   };
 
   return (
-    <section className="py-8 sm:py-12 bg-[#FAF7F2] pb-24 lg:pb-16">
-      <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10">
+    <section className="py-5 sm:py-10 lg:py-12 bg-[#FAF7F2] pb-24 lg:pb-16">
+      <div className="max-w-[1440px] mx-auto px-3 sm:px-6 lg:px-10">
         {/* Breadcrumb */}
-        <div className="flex flex-wrap items-center gap-2 text-xs text-[#6B5D5F] pb-6 border-b border-[#E5DACB]">
+        <div className="flex items-center gap-2 text-xs text-[#6B5D5F] pb-4 sm:pb-6 border-b border-[#E5DACB] overflow-x-auto no-scrollbar whitespace-nowrap">
           <button
             type="button"
             onClick={navigateToHome}
-            className="inline-flex items-center gap-1.5 text-[#5A1424] font-medium hover:underline"
+            className="inline-flex items-center gap-1.5 text-[#5A1424] font-medium hover:underline shrink-0"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
             <span>Home</span>
@@ -206,20 +206,20 @@ export const ProductDetailView: React.FC<ProductDetailViewProps> = ({ slug }) =>
           <button
             type="button"
             onClick={() => navigateToCategory(product.category)}
-            className="hover:text-[#5A1424] transition-colors"
+            className="hover:text-[#5A1424] transition-colors shrink-0"
           >
             {product.categoryLabel}
           </button>
           <span aria-hidden="true">/</span>
-          <span className="text-[#6B5D5F]">{product.subcategory}</span>
+          <span className="text-[#6B5D5F] shrink-0">{product.subcategory}</span>
           <span aria-hidden="true">/</span>
-          <span className="text-[#1F1718] font-medium">{product.name}</span>
+          <span className="text-[#1F1718] font-medium truncate">{product.name}</span>
         </div>
 
-        {/* Main PDP Grid */}
-        <div className="mt-8 grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-14 items-start">
+        {/* Main PDP Grid (1-col phone, balanced 5/7 tablet, 6/6 desktop) */}
+        <div className="mt-5 sm:mt-8 grid grid-cols-1 md:grid-cols-12 gap-6 md:gap-8 lg:gap-14 items-start">
           {/* Left Sticky Real Photo & Video Gallery */}
-          <div className="lg:col-span-6 lg:sticky lg:top-28 space-y-4">
+          <div className="md:col-span-5 lg:col-span-6 md:sticky md:top-24 lg:top-28 space-y-3 sm:space-y-4">
             {showVideo && safeVideoUrl ? (
               <div className="relative aspect-[3/4] w-full rounded-xl overflow-hidden bg-[#1A090E] border border-[#E5DACB] flex items-center justify-center">
                 <video
@@ -373,7 +373,7 @@ export const ProductDetailView: React.FC<ProductDetailViewProps> = ({ slug }) =>
           </div>
 
           {/* Right Contiguous Purchase Module */}
-          <div className="lg:col-span-6 space-y-6">
+          <div className="md:col-span-7 lg:col-span-6 space-y-5 sm:space-y-6">
             {/* Header Info */}
             <div className="space-y-2.5 pb-5 border-b border-[#E5DACB]">
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#6B5D5F]">
@@ -768,7 +768,7 @@ export const ProductDetailView: React.FC<ProductDetailViewProps> = ({ slug }) =>
                     type="button"
                     aria-label={`Decrease by ${packSize} pieces`}
                     onClick={() => setQuantity((q) => Math.max(moq, q - packSize))}
-                    className="w-10 h-10 flex items-center justify-center hover:bg-[#F3EDE2]"
+                    className="w-11 h-11 flex items-center justify-center hover:bg-[#F3EDE2] active:bg-[#E9DFD0]"
                   >
                     <Minus className="w-3.5 h-3.5" />
                   </button>
@@ -779,7 +779,7 @@ export const ProductDetailView: React.FC<ProductDetailViewProps> = ({ slug }) =>
                     type="button"
                     aria-label={`Increase by ${packSize} pieces`}
                     onClick={() => setQuantity((q) => Math.min(1000, q + packSize))}
-                    className="w-10 h-10 flex items-center justify-center hover:bg-[#F3EDE2]"
+                    className="w-11 h-11 flex items-center justify-center hover:bg-[#F3EDE2] active:bg-[#E9DFD0]"
                   >
                     <Plus className="w-3.5 h-3.5" />
                   </button>
@@ -930,32 +930,46 @@ export const ProductDetailView: React.FC<ProductDetailViewProps> = ({ slug }) =>
         </div>
       </div>
 
-      {/* Sticky Mobile Add-to-Bag Bar */}
-      <div className="fixed inset-x-0 bottom-0 z-30 lg:hidden bg-[#FAF7F2]/95 backdrop-blur-md border-t border-[#E5DACB] px-4 py-2.5 flex items-center justify-between gap-3">
-        <div className="min-w-0">
-          <p className="text-xs font-semibold text-[#1F1718] truncate">{product.name}</p>
-          <p className="text-xs font-semibold text-[#5A1424] tabular-nums">
-            {formatInr(product.discountPrice * quantity)} ({quantity} pcs)
-          </p>
+      {/* Sticky Mobile & Tablet Add-to-Bag Bar */}
+      <div className="fixed inset-x-0 bottom-0 z-40 lg:hidden bg-[#FAF7F2]/96 backdrop-blur-md border-t border-[#E5DACB] shadow-[0_-4px_18px_-8px_rgba(31,23,24,0.14)] px-3.5 sm:px-6 pt-2.5 pb-2.5 pb-safe">
+        <div className="flex items-center justify-between gap-2.5">
+          <div className="min-w-0 flex-1">
+            <p className="text-xs font-semibold text-[#1F1718] truncate">{product.name}</p>
+            <p className="text-xs font-semibold text-[#5A1424] tabular-nums">
+              {formatInr(product.discountPrice * quantity)} · {quantity} pcs
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => toggleWishlist(product)}
+            aria-label={wishlisted ? 'Remove from wishlist' : 'Save to wishlist'}
+            className={`w-11 h-11 rounded-md border flex items-center justify-center shrink-0 active:scale-95 transition-all ${
+              wishlisted
+                ? 'bg-[#EBD2D4]/55 border-[#5A1424] text-[#5A1424]'
+                : 'bg-white border-[#E5DACB] text-[#1F1718]'
+            }`}
+          >
+            <Heart className={`w-4 h-4 ${wishlisted ? 'fill-current' : ''}`} />
+          </button>
+          <button
+            type="button"
+            disabled={isBlockedOutOfStock}
+            onClick={() => addToBag(product, selectedSize, selectedColor, quantity, true)}
+            className={`min-h-[44px] px-4 sm:px-5 py-2.5 text-[#FAF7F2] text-xs font-semibold tracking-wider uppercase rounded-md whitespace-nowrap shrink-0 active:scale-[0.98] transition-all ${
+              availability.isPreOrder
+                ? 'bg-[#8B5A12]'
+                : 'bg-[#5A1424] disabled:bg-[#9E8B8E]'
+            }`}
+          >
+            {availability.isPreOrder
+              ? t('preOrderSetCta', { moq: quantity })
+              : isBlockedOutOfStock
+                ? availability.isStockEnded
+                  ? t('stockEndedLabel')
+                  : t('outOfStock')
+                : t('addWholesaleSet', { moq: quantity })}
+          </button>
         </div>
-        <button
-          type="button"
-          disabled={isBlockedOutOfStock}
-          onClick={() => addToBag(product, selectedSize, selectedColor, quantity, true)}
-          className={`min-h-[42px] px-4 py-2 text-[#FAF7F2] text-xs font-semibold tracking-wider uppercase rounded-md whitespace-nowrap shrink-0 ${
-            availability.isPreOrder
-              ? 'bg-[#8B5A12]'
-              : 'bg-[#5A1424] disabled:bg-[#9E8B8E]'
-          }`}
-        >
-          {availability.isPreOrder
-            ? t('preOrderSetCta', { moq: quantity })
-            : isBlockedOutOfStock
-              ? availability.isStockEnded
-                ? t('stockEndedLabel')
-                : t('outOfStock')
-              : t('addWholesaleSet', { moq: quantity })}
-        </button>
       </div>
 
       {/* Lightbox Image Zoom Modal */}

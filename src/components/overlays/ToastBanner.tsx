@@ -7,7 +7,7 @@ export const ToastBanner: React.FC = () => {
   const { toast, dismissToast } = useStore();
 
   return (
-    <div className="fixed bottom-5 right-5 z-50 pointer-events-none max-w-sm w-full px-4 sm:px-0">
+    <div className="fixed bottom-20 md:bottom-5 left-4 right-4 md:left-auto md:right-5 z-50 pointer-events-none md:max-w-sm md:w-full">
       <AnimatePresence>
         {toast && (
           <motion.div

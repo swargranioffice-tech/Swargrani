@@ -103,9 +103,9 @@ export const MarketingBannerSlider: React.FC = () => {
       onFocus={() => setIsPaused(true)}
       onBlur={() => setIsPaused(false)}
     >
-      <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 pt-4 sm:pt-5 pb-3">
+      <div className="max-w-[1440px] mx-auto px-3 sm:px-6 lg:px-10 pt-3 sm:pt-5 pb-2.5 sm:pb-3">
         <div
-          className="relative w-full aspect-[16/8] sm:aspect-[21/7] lg:aspect-[24/7] max-h-[430px] rounded-xl overflow-hidden bg-[#1F1718] border border-[#E5DACB]"
+          className="relative w-full aspect-[16/9] sm:aspect-[21/8] lg:aspect-[24/7] max-h-[430px] rounded-xl overflow-hidden bg-[#1F1718] border border-[#E5DACB]"
           onTouchStart={(e) => {
             touchStartX.current = e.touches[0].clientX;
           }}
@@ -171,14 +171,14 @@ export const MarketingBannerSlider: React.FC = () => {
             </div>
           )}
 
-          {/* Prev / Next Arrows */}
+          {/* Prev / Next Arrows (swipe-native on phones, crisp 44px controls on tablet/desktop) */}
           {slides.length > 1 && (
             <>
               <button
                 type="button"
                 onClick={goPrev}
                 aria-label="Previous marketing image"
-                className="absolute left-3 top-1/2 -translate-y-1/2 z-20 w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-[#FAF7F2]/90 hover:bg-white text-[#1F1718] flex items-center justify-center shadow-sm transition-colors"
+                className="hidden sm:flex absolute left-3 top-1/2 -translate-y-1/2 z-20 w-11 h-11 rounded-full bg-[#FAF7F2]/90 hover:bg-white text-[#1F1718] items-center justify-center shadow-sm active:scale-95 transition-all"
               >
                 <ChevronLeft className="w-5 h-5" />
               </button>
@@ -186,7 +186,7 @@ export const MarketingBannerSlider: React.FC = () => {
                 type="button"
                 onClick={goNext}
                 aria-label="Next marketing image"
-                className="absolute right-3 top-1/2 -translate-y-1/2 z-20 w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-[#FAF7F2]/90 hover:bg-white text-[#1F1718] flex items-center justify-center shadow-sm transition-colors"
+                className="hidden sm:flex absolute right-3 top-1/2 -translate-y-1/2 z-20 w-11 h-11 rounded-full bg-[#FAF7F2]/90 hover:bg-white text-[#1F1718] items-center justify-center shadow-sm active:scale-95 transition-all"
               >
                 <ChevronRight className="w-5 h-5" />
               </button>

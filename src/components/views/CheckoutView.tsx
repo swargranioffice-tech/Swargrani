@@ -707,9 +707,9 @@ export const CheckoutView: React.FC = () => {
   };
 
   return (
-    <section className="py-10 sm:py-14 bg-[#FAF7F2] min-h-[80vh]">
-      <div className="max-w-[1360px] mx-auto px-4 sm:px-6 lg:px-10 space-y-8">
-        <div className="flex flex-wrap items-center justify-between gap-4 pb-5 border-b border-[#E5DACB]">
+    <section className="py-6 sm:py-10 lg:py-14 bg-[#FAF7F2] min-h-[80vh] pb-safe">
+      <div className="max-w-[1360px] mx-auto px-3 sm:px-6 lg:px-10 space-y-6 sm:space-y-8">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-4 sm:pb-5 border-b border-[#E5DACB]">
           <div>
             <button
               type="button"
@@ -719,13 +719,13 @@ export const CheckoutView: React.FC = () => {
               <ArrowLeft className="w-3.5 h-3.5" />
               <span>Continue Shopping</span>
             </button>
-            <h1 className="font-serif text-3xl sm:text-4xl font-semibold text-[#1F1718]">
+            <h1 className="font-serif text-2xl sm:text-3xl lg:text-4xl font-semibold text-[#1F1718]">
               SWARGRANI Secure Checkout
             </h1>
           </div>
 
-          {/* Stepper Indicator */}
-          <div className="flex items-center gap-2 text-xs font-semibold">
+          {/* Swipeable Single-Row Stepper Indicator */}
+          <div className="flex items-center gap-2 text-xs font-semibold overflow-x-auto no-scrollbar pb-0.5">
             {[
               { id: 1, label: '1. Cart' },
               { id: 2, label: '2. Address' },
@@ -736,7 +736,7 @@ export const CheckoutView: React.FC = () => {
                 key={item.id}
                 type="button"
                 onClick={() => setStep(item.id as 1 | 2 | 3 | 4)}
-                className={`px-3 py-1.5 rounded-md border transition-colors ${
+                className={`min-h-[40px] px-3 py-1.5 rounded-md border whitespace-nowrap shrink-0 transition-colors ${
                   step === item.id
                     ? 'bg-[#5A1424] text-[#FAF7F2] border-[#5A1424]'
                     : step > item.id
@@ -750,12 +750,12 @@ export const CheckoutView: React.FC = () => {
           </div>
         </div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
           {/* Left Multi-Step Flow */}
           <div className="lg:col-span-8 space-y-6">
             {/* STEP 1: Review Wholesale Lots & Quantities */}
             {step === 1 && (
-              <div className="p-6 rounded-xl border border-[#E5DACB] bg-[#FAF7F2] space-y-5">
+              <div className="p-4 sm:p-6 rounded-xl border border-[#E5DACB] bg-[#FAF7F2] space-y-5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <h2 className="font-serif text-2xl font-semibold text-[#1F1718]">
                     Step 1: Review Wholesale Lots &amp; Quantities
@@ -780,7 +780,7 @@ export const CheckoutView: React.FC = () => {
                     const packSize = getCartItemPackSize(item);
                     const setCount = getWholesaleSetCount(item.quantity, packSize);
                     return (
-                      <div key={item.cartItemId} className="py-4 flex gap-4 items-center">
+                      <div key={item.cartItemId} className="py-4 flex flex-wrap sm:flex-nowrap gap-3 sm:gap-4 items-start sm:items-center">
                         <div className="w-16 h-20 rounded-md overflow-hidden bg-[#F3EDE2] shrink-0">
                           <ResilientImage
                             src={item.productImage}
@@ -789,36 +789,46 @@ export const CheckoutView: React.FC = () => {
                           />
                         </div>
                         <div className="flex-1 min-w-0">
-                          <p className="font-serif text-lg font-semibold text-[#1F1718]">
+                          <p className="font-serif text-base sm:text-lg font-semibold text-[#1F1718] leading-snug">
                             {item.productName}
                           </p>
-                          <p className="text-xs text-[#6B5D5F]">
+                          <p className="text-xs text-[#6B5D5F] mt-0.5">
                             SKU: {item.sku} · Size: {item.selectedSize} · Colour:{' '}
                             {item.selectedColorName} · {t('minOrderLabel', { moq })}
                           </p>
-                          <div className="mt-2 inline-flex items-center border border-[#E5DACB] rounded-md bg-white">
-                            <button
-                              type="button"
-                              aria-label={`Remove ${packSize} pieces`}
-                              onClick={() => updateBagQuantity(item.cartItemId, -1)}
-                              className="w-8 h-8 flex items-center justify-center hover:bg-[#F3EDE2]"
-                            >
-                              <Minus className="w-3 h-3" />
-                            </button>
-                            <span className="px-3 text-xs font-semibold tabular-nums">
-                              {t('bagSetsSummary', { pcs: item.quantity, sets: setCount })}
-                            </span>
-                            <button
-                              type="button"
-                              aria-label={`Add ${packSize} pieces`}
-                              onClick={() => updateBagQuantity(item.cartItemId, 1)}
-                              className="w-8 h-8 flex items-center justify-center hover:bg-[#F3EDE2]"
-                            >
-                              <Plus className="w-3 h-3" />
-                            </button>
+                          <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2">
+                            <div className="inline-flex items-center border border-[#E5DACB] rounded-md bg-white">
+                              <button
+                                type="button"
+                                aria-label={`Remove ${packSize} pieces`}
+                                onClick={() => updateBagQuantity(item.cartItemId, -1)}
+                                className="w-10 h-10 flex items-center justify-center hover:bg-[#F3EDE2] active:bg-[#E9DFD0]"
+                              >
+                                <Minus className="w-3.5 h-3.5" />
+                              </button>
+                              <span className="px-3 text-xs font-semibold tabular-nums">
+                                {t('bagSetsSummary', { pcs: item.quantity, sets: setCount })}
+                              </span>
+                              <button
+                                type="button"
+                                aria-label={`Add ${packSize} pieces`}
+                                onClick={() => updateBagQuantity(item.cartItemId, 1)}
+                                className="w-10 h-10 flex items-center justify-center hover:bg-[#F3EDE2] active:bg-[#E9DFD0]"
+                              >
+                                <Plus className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                            <div className="sm:hidden text-right tabular-nums">
+                              <p className="text-sm font-semibold text-[#1F1718]">
+                                {formatInr(item.unitPrice * item.quantity)}
+                              </p>
+                              <p className="text-[11px] text-[#6B5D5F]">
+                                {formatInr(item.unitPrice)} {t('perPieceRate')}
+                              </p>
+                            </div>
                           </div>
                         </div>
-                        <div className="text-right tabular-nums">
+                        <div className="hidden sm:block text-right tabular-nums shrink-0">
                           <p className="font-semibold text-[#1F1718]">
                             {formatInr(item.unitPrice * item.quantity)}
                           </p>
