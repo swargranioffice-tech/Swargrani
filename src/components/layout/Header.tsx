@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
-import { Heart, Menu, Search, ShoppingBag, User, X } from 'lucide-react';
+import { Globe, Heart, Menu, Search, ShoppingBag, User, X } from 'lucide-react';
+import { useLanguage } from '../../context/LanguageContext';
 import { useStore } from '../../context/StoreContext';
-import { CategorySlug } from '../../types/store';
+import { AppLanguage, SUPPORTED_LANGUAGES } from '../../data/translations';
 import { PWAInstallButton } from '../pwa/PWAInstallComponents';
 
 export const Header: React.FC = () => {
@@ -9,7 +10,7 @@ export const Header: React.FC = () => {
   const {
     activeView,
     navigateToHome,
-    navigateToCategory,
+    navigateToWholesaleInfo,
     navigateToBlogs,
     navigateToAbout,
     navigateToContact,
@@ -23,52 +24,41 @@ export const Header: React.FC = () => {
     setAccountOpen,
     setMobileMenuOpen,
   } = useStore();
-
-  const isCategoryActive = (slug: CategorySlug) =>
-    activeView.type === 'category' && activeView.slug === slug;
+  const { lang, setLang, t } = useLanguage();
 
   const navItems: Array<{
+    id: string;
     label: string;
     active: boolean;
     onClick: () => void;
   }> = [
     {
-      label: 'Home',
-      active: activeView.type === 'home',
+      id: 'products',
+      label: t('navProducts'),
+      active: activeView.type === 'home' || activeView.type === 'category',
       onClick: navigateToHome,
     },
     {
-      label: 'Stitched Suits',
-      active: isCategoryActive('stitched-suits'),
-      onClick: () => navigateToCategory('stitched-suits'),
+      id: 'wholesale-info',
+      label: t('navWholesaleInfo'),
+      active: activeView.type === 'wholesaleInfo',
+      onClick: navigateToWholesaleInfo,
     },
     {
-      label: 'Unstitched Suits',
-      active: isCategoryActive('unstitched-suits'),
-      onClick: () => navigateToCategory('unstitched-suits'),
-    },
-    {
-      label: 'Indo-Western',
-      active: isCategoryActive('indo-western'),
-      onClick: () => navigateToCategory('indo-western'),
-    },
-    {
-      label: 'New Arrivals',
-      active: isCategoryActive('new-arrivals'),
-      onClick: () => navigateToCategory('new-arrivals'),
-    },
-    {
-      label: 'Journal',
-      active: activeView.type === 'blogs' || activeView.type === 'blogDetail',
-      onClick: navigateToBlogs,
-    },
-    {
-      label: 'About Us',
+      id: 'about',
+      label: t('navAbout'),
       active: activeView.type === 'about',
       onClick: navigateToAbout,
     },
     {
-      label: 'Contact Us',
+      id: 'journal',
+      label: t('navJournal'),
+      active: activeView.type === 'blogs' || activeView.type === 'blogDetail',
+      onClick: navigateToBlogs,
+    },
+    {
+      id: 'contact',
+      label: t('navContact'),
       active: activeView.type === 'contact',
       onClick: navigateToContact,
     },
@@ -76,11 +66,11 @@ export const Header: React.FC = () => {
 
   return (
     <header className="sticky top-0 z-40 w-full bg-[#FAF7F2]/95 backdrop-blur-md border-b border-[#E5DACB]">
-      {/* 1. Announcement Bar */}
+      {/* 1. Wholesale-Only Announcement Bar */}
       {showAnnouncement && storeSettings.announcementEnabled && (
         <div className="bg-[#5A1424] text-[#FAF7F2] px-4 py-1.5 text-center relative flex items-center justify-center min-h-[34px]">
-          <p className="text-[12px] tracking-[0.06em] font-medium pr-8 truncate">
-            {storeSettings.announcementText}
+          <p className="text-[12px] tracking-[0.04em] font-medium pr-8 truncate">
+            {t('announcementWholesale')}
           </p>
           <button
             type="button"
@@ -93,15 +83,15 @@ export const Header: React.FC = () => {
         </div>
       )}
 
-      {/* 2. Navigation Bar */}
-      <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 h-16 flex items-center justify-between gap-4 lg:gap-8">
+      {/* 2. Clean 3-Zone Navigation Bar */}
+      <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 h-16 flex items-center justify-between gap-3 lg:gap-6">
         {/* Left: Mobile Menu + Brand Wordmark */}
-        <div className="flex items-center gap-3 shrink-0">
+        <div className="flex items-center gap-2.5 shrink-0">
           <button
             type="button"
             onClick={() => setMobileMenuOpen(true)}
             aria-label="Open navigation menu"
-            className="xl:hidden inline-flex items-center justify-center w-11 h-11 -ml-2 text-[#1F1718] hover:text-[#5A1424] transition-colors"
+            className="lg:hidden inline-flex items-center justify-center w-10 h-10 -ml-1.5 text-[#1F1718] hover:text-[#5A1424] transition-colors"
           >
             <Menu className="w-5 h-5" />
           </button>
@@ -109,23 +99,28 @@ export const Header: React.FC = () => {
           <button
             type="button"
             onClick={navigateToHome}
-            className="font-serif text-2xl sm:text-[28px] font-semibold tracking-[0.14em] text-[#5A1424] whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5A1424] rounded-sm"
+            className="flex items-baseline gap-2 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5A1424] rounded-sm"
           >
-            {storeSettings.brandName}
+            <span className="font-serif text-xl sm:text-[26px] font-semibold tracking-[0.14em] text-[#5A1424]">
+              {storeSettings.brandName}
+            </span>
+            <span className="hidden sm:inline text-[10px] font-semibold tracking-[0.16em] uppercase text-[#8B6B32]">
+              B2B
+            </span>
           </button>
         </div>
 
-        {/* Center: Primary Navigation Links */}
+        {/* Center: 5 Single-Line Dedicated Page Links */}
         <nav
           aria-label="Primary navigation"
-          className="hidden xl:flex items-center justify-center gap-6 2xl:gap-7"
+          className="hidden lg:flex items-center justify-center gap-6 xl:gap-8"
         >
           {navItems.map((item) => (
             <button
-              key={item.label}
+              key={item.id}
               type="button"
               onClick={item.onClick}
-              className={`relative py-1.5 text-[13px] font-medium tracking-[0.03em] whitespace-nowrap shrink-0 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5A1424] rounded-sm ${
+              className={`relative py-1.5 text-[13px] font-medium tracking-[0.02em] whitespace-nowrap shrink-0 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5A1424] rounded-sm ${
                 item.active ? 'text-[#5A1424]' : 'text-[#3B2E30] hover:text-[#5A1424]'
               }`}
             >
@@ -140,15 +135,33 @@ export const Header: React.FC = () => {
           ))}
         </nav>
 
-        {/* Right: Utility Actions */}
-        <div className="flex items-center gap-1 sm:gap-2 shrink-0">
+        {/* Right: 4-Language Switcher + Utility Actions */}
+        <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
+          {/* 4-Language Switcher (EN / हिन्दी / বাংলা / ગુજરાતી) */}
+          <label className="inline-flex items-center gap-1 h-9 px-2 rounded-md border border-[#E5DACB] bg-white text-[#1F1718] hover:border-[#5A1424] transition-colors shrink-0">
+            <Globe className="w-3.5 h-3.5 text-[#5A1424] shrink-0" aria-hidden="true" />
+            <span className="sr-only">{t('languageLabel')}</span>
+            <select
+              value={lang}
+              onChange={(e) => setLang(e.target.value as AppLanguage)}
+              aria-label={t('languageLabel')}
+              className="bg-transparent text-xs font-semibold text-[#1F1718] focus:outline-none cursor-pointer pr-0.5"
+            >
+              {SUPPORTED_LANGUAGES.map((item) => (
+                <option key={item.code} value={item.code}>
+                  {item.nativeLabel}
+                </option>
+              ))}
+            </select>
+          </label>
+
           <PWAInstallButton variant="header" />
 
           <button
             type="button"
             onClick={() => setSearchOpen(true)}
-            aria-label="Search ensembles"
-            className="inline-flex items-center justify-center w-10 h-10 sm:w-11 sm:h-11 rounded-full text-[#1F1718] hover:text-[#5A1424] hover:bg-[#F3EDE2] transition-colors"
+            aria-label="Search wholesale catalogue"
+            className="inline-flex items-center justify-center w-9 h-9 sm:w-10 sm:h-10 rounded-full text-[#1F1718] hover:text-[#5A1424] hover:bg-[#F3EDE2] transition-colors"
           >
             <Search className="w-[18px] h-[18px]" />
           </button>
@@ -157,7 +170,7 @@ export const Header: React.FC = () => {
             type="button"
             onClick={() => setAccountOpen(true)}
             aria-label={userProfile.isSignedIn ? `Account: ${userProfile.name}` : 'Open account'}
-            className="inline-flex items-center justify-center w-10 h-10 sm:w-11 sm:h-11 rounded-full text-[#1F1718] hover:text-[#5A1424] hover:bg-[#F3EDE2] transition-colors relative"
+            className="inline-flex items-center justify-center w-9 h-9 sm:w-10 sm:h-10 rounded-full text-[#1F1718] hover:text-[#5A1424] hover:bg-[#F3EDE2] transition-colors relative"
           >
             <User className="w-[18px] h-[18px]" />
             {userProfile.isSignedIn && (
@@ -172,11 +185,11 @@ export const Header: React.FC = () => {
             type="button"
             onClick={() => setWishlistOpen(true)}
             aria-label={`Open wishlist (${wishlist.length} items)`}
-            className="inline-flex items-center justify-center w-10 h-10 sm:w-11 sm:h-11 rounded-full text-[#1F1718] hover:text-[#5A1424] hover:bg-[#F3EDE2] transition-colors relative"
+            className="hidden sm:inline-flex items-center justify-center w-9 h-9 sm:w-10 sm:h-10 rounded-full text-[#1F1718] hover:text-[#5A1424] hover:bg-[#F3EDE2] transition-colors relative"
           >
             <Heart className="w-[18px] h-[18px]" />
             {wishlist.length > 0 && (
-              <span className="absolute top-1.5 right-1 min-w-[17px] h-[17px] px-1 rounded-full bg-[#EBD2D4] text-[#5A1424] text-[10px] font-semibold tabular-nums flex items-center justify-center">
+              <span className="absolute top-1 right-0.5 min-w-[17px] h-[17px] px-1 rounded-full bg-[#EBD2D4] text-[#5A1424] text-[10px] font-semibold tabular-nums flex items-center justify-center">
                 {wishlist.length}
               </span>
             )}
@@ -185,12 +198,12 @@ export const Header: React.FC = () => {
           <button
             type="button"
             onClick={() => setBagOpen(true)}
-            aria-label={`Open shopping bag (${bagCount} items)`}
-            className="inline-flex items-center justify-center w-10 h-10 sm:w-11 sm:h-11 rounded-full text-[#1F1718] hover:text-[#5A1424] hover:bg-[#F3EDE2] transition-colors relative"
+            aria-label={`Open wholesale bag (${bagCount} pcs)`}
+            className="inline-flex items-center justify-center w-9 h-9 sm:w-10 sm:h-10 rounded-full text-[#1F1718] hover:text-[#5A1424] hover:bg-[#F3EDE2] transition-colors relative"
           >
             <ShoppingBag className="w-[18px] h-[18px]" />
             {bagCount > 0 && (
-              <span className="absolute top-1.5 right-1 min-w-[17px] h-[17px] px-1 rounded-full bg-[#5A1424] text-[#FAF7F2] text-[10px] font-semibold tabular-nums flex items-center justify-center">
+              <span className="absolute top-1 right-0.5 min-w-[17px] h-[17px] px-1 rounded-full bg-[#5A1424] text-[#FAF7F2] text-[10px] font-semibold tabular-nums flex items-center justify-center">
                 {bagCount}
               </span>
             )}

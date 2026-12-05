@@ -22,7 +22,14 @@ import {
   updatePassword,
   updateProfile,
 } from 'firebase/auth';
-import { SEED_BLOGS, SEED_PRODUCTS } from '../data/seedCatalog';
+import { SEED_BLOGS } from '../data/seedCatalog';
+import {
+  getCartItemMoq,
+  getCartItemPackSize,
+  getProductMoq,
+  getProductPackSize,
+  normalizeWholesaleQuantity,
+} from '../utils/wholesale';
 import { auth, googleProvider, testFirestoreConnection } from '../lib/firebase';
 import { firestoreService } from '../services/firestoreService';
 import {
@@ -96,6 +103,7 @@ interface StoreContextValue {
   navigateToProduct: (slug: string) => void;
   navigateToBlogs: () => void;
   navigateToBlogPost: (slug: string) => void;
+  navigateToWholesaleInfo: () => void;
   navigateToAbout: () => void;
   navigateToContact: () => void;
   navigateToAuth: (initialTab?: 'login' | 'register') => void;
@@ -307,6 +315,8 @@ function getCanonicalPathForView(view: ActiveView): string {
   switch (view.type) {
     case 'home':
       return '/';
+    case 'wholesaleInfo':
+      return '/wholesale-info';
     case 'about':
       return '/about';
     case 'contact':
@@ -340,6 +350,7 @@ function getInitialViewFromLocation(): ActiveView {
   if (p === '/') return { type: 'home' };
   if (p === '/admin/login') return { type: 'adminLogin' };
   if (p === '/admin') return { type: 'admin' };
+  if (p === '/wholesale-info' || p === '/wholesale') return { type: 'wholesaleInfo' };
   if (p === '/about') return { type: 'about' };
   if (p === '/contact') return { type: 'contact' };
   if (p === '/auth' || p === '/login') return { type: 'auth' };
@@ -383,7 +394,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const [authReady, setAuthReady] = useState(false);
   const [productsLoading, setProductsLoading] = useState(true);
   const [isUsingSeedFallback, setIsUsingSeedFallback] = useState(false);
-  const [products, setProducts] = useState<Product[]>(SEED_PRODUCTS);
+  const [products, setProducts] = useState<Product[]>([]);
   const [blogs, setBlogs] = useState<BlogPost[]>(SEED_BLOGS);
   const [seoStatus, setSeoStatus] = useState<SeoStatusRecord>(DEFAULT_SEO_STATUS);
   const [inventoryVariants, setInventoryVariants] = useState<InventoryVariant[]>([]);
@@ -411,7 +422,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const [wishlistIds, setWishlistIds] = useState<string[]>(() => {
     try {
       const raw = localStorage.getItem(WISHLIST_STORAGE_KEY);
-      return raw ? (JSON.parse(raw) as string[]) : ['swg-001', 'swg-002'];
+      return raw ? (JSON.parse(raw) as string[]) : [];
     } catch {
       return [];
     }
@@ -534,23 +545,12 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         providerIds,
       }));
       setAuthReady(true);
-
-      if (adminDetail.isAdmin) {
-        try {
-          const result = await firestoreService.seedCatalogIfEmpty();
-          if (result.seeded) {
-            showToast(`Initialized Firestore catalog with ${result.count} boutique ensembles.`, 'success');
-          }
-        } catch (err) {
-          console.error('Seed check skipped:', err);
-        }
-      }
     });
 
     return () => unsub();
   }, [showToast]);
 
-  // Real-time Products & Inventory Subscriptions
+  // Real-time Products & Inventory Subscriptions (strictly live Firestore — no fake seed fallback)
   useEffect(() => {
     if (!authReady) return;
 
@@ -558,27 +558,17 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     if (userProfile.isAdmin) {
       unsubProducts = firestoreService.subscribeAllProductsAdmin(
         (items) => {
-          if (items.length > 0) {
-            setProducts(items);
-            setIsUsingSeedFallback(false);
-          } else {
-            setProducts(SEED_PRODUCTS);
-            setIsUsingSeedFallback(true);
-          }
+          setProducts(items);
+          setIsUsingSeedFallback(false);
           setProductsLoading(false);
         },
         () => setProductsLoading(false)
       );
     } else {
       unsubProducts = firestoreService.subscribePublishedProducts(
-        (items, fromEmptyDb) => {
-          if (fromEmptyDb) {
-            setProducts(SEED_PRODUCTS);
-            setIsUsingSeedFallback(true);
-          } else {
-            setProducts(items);
-            setIsUsingSeedFallback(false);
-          }
+        (items) => {
+          setProducts(items);
+          setIsUsingSeedFallback(false);
           setProductsLoading(false);
         },
         () => setProductsLoading(false)
@@ -910,6 +900,14 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     scrollToTop();
   }, []);
 
+  const navigateToWholesaleInfo = useCallback(() => {
+    const next: ActiveView = { type: 'wholesaleInfo' };
+    setActiveView(next);
+    syncBrowserPath(getCanonicalPathForView(next));
+    closeOverlays();
+    scrollToTop();
+  }, []);
+
   const navigateToAbout = useCallback(() => {
     const next: ActiveView = { type: 'about' };
     setActiveView(next);
@@ -1019,15 +1017,19 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       product: Product,
       size: string,
       color: ProductColor,
-      quantity = 1,
+      quantity?: number,
       openDrawer = true
     ) => {
+      const moq = getProductMoq(product);
+      const packSize = getProductPackSize(product);
+      const requested = typeof quantity === 'number' && quantity > 0 ? quantity : moq;
+      const addQty = normalizeWholesaleQuantity(requested, moq, packSize);
       const cartItemId = makeCartItemId(product.id, size, color.name);
       const itemImage = color.image || product.images[0] || '';
 
       setBag((prev) => {
         const existing = prev.find((i) => i.cartItemId === cartItemId);
-        const nextQty = Math.min(20, (existing?.quantity ?? 0) + quantity);
+        const nextQty = Math.min(1000, Math.max(moq, (existing?.quantity ?? 0) + addQty));
         const updatedItem: CartItem = {
           cartItemId,
           productId: product.id,
@@ -1042,6 +1044,8 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           unitPrice: product.discountPrice,
           originalPrice: product.price,
           quantity: nextQty,
+          minOrderQty: moq,
+          packSize,
           availableSizes: product.sizes,
           availableColors: product.colors,
         };
@@ -1056,7 +1060,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         return [...prev, updatedItem];
       });
 
-      showToast(`${product.name} added to your shopping bag.`, 'success');
+      showToast(`${product.name} (${addQty} pcs wholesale set) added to your bag.`, 'success');
       if (openDrawer) setBagOpen(true);
     },
     [userProfile.isSignedIn, userProfile.uid, isUserVerified, showToast]
@@ -1067,14 +1071,19 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       setBag((prev) => {
         const target = prev.find((i) => i.cartItemId === cartItemId);
         if (!target) return prev;
-        const nextQty = target.quantity + delta;
-        if (nextQty <= 0) {
+        const moq = getCartItemMoq(target);
+        const pack = getCartItemPackSize(target);
+        // Step by wholesale pack size if caller passed +1 / -1
+        const stepDelta =
+          Math.abs(delta) === 1 ? (delta > 0 ? pack : -pack) : delta;
+        const nextQty = target.quantity + stepDelta;
+        if (nextQty < moq) {
           if (userProfile.isSignedIn && userProfile.uid && isUserVerified) {
             firestoreService.removeCartItem(userProfile.uid, cartItemId).catch(() => {});
           }
           return prev.filter((i) => i.cartItemId !== cartItemId);
         }
-        const updated = { ...target, quantity: Math.min(20, nextQty) };
+        const updated = { ...target, quantity: Math.min(1000, nextQty), minOrderQty: moq, packSize: pack };
         if (userProfile.isSignedIn && userProfile.uid && isUserVerified) {
           firestoreService.upsertCartItem(userProfile.uid, updated).catch(() => {});
         }
@@ -1092,6 +1101,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         const newId = makeCartItemId(current.productId, newSize, newColor.name);
         if (newId === cartItemId) return prev;
 
+        const moq = getCartItemMoq(current);
         const existingTarget = prev.find((i) => i.cartItemId === newId);
         const updatedItem: CartItem = {
           ...current,
@@ -1100,7 +1110,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           selectedColorName: newColor.name,
           selectedColorHex: newColor.hex,
           productImage: newColor.image || current.productImage,
-          quantity: Math.min(20, current.quantity + (existingTarget?.quantity ?? 0)),
+          quantity: Math.min(1000, Math.max(moq, current.quantity + (existingTarget?.quantity ?? 0))),
         };
 
         if (userProfile.isSignedIn && userProfile.uid && isUserVerified) {
@@ -1111,7 +1121,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         const withoutOld = prev.filter((i) => i.cartItemId !== cartItemId && i.cartItemId !== newId);
         return [...withoutOld, updatedItem];
       });
-      showToast('Updated item size & colour in your bag.', 'info');
+      showToast('Updated wholesale lot size & colour in your bag.', 'info');
     },
     [userProfile.isSignedIn, userProfile.uid, isUserVerified, showToast]
   );
@@ -1557,6 +1567,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     navigateToProduct,
     navigateToBlogs,
     navigateToBlogPost,
+    navigateToWholesaleInfo,
     navigateToAbout,
     navigateToContact,
     navigateToAuth,

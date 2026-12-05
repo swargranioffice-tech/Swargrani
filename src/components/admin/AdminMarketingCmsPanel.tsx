@@ -11,11 +11,13 @@ import {
   Sparkles,
   Tag,
   Trash2,
+  Upload,
   X,
 } from 'lucide-react';
-import { IMAGES, formatInr } from '../../data/seedCatalog';
+import { formatInr } from '../../data/seedCatalog';
 import { useStore } from '../../context/StoreContext';
 import { adminService } from '../../services/adminService';
+import { mediaUploadService } from '../../services/mediaUploadService';
 import {
   BannerItem,
   Coupon,
@@ -43,14 +45,6 @@ const CATEGORY_OPTIONS = [
   { value: 'casual-wear', label: 'Casual Wear' },
 ];
 
-const HERO_IMAGE_PRESETS = [
-  { label: 'Hero Maroon Zardozi Cape', url: IMAGES.heroMaroonCape },
-  { label: 'Hero Blush Anarkali', url: IMAGES.festiveChampagneAnarkali },
-  { label: 'Hero Ivory Couture Jacket', url: IMAGES.designerIvoryJacket },
-  { label: 'Hero Wedding Fusion', url: IMAGES.weddingIndoWestern },
-  { label: 'Unstitched Banarasi Flatlay', url: IMAGES.unstitchedFlatlay },
-];
-
 function toDateInput(ms?: number): string {
   if (!ms) return '';
   return new Date(ms).toISOString().slice(0, 10);
@@ -71,6 +65,8 @@ export const AdminMarketingCmsPanel: React.FC<{
   // --- Banner Editor States ---
   const [editingBanner, setEditingBanner] = useState<BannerItem | null>(null);
   const [savingBanner, setSavingBanner] = useState(false);
+  const [uploadingBanners, setUploadingBanners] = useState(false);
+  const [uploadingSingleBanner, setUploadingSingleBanner] = useState(false);
 
   // --- Storefront Homepage Section Toggle States ---
   const [cmsSettings, setCmsSettings] = useState<StoreSettings>(storeSettings);
@@ -131,32 +127,110 @@ export const AdminMarketingCmsPanel: React.FC<{
   const openBlankBanner = () => {
     setEditingBanner({
       id: `bnr_${Date.now()}`,
-      title: 'Elegance in Every Thread',
-      subtitle: 'Discover Beautiful Indo-Western Fashion Designed to Celebrate Your Style.',
-      ctaText: 'SHOP FESTIVE COLLECTION',
+      title: `Marketing Slide ${banners.length + 1}`,
+      subtitle: '',
+      ctaText: 'View',
       destinationType: 'category',
-      destinationValue: 'festive-collection',
-      imageUrl: IMAGES.heroMaroonCape,
+      destinationValue: '',
+      imageUrl: '',
       placement: 'hero',
       sortOrder: banners.length + 1,
       active: true,
     });
   };
 
+  const handleMultiBannerUpload = async (files: FileList | null) => {
+    if (!files || files.length === 0) return;
+    setUploadingBanners(true);
+    let uploadedCount = 0;
+    try {
+      const startOrder =
+        banners.length > 0 ? Math.max(...banners.map((b) => b.sortOrder || 0)) + 1 : 1;
+      for (let idx = 0; idx < files.length; idx++) {
+        const file = files[idx];
+        const uploadRes = await mediaUploadService.uploadRealMediaFile(file);
+        if (!uploadRes.ok || !uploadRes.url) {
+          throw new Error(uploadRes.message || `Failed to upload ${file.name}`);
+        }
+        const cleanTitle =
+          file.name
+            .replace(/\.[^.]+$/, '')
+            .replace(/[_-]+/g, ' ')
+            .trim()
+            .slice(0, 120) || `Marketing Slide ${startOrder + idx}`;
+        const safeTitle = cleanTitle.length >= 2 ? cleanTitle : `Marketing Slide ${startOrder + idx}`;
+        const bannerItem: BannerItem = {
+          id: `bnr_${Date.now()}_${idx}`,
+          title: safeTitle,
+          subtitle: '',
+          ctaText: 'View',
+          destinationType: 'category',
+          destinationValue: '',
+          imageUrl: uploadRes.url,
+          placement: 'hero',
+          sortOrder: startOrder + idx,
+          active: true,
+        };
+        await adminService.upsertBanner(bannerItem);
+        uploadedCount += 1;
+      }
+      await logAdminActivity({
+        action: 'Uploaded Marketing Banners',
+        module: 'Banners & CMS',
+        relatedLabel: `${uploadedCount} marketing image(s) added to auto-slider`,
+      });
+      showToast(
+        `${uploadedCount} marketing image${uploadedCount > 1 ? 's' : ''} uploaded and live in the auto-slider!`,
+        'success'
+      );
+    } catch (err) {
+      showToast(
+        err instanceof Error ? err.message : 'Failed to upload marketing image(s).',
+        'error'
+      );
+    } finally {
+      setUploadingBanners(false);
+    }
+  };
+
+  const handleSingleBannerFileUpload = async (file: File | undefined) => {
+    if (!file || !editingBanner) return;
+    setUploadingSingleBanner(true);
+    try {
+      const uploadRes = await mediaUploadService.uploadRealMediaFile(file);
+      if (!uploadRes.ok || !uploadRes.url) {
+        throw new Error(uploadRes.message || 'Failed to upload image.');
+      }
+      setEditingBanner({ ...editingBanner, imageUrl: uploadRes.url });
+      showToast('Marketing banner image uploaded.', 'success');
+    } catch (err) {
+      showToast(
+        err instanceof Error ? err.message : 'Failed to upload image.',
+        'error'
+      );
+    } finally {
+      setUploadingSingleBanner(false);
+    }
+  };
+
   const handleSaveBanner = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingBanner || !editingBanner.title.trim()) return;
+    if (!editingBanner.imageUrl.trim()) {
+      showToast('Please upload a real marketing image first.', 'error');
+      return;
+    }
     setSavingBanner(true);
     try {
       await adminService.upsertBanner(editingBanner);
       await logAdminActivity({
-        action: 'Saved Homepage Banner',
+        action: 'Saved Marketing Banner',
         module: 'Banners & CMS',
         relatedId: editingBanner.id,
         relatedLabel: editingBanner.title,
         updatedValue: `${editingBanner.placement} · Active: ${editingBanner.active}`,
       });
-      showToast('Banner published to Homepage CMS.', 'success');
+      showToast('Marketing banner saved to auto-slider.', 'success');
       setEditingBanner(null);
     } catch {
       showToast('Failed to save banner.', 'error');
@@ -578,29 +652,56 @@ export const AdminMarketingCmsPanel: React.FC<{
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <h3 className="font-serif text-2xl font-semibold text-[#1F1718]">
-              Hero &amp; Promotional Banners
+              Page 1 Auto-Slide Marketing Banners
             </h3>
             <p className="text-xs text-[#6B5D5F]">
-              Scheduled hero slides and promotional strips reflect immediately on the SWARGRANI homepage.
+              Upload multiple marketing images at once — they automatically slide at the top of Page 1.
             </p>
           </div>
-          <button
-            type="button"
-            onClick={openBlankBanner}
-            className="inline-flex items-center gap-2 min-h-[40px] px-5 py-2 bg-[#5A1424] text-[#FAF7F2] text-xs font-semibold uppercase tracking-wider rounded-md"
-          >
-            <Plus className="w-4 h-4" />
-            <span>Add Banner</span>
-          </button>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <label className="inline-flex items-center gap-2 min-h-[40px] px-5 py-2 bg-[#5A1424] hover:bg-[#440D19] text-[#FAF7F2] text-xs font-semibold uppercase tracking-wider rounded-md cursor-pointer transition-colors">
+              {uploadingBanners ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : (
+                <Upload className="w-4 h-4" />
+              )}
+              <span>
+                {uploadingBanners ? 'Uploading Images...' : 'Upload Multiple Images'}
+              </span>
+              <input
+                type="file"
+                multiple
+                accept="image/jpeg,image/png,image/webp"
+                disabled={uploadingBanners}
+                onChange={(e) => {
+                  handleMultiBannerUpload(e.target.files);
+                  e.target.value = '';
+                }}
+                className="sr-only"
+              />
+            </label>
+
+            <button
+              type="button"
+              onClick={openBlankBanner}
+              className="inline-flex items-center gap-2 min-h-[40px] px-4 py-2 border border-[#5A1424] text-[#5A1424] hover:bg-[#F3EDE2] text-xs font-semibold uppercase tracking-wider rounded-md"
+            >
+              <Plus className="w-4 h-4" />
+              <span>Add Custom Slide</span>
+            </button>
+          </div>
         </div>
 
         {banners.length === 0 ? (
-          <div className="bg-white border border-[#E5DACB] rounded-xl p-8 text-center text-xs text-[#6B5D5F] space-y-2">
+          <div className="bg-white border border-dashed border-[#C8A464] rounded-xl p-8 text-center text-xs text-[#6B5D5F] space-y-2">
             <ImageIcon className="w-8 h-8 mx-auto text-[#C8A464]" />
             <p className="font-semibold text-[#1F1718]">
-              Default Phase 1 Editorial Hero is currently displayed
+              No marketing banner images uploaded yet
             </p>
-            <p>Add a custom hero or festive promo banner here to override or rotate homepage visuals.</p>
+            <p>
+              Click &ldquo;Upload Multiple Images&rdquo; above to add 2 or more banners — they will
+              auto-slide smoothly on Page 1.
+            </p>
           </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -900,32 +1001,49 @@ export const AdminMarketingCmsPanel: React.FC<{
               </div>
 
               <div className="space-y-2">
-                <label className="font-semibold">Banner Photography URL or Preset</label>
-                <select
-                  value=""
-                  onChange={(e) => {
-                    if (e.target.value) {
-                      setEditingBanner({ ...editingBanner, imageUrl: e.target.value });
-                    }
-                  }}
-                  className="w-full min-h-[38px] px-3 bg-white border border-[#E5DACB] rounded-md"
-                >
-                  <option value="">Choose Atelier Preset...</option>
-                  {HERO_IMAGE_PRESETS.map((p) => (
-                    <option key={p.url} value={p.url}>
-                      {p.label}
-                    </option>
-                  ))}
-                </select>
+                <label className="font-semibold">Upload Real Marketing Image (JPG / PNG / WebP) *</label>
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <label className="inline-flex items-center gap-2 px-4 py-2 rounded-md bg-[#5A1424] text-[#FAF7F2] text-xs font-semibold cursor-pointer">
+                    {uploadingSingleBanner ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <Upload className="w-3.5 h-3.5" />
+                    )}
+                    <span>{uploadingSingleBanner ? 'Uploading...' : 'Choose Image File'}</span>
+                    <input
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp"
+                      disabled={uploadingSingleBanner}
+                      onChange={(e) => {
+                        handleSingleBannerFileUpload(e.target.files?.[0]);
+                        e.target.value = '';
+                      }}
+                      className="sr-only"
+                    />
+                  </label>
+                  <span className="text-[11px] text-[#6B5D5F]">
+                    Recommended wide banner (e.g. 1600×520 px)
+                  </span>
+                </div>
                 <input
-                  type="url"
+                  type="text"
                   required
                   value={editingBanner.imageUrl}
                   onChange={(e) =>
                     setEditingBanner({ ...editingBanner, imageUrl: e.target.value })
                   }
+                  placeholder="/uploads/... or https://..."
                   className="w-full min-h-[38px] px-3 bg-white border border-[#E5DACB] rounded-md"
                 />
+                {editingBanner.imageUrl && (
+                  <div className="h-28 rounded-md overflow-hidden border border-[#E5DACB] bg-[#F3EDE2]">
+                    <img
+                      src={editingBanner.imageUrl}
+                      alt="Banner preview"
+                      className="w-full h-full object-cover"
+                    />
+                  </div>
+                )}
               </div>
 
               <div className="grid grid-cols-2 gap-3">

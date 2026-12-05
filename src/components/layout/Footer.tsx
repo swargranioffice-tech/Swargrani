@@ -1,11 +1,13 @@
 import React from 'react';
-import { Instagram, Mail, MapPin, Phone, Globe } from 'lucide-react';
+import { Globe, Instagram, Mail, MapPin, Phone } from 'lucide-react';
+import { useLanguage } from '../../context/LanguageContext';
 import { useStore } from '../../context/StoreContext';
 import { PWAInstallButton } from '../pwa/PWAInstallComponents';
 
 export const Footer: React.FC = () => {
   const {
     navigateToHome,
+    navigateToWholesaleInfo,
     navigateToCategory,
     navigateToBlogs,
     navigateToAbout,
@@ -18,12 +20,13 @@ export const Footer: React.FC = () => {
     setActivePolicy,
     showToast,
   } = useStore();
+  const { t } = useLanguage();
 
   const currentYear = new Date().getFullYear();
 
   return (
     <footer className="bg-[#230B12] text-[#FAF7F2] border-t border-[#3E1822]">
-      <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 py-16 lg:py-20">
+      <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 py-14 lg:py-16">
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-10 lg:gap-8">
           {/* Brand Column */}
           <div className="lg:col-span-4 space-y-4">
@@ -35,25 +38,24 @@ export const Footer: React.FC = () => {
               {storeSettings.brandName}
             </button>
             <p className="text-sm text-[#E9DFD0]/85 leading-relaxed max-w-sm">
-              {storeSettings.tagline}. {storeSettings.brandName} celebrates Indian heritage looms and contemporary
-              Indo-Western tailoring—crafted for women who wear grace effortlessly.
+              {t('footerWholesaleNotice')}. Direct New Market, Kolkata B2B wholesale supply of
+              stitched suits, unstitched dress materials, and Indo-Western sets.
             </p>
-            <div className="pt-2 flex items-center gap-3">
-              <button
-                type="button"
+            <div className="pt-1 flex items-center gap-3">
+              <a
+                href={storeSettings.instagramUrl || 'https://instagram.com/swargrani'}
+                target="_blank"
+                rel="noopener noreferrer"
                 aria-label="SWARGRANI on Instagram"
-                onClick={() =>
-                  showToast('Follow @swargrani.atelier for daily lookbook stories.', 'info')
-                }
                 className="w-10 h-10 rounded-full border border-[#C8A464]/40 flex items-center justify-center text-[#E2CCA2] hover:bg-[#C8A464] hover:text-[#230B12] transition-colors"
               >
                 <Instagram className="w-4 h-4" />
-              </button>
+              </a>
               <button
                 type="button"
-                aria-label="SWARGRANI Online Boutique"
+                aria-label="SWARGRANI Wholesale Portal"
                 onClick={() =>
-                  showToast('You are visiting SWARGRANI.com — Official Luxury Storefront.', 'info')
+                  showToast('SWARGRANI.com — Official New Market Kolkata B2B Wholesale Hub.', 'info')
                 }
                 className="w-10 h-10 rounded-full border border-[#C8A464]/40 flex items-center justify-center text-[#E2CCA2] hover:bg-[#C8A464] hover:text-[#230B12] transition-colors"
               >
@@ -61,7 +63,7 @@ export const Footer: React.FC = () => {
               </button>
               <button
                 type="button"
-                aria-label="Email SWARGRANI Concierge"
+                aria-label="Contact Wholesale Desk"
                 onClick={navigateToContact}
                 className="w-10 h-10 rounded-full border border-[#C8A464]/40 flex items-center justify-center text-[#E2CCA2] hover:bg-[#C8A464] hover:text-[#230B12] transition-colors"
               >
@@ -73,17 +75,28 @@ export const Footer: React.FC = () => {
             </div>
           </div>
 
-          {/* Collections */}
+          {/* Wholesale Categories */}
           <div className="lg:col-span-2 space-y-3.5">
-            <h3 className="font-serif text-lg font-semibold text-[#E2CCA2]">Collections</h3>
+            <h3 className="font-serif text-lg font-semibold text-[#E2CCA2]">
+              {t('footerCollections')}
+            </h3>
             <ul className="space-y-2.5 text-sm text-[#E9DFD0]/80">
+              <li>
+                <button
+                  type="button"
+                  onClick={navigateToHome}
+                  className="hover:text-[#FAF7F2] transition-colors"
+                >
+                  {t('navProducts')}
+                </button>
+              </li>
               <li>
                 <button
                   type="button"
                   onClick={() => navigateToCategory('stitched-suits')}
                   className="hover:text-[#FAF7F2] transition-colors"
                 >
-                  Stitched Suits
+                  {t('catStitched')}
                 </button>
               </li>
               <li>
@@ -92,7 +105,7 @@ export const Footer: React.FC = () => {
                   onClick={() => navigateToCategory('unstitched-suits')}
                   className="hover:text-[#FAF7F2] transition-colors"
                 >
-                  Unstitched Suits
+                  {t('catUnstitched')}
                 </button>
               </li>
               <li>
@@ -101,7 +114,7 @@ export const Footer: React.FC = () => {
                   onClick={() => navigateToCategory('indo-western')}
                   className="hover:text-[#FAF7F2] transition-colors"
                 >
-                  Indo-Western
+                  {t('catIndoWestern')}
                 </button>
               </li>
               <li>
@@ -110,34 +123,25 @@ export const Footer: React.FC = () => {
                   onClick={() => navigateToCategory('designer-suits')}
                   className="hover:text-[#FAF7F2] transition-colors"
                 >
-                  Designer Suits
-                </button>
-              </li>
-              <li>
-                <button
-                  type="button"
-                  onClick={() => navigateToCategory('festive-collection')}
-                  className="hover:text-[#FAF7F2] transition-colors"
-                >
-                  Festive Collection
+                  {t('catDesigner')}
                 </button>
               </li>
             </ul>
           </div>
 
-          {/* About & Policies */}
+          {/* Separate Information Pages & Policies */}
           <div className="lg:col-span-3 space-y-3.5">
             <h3 className="font-serif text-lg font-semibold text-[#E2CCA2]">
-              Client Care & Policies
+              {t('footerInfoPages')}
             </h3>
             <ul className="space-y-2.5 text-sm text-[#E9DFD0]/80">
               <li>
                 <button
                   type="button"
-                  onClick={() => navigateToDashboard('tracking')}
+                  onClick={navigateToWholesaleInfo}
                   className="hover:text-[#FAF7F2] transition-colors"
                 >
-                  My Account & Order Tracking
+                  {t('navWholesaleInfo')}
                 </button>
               </li>
               <li>
@@ -146,7 +150,7 @@ export const Footer: React.FC = () => {
                   onClick={navigateToAbout}
                   className="hover:text-[#FAF7F2] transition-colors"
                 >
-                  About SWARGRANI
+                  {t('navAbout')}
                 </button>
               </li>
               <li>
@@ -155,7 +159,16 @@ export const Footer: React.FC = () => {
                   onClick={navigateToBlogs}
                   className="hover:text-[#FAF7F2] transition-colors"
                 >
-                  The SWARGRANI Journal
+                  {t('navJournal')}
+                </button>
+              </li>
+              <li>
+                <button
+                  type="button"
+                  onClick={() => navigateToDashboard('tracking')}
+                  className="hover:text-[#FAF7F2] transition-colors"
+                >
+                  {t('navOrders')}
                 </button>
               </li>
               <li>
@@ -164,7 +177,7 @@ export const Footer: React.FC = () => {
                   onClick={() => setActivePolicy('shipping')}
                   className="hover:text-[#FAF7F2] transition-colors"
                 >
-                  Shipping Policy
+                  Shipping &amp; Dispatch Policy
                 </button>
               </li>
               <li>
@@ -173,16 +186,7 @@ export const Footer: React.FC = () => {
                   onClick={() => setActivePolicy('returns')}
                   className="hover:text-[#FAF7F2] transition-colors"
                 >
-                  Returns & Exchanges
-                </button>
-              </li>
-              <li>
-                <button
-                  type="button"
-                  onClick={() => setActivePolicy('privacy')}
-                  className="hover:text-[#FAF7F2] transition-colors"
-                >
-                  Privacy Policy
+                  Returns &amp; Trade Claims
                 </button>
               </li>
               <li>
@@ -191,7 +195,7 @@ export const Footer: React.FC = () => {
                   onClick={() => setActivePolicy('terms')}
                   className="hover:text-[#FAF7F2] transition-colors"
                 >
-                  Terms & Conditions
+                  Wholesale Terms &amp; Conditions
                 </button>
               </li>
               <li>
@@ -200,15 +204,17 @@ export const Footer: React.FC = () => {
                   onClick={() => (userProfile.isAdmin ? navigateToAdmin() : navigateToAdminLogin())}
                   className="text-[#E2CCA2] hover:text-[#FAF7F2] transition-colors"
                 >
-                  Admin Store Portal
+                  {t('navAdmin')}
                 </button>
               </li>
             </ul>
           </div>
 
-          {/* Contact Information */}
+          {/* New Market Trade Desk Contact */}
           <div className="lg:col-span-3 space-y-3.5">
-            <h3 className="font-serif text-lg font-semibold text-[#E2CCA2]">Customer Support</h3>
+            <h3 className="font-serif text-lg font-semibold text-[#E2CCA2]">
+              {t('footerSupport')}
+            </h3>
             <div className="space-y-3 text-sm text-[#E9DFD0]/85">
               <div className="flex items-start gap-2.5">
                 <Mail className="w-4 h-4 text-[#C8A464] shrink-0 mt-0.5" />
@@ -237,17 +243,17 @@ export const Footer: React.FC = () => {
                 onClick={navigateToContact}
                 className="inline-block mt-1 text-xs font-medium tracking-wider uppercase text-[#E2CCA2] border-b border-[#C8A464] pb-0.5 hover:text-[#FAF7F2] transition-colors"
               >
-                Book Styling Consultation
+                {t('navContact')}
               </button>
             </div>
           </div>
         </div>
 
         {/* Bottom Copyright Bar */}
-        <div className="mt-14 pt-8 border-t border-[#3E1822] flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-[#E9DFD0]/65">
+        <div className="mt-12 pt-7 border-t border-[#3E1822] flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-[#E9DFD0]/70">
           <p>© {currentYear} SWARGRANI.com. All rights reserved.</p>
           <div className="flex flex-wrap items-center gap-4">
-            <span>Handcrafted Indo-Western Couture · Pan-India &amp; Worldwide Delivery</span>
+            <span>{t('footerWholesaleNotice')}</span>
             <a
               href="/sitemap_index.xml"
               target="_blank"

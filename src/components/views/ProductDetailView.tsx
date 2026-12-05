@@ -5,12 +5,15 @@ import {
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
+  Film,
   Heart,
+  ImageOff,
   Loader2,
   MapPin,
   Minus,
   Plus,
   Ruler,
+  ShieldAlert,
   ShieldCheck,
   ShoppingBag,
   Sparkles,
@@ -19,11 +22,18 @@ import {
   X,
   ZoomIn,
 } from 'lucide-react';
+import { useLanguage } from '../../context/LanguageContext';
 import { formatInr } from '../../data/seedCatalog';
 import { catalogService } from '../../services/catalogService';
 import { firestoreService } from '../../services/firestoreService';
 import { useStore } from '../../context/StoreContext';
 import { ProductColor } from '../../types/store';
+import {
+  getProductMoq,
+  getProductPackSize,
+  getWholesaleSetCount,
+  isSafeMediaUrl,
+} from '../../utils/wholesale';
 import { RecommendationsSection } from '../product/RecommendationsSection';
 import { ResilientImage } from '../ui/ResilientImage';
 import { AeoFaqSection } from '../seo/AeoFaqSection';
@@ -50,12 +60,16 @@ export const ProductDetailView: React.FC<ProductDetailViewProps> = ({ slug }) =>
     showToast,
   } = useStore();
 
+  const { t } = useLanguage();
   const product = publishedProducts.find((p) => p.slug === slug) ?? publishedProducts[0];
 
-  const [selectedColor, setSelectedColor] = useState<ProductColor>(product.colors[0]);
-  const [selectedSize, setSelectedSize] = useState<string>(product.sizes[0]);
-  const [quantity, setQuantity] = useState(1);
+  const [selectedColor, setSelectedColor] = useState<ProductColor>(
+    product?.colors[0] || { name: 'Assorted Set', hex: '#5A1424' }
+  );
+  const [selectedSize, setSelectedSize] = useState<string>(product?.sizes[0] || 'Full Set');
+  const [quantity, setQuantity] = useState<number>(product ? getProductMoq(product) : 4);
   const [activeImageIdx, setActiveImageIdx] = useState(0);
+  const [showVideo, setShowVideo] = useState(false);
   const [isZoomOpen, setIsZoomOpen] = useState(false);
   const [zoomOrigin, setZoomOrigin] = useState({ x: 50, y: 50, active: false });
   const [showSizeGuide, setShowSizeGuide] = useState(false);
@@ -75,20 +89,44 @@ export const ProductDetailView: React.FC<ProductDetailViewProps> = ({ slug }) =>
 
   useEffect(() => {
     if (!product) return;
-    setSelectedColor(product.colors[0]);
-    setSelectedSize(product.sizes[0]);
-    setQuantity(1);
+    setSelectedColor(product.colors[0] || { name: 'Assorted Set', hex: '#5A1424' });
+    setSelectedSize(product.sizes[0] || 'Full Set');
+    setQuantity(getProductMoq(product));
     setActiveImageIdx(0);
+    const hasImages = product.images.some((img) => isSafeMediaUrl(img));
+    setShowVideo(!hasImages && isSafeMediaUrl(product.videoUrl));
     setShowSizeGuide(false);
     setShowCustomForm(false);
     setCustomSubmitted(false);
     recordProductView(product.id);
   }, [product?.id]);
 
-  if (!product) return null;
+  if (!product) {
+    return (
+      <section className="py-16 bg-[#FAF7F2] text-center">
+        <div className="max-w-lg mx-auto px-4 space-y-4">
+          <h1 className="font-serif text-3xl font-semibold text-[#1F1718]">
+            Wholesale Lot Not Found
+          </h1>
+          <button
+            type="button"
+            onClick={navigateToHome}
+            className="min-h-[44px] px-6 py-2.5 bg-[#5A1424] text-[#FAF7F2] text-xs font-semibold uppercase tracking-wider rounded-md"
+          >
+            {t('backToAllProducts')}
+          </button>
+        </div>
+      </section>
+    );
+  }
 
   const isUnstitched = product.productType === 'Unstitched';
   const wishlisted = isWishlisted(product.id);
+  const moq = getProductMoq(product);
+  const packSize = getProductPackSize(product);
+  const setCount = getWholesaleSetCount(quantity, packSize);
+  const safeVideoUrl = isSafeMediaUrl(product.videoUrl) ? product.videoUrl : undefined;
+
   const galleryImages = Array.from(
     new Set([
       ...(selectedColor?.image ? [selectedColor.image] : []),
@@ -97,7 +135,7 @@ export const ProductDetailView: React.FC<ProductDetailViewProps> = ({ slug }) =>
       ...(product.specifications.backImage ? [product.specifications.backImage] : []),
       ...(product.specifications.dupattaImage ? [product.specifications.dupattaImage] : []),
     ])
-  ).filter(Boolean);
+  ).filter((img) => isSafeMediaUrl(img));
 
   const activeImage = galleryImages[activeImageIdx] || galleryImages[0];
   const variantStock = getVariantStock(product, selectedSize, selectedColor?.name || '');
@@ -106,6 +144,7 @@ export const ProductDetailView: React.FC<ProductDetailViewProps> = ({ slug }) =>
   const handleColorSelect = (color: ProductColor) => {
     setSelectedColor(color);
     setActiveImageIdx(0);
+    if (galleryImages.length > 0) setShowVideo(false);
   };
 
   const handleCheckPincode = (e: React.FormEvent) => {
@@ -177,117 +216,158 @@ export const ProductDetailView: React.FC<ProductDetailViewProps> = ({ slug }) =>
 
         {/* Main PDP Grid */}
         <div className="mt-8 grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-14 items-start">
-          {/* Left Sticky Gallery with Swipe & Zoom */}
+          {/* Left Sticky Real Photo & Video Gallery */}
           <div className="lg:col-span-6 lg:sticky lg:top-28 space-y-4">
-            <div
-              onTouchStart={(e) => {
-                touchStartX.current = e.touches[0].clientX;
-              }}
-              onTouchEnd={(e) => {
-                if (touchStartX.current === null) return;
-                const diff = e.changedTouches[0].clientX - touchStartX.current;
-                if (Math.abs(diff) > 40) {
-                  setActiveImageIdx((prev) =>
-                    diff < 0
-                      ? (prev + 1) % galleryImages.length
-                      : (prev - 1 + galleryImages.length) % galleryImages.length
-                  );
-                }
-                touchStartX.current = null;
-              }}
-              onMouseMove={(e) => {
-                const rect = e.currentTarget.getBoundingClientRect();
-                setZoomOrigin({
-                  x: ((e.clientX - rect.left) / rect.width) * 100,
-                  y: ((e.clientY - rect.top) / rect.height) * 100,
-                  active: true,
-                });
-              }}
-              onMouseLeave={() => setZoomOrigin((prev) => ({ ...prev, active: false }))}
-              className="relative aspect-[3/4] w-full rounded-xl overflow-hidden bg-[#F3EDE2] border border-[#E5DACB] cursor-zoom-in"
-              onClick={() => setIsZoomOpen(true)}
-            >
-              <ResilientImage
-                src={activeImage}
-                alt={`${product.name} in ${selectedColor.name}`}
-                fallbackTitle={product.name}
-                style={
-                  zoomOrigin.active
-                    ? { transformOrigin: `${zoomOrigin.x}% ${zoomOrigin.y}%` }
-                    : undefined
-                }
-                className={`w-full h-full object-cover object-top transition-transform duration-300 ${
-                  zoomOrigin.active ? 'lg:scale-125' : 'scale-100'
-                }`}
-              />
-
-              {/* Zoom Button */}
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setIsZoomOpen(true);
+            {showVideo && safeVideoUrl ? (
+              <div className="relative aspect-[3/4] w-full rounded-xl overflow-hidden bg-[#1A090E] border border-[#E5DACB] flex items-center justify-center">
+                <video
+                  src={safeVideoUrl}
+                  controls
+                  playsInline
+                  className="w-full h-full object-contain"
+                />
+              </div>
+            ) : activeImage ? (
+              <div
+                onTouchStart={(e) => {
+                  touchStartX.current = e.touches[0].clientX;
                 }}
-                aria-label="Zoom product image"
-                className="absolute bottom-3 right-3 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-[#FAF7F2]/90 border border-[#E5DACB] text-xs font-medium text-[#1F1718] shadow-sm"
+                onTouchEnd={(e) => {
+                  if (touchStartX.current === null || galleryImages.length === 0) return;
+                  const diff = e.changedTouches[0].clientX - touchStartX.current;
+                  if (Math.abs(diff) > 40) {
+                    setActiveImageIdx((prev) =>
+                      diff < 0
+                        ? (prev + 1) % galleryImages.length
+                        : (prev - 1 + galleryImages.length) % galleryImages.length
+                    );
+                  }
+                  touchStartX.current = null;
+                }}
+                onMouseMove={(e) => {
+                  const rect = e.currentTarget.getBoundingClientRect();
+                  setZoomOrigin({
+                    x: ((e.clientX - rect.left) / rect.width) * 100,
+                    y: ((e.clientY - rect.top) / rect.height) * 100,
+                    active: true,
+                  });
+                }}
+                onMouseLeave={() => setZoomOrigin((prev) => ({ ...prev, active: false }))}
+                className="relative aspect-[3/4] w-full rounded-xl overflow-hidden bg-[#F3EDE2] border border-[#E5DACB] cursor-zoom-in"
+                onClick={() => setIsZoomOpen(true)}
               >
-                <ZoomIn className="w-3.5 h-3.5 text-[#5A1424]" />
-                <span>Zoom</span>
-              </button>
-
-              {/* Mobile / Multi-photo swipe arrows */}
-              {galleryImages.length > 1 && (
-                <>
-                  <button
-                    type="button"
-                    aria-label="Previous image"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setActiveImageIdx(
-                        (prev) => (prev - 1 + galleryImages.length) % galleryImages.length
-                      );
-                    }}
-                    className="absolute left-3 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-[#FAF7F2]/90 border border-[#E5DACB] flex items-center justify-center text-[#1F1718]"
-                  >
-                    <ChevronLeft className="w-4 h-4" />
-                  </button>
-                  <button
-                    type="button"
-                    aria-label="Next image"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setActiveImageIdx((prev) => (prev + 1) % galleryImages.length);
-                    }}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-[#FAF7F2]/90 border border-[#E5DACB] flex items-center justify-center text-[#1F1718]"
-                  >
-                    <ChevronRight className="w-4 h-4" />
-                  </button>
-                </>
-              )}
-            </div>
-
-            {/* Thumbnail Strip */}
-            <div className="flex items-center gap-3 overflow-x-auto pb-1">
-              {galleryImages.map((img, idx) => (
-                <button
-                  key={`${img}-${idx}`}
-                  type="button"
-                  onClick={() => setActiveImageIdx(idx)}
-                  aria-label={`Preview photo ${idx + 1}`}
-                  className={`w-20 h-24 rounded-md overflow-hidden border-2 shrink-0 transition-all ${
-                    activeImageIdx === idx
-                      ? 'border-[#5A1424] shadow-sm'
-                      : 'border-[#E5DACB] opacity-75 hover:opacity-100'
+                <ResilientImage
+                  src={activeImage}
+                  alt={`${product.name} in ${selectedColor.name}`}
+                  fallbackTitle={product.name}
+                  style={
+                    zoomOrigin.active
+                      ? { transformOrigin: `${zoomOrigin.x}% ${zoomOrigin.y}%` }
+                      : undefined
+                  }
+                  className={`w-full h-full object-cover object-top transition-transform duration-300 ${
+                    zoomOrigin.active ? 'lg:scale-125' : 'scale-100'
                   }`}
+                />
+
+                {/* Zoom Button */}
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setIsZoomOpen(true);
+                  }}
+                  aria-label="Zoom product image"
+                  className="absolute bottom-3 right-3 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-[#FAF7F2]/90 border border-[#E5DACB] text-xs font-medium text-[#1F1718] shadow-sm"
                 >
-                  <ResilientImage
-                    src={img}
-                    alt={`${product.name} angle ${idx + 1}`}
-                    className="w-full h-full object-cover object-top"
-                  />
+                  <ZoomIn className="w-3.5 h-3.5 text-[#5A1424]" />
+                  <span>Zoom</span>
                 </button>
-              ))}
-            </div>
+
+                {/* Mobile / Multi-photo swipe arrows */}
+                {galleryImages.length > 1 && (
+                  <>
+                    <button
+                      type="button"
+                      aria-label="Previous image"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setActiveImageIdx(
+                          (prev) => (prev - 1 + galleryImages.length) % galleryImages.length
+                        );
+                      }}
+                      className="absolute left-3 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-[#FAF7F2]/90 border border-[#E5DACB] flex items-center justify-center text-[#1F1718]"
+                    >
+                      <ChevronLeft className="w-4 h-4" />
+                    </button>
+                    <button
+                      type="button"
+                      aria-label="Next image"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setActiveImageIdx((prev) => (prev + 1) % galleryImages.length);
+                      }}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-[#FAF7F2]/90 border border-[#E5DACB] flex items-center justify-center text-[#1F1718]"
+                    >
+                      <ChevronRight className="w-4 h-4" />
+                    </button>
+                  </>
+                )}
+              </div>
+            ) : (
+              <div className="aspect-[3/4] w-full rounded-xl bg-[#F3EDE2] border border-[#E5DACB] flex flex-col items-center justify-center p-8 text-center">
+                <ImageOff className="w-9 h-9 text-[#8B6B32]/70 mb-3" />
+                <p className="font-serif text-xl font-semibold text-[#1F1718]">
+                  {t('noPhotoUploaded')}
+                </p>
+                <p className="text-xs text-[#6B5D5F] mt-1">{t('noPhotoSubtext')}</p>
+              </div>
+            )}
+
+            {/* Thumbnail Strip (Photos + Real Video Tab) */}
+            {(galleryImages.length > 0 || safeVideoUrl) && (
+              <div className="flex items-center gap-3 overflow-x-auto pb-1">
+                {galleryImages.map((img, idx) => (
+                  <button
+                    key={`${img}-${idx}`}
+                    type="button"
+                    onClick={() => {
+                      setShowVideo(false);
+                      setActiveImageIdx(idx);
+                    }}
+                    aria-label={`Preview photo ${idx + 1}`}
+                    className={`w-20 h-24 rounded-md overflow-hidden border-2 shrink-0 transition-all ${
+                      !showVideo && activeImageIdx === idx
+                        ? 'border-[#5A1424] shadow-sm'
+                        : 'border-[#E5DACB] opacity-75 hover:opacity-100'
+                    }`}
+                  >
+                    <ResilientImage
+                      src={img}
+                      alt={`${product.name} angle ${idx + 1}`}
+                      className="w-full h-full object-cover object-top"
+                    />
+                  </button>
+                ))}
+                {safeVideoUrl && (
+                  <button
+                    type="button"
+                    onClick={() => setShowVideo(true)}
+                    aria-label="Play uploaded product video"
+                    className={`w-20 h-24 rounded-md border-2 shrink-0 flex flex-col items-center justify-center gap-1.5 bg-[#230B12] text-[#E2CCA2] transition-all ${
+                      showVideo
+                        ? 'border-[#5A1424] ring-2 ring-[#C8A464]'
+                        : 'border-[#C8A464]/50 opacity-85 hover:opacity-100'
+                    }`}
+                  >
+                    <Film className="w-5 h-5" />
+                    <span className="text-[10px] font-semibold uppercase tracking-wider">
+                      {t('realVideoTag')}
+                    </span>
+                  </button>
+                )}
+              </div>
+            )}
           </div>
 
           {/* Right Contiguous Purchase Module */}
@@ -331,21 +411,34 @@ export const ProductDetailView: React.FC<ProductDetailViewProps> = ({ slug }) =>
                 </span>
               </div>
 
-              {/* Price */}
-              <div className="pt-2 flex flex-wrap items-baseline gap-3 tabular-nums">
-                <span className="text-2xl sm:text-3xl font-semibold text-[#1F1718]">
-                  {formatInr(product.discountPrice)}
-                </span>
-                {product.price > product.discountPrice && (
-                  <>
-                    <span className="text-base text-[#6B5D5F] line-through">
-                      {formatInr(product.price)}
-                    </span>
-                    <span className="text-xs font-semibold text-[#5A1424]">
-                      Save {product.discountPercent}% (Incl. of all taxes)
-                    </span>
-                  </>
-                )}
+              {/* Wholesale Rate & MOQ Callout */}
+              <div className="pt-2 space-y-2">
+                <div className="flex flex-wrap items-baseline gap-2.5 tabular-nums">
+                  <span className="text-2xl sm:text-3xl font-semibold text-[#1F1718]">
+                    {formatInr(product.discountPrice)}
+                  </span>
+                  <span className="text-xs font-semibold text-[#554749]">{t('perPieceRate')}</span>
+                  {product.price > product.discountPrice && (
+                    <>
+                      <span className="text-base text-[#6B5D5F] line-through">
+                        {formatInr(product.price)}
+                      </span>
+                      <span className="text-xs font-semibold text-[#5A1424]">
+                        Save {product.discountPercent}% off Retail MRP
+                      </span>
+                    </>
+                  )}
+                </div>
+
+                <div className="p-3 rounded-lg bg-[#230B12] text-[#FAF7F2] flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <span className="inline-flex items-center gap-1.5 font-semibold text-[#E2CCA2]">
+                    <ShieldAlert className="w-4 h-4 shrink-0" />
+                    <span>{t('wholesaleNoSingleBadge')}</span>
+                  </span>
+                  <span className="tabular-nums font-medium">
+                    {t('minOrderLabel', { moq })} · {t('setPackLabel', { pack: packSize })}
+                  </span>
+                </div>
               </div>
             </div>
 
@@ -622,24 +715,37 @@ export const ProductDetailView: React.FC<ProductDetailViewProps> = ({ slug }) =>
               </div>
             )}
 
-            {/* Quantity & Primary Purchase Buttons */}
+            {/* Wholesale Lot Quantity & Primary Purchase Buttons */}
             <div className="space-y-3 pt-1">
-              <div className="flex items-center gap-4">
-                <span className="text-xs font-medium text-[#1F1718]">Quantity:</span>
-                <div className="inline-flex items-center border border-[#E5DACB] rounded-md bg-[#FAF7F2]">
+              <div className="p-3.5 rounded-lg bg-[#F3EDE2]/75 border border-[#E5DACB] flex flex-wrap items-center justify-between gap-3">
+                <div className="space-y-0.5">
+                  <p className="text-xs font-semibold text-[#1F1718]">
+                    Wholesale Lot Quantity ({t('setPackLabel', { pack: packSize })})
+                  </p>
+                  <p className="text-[11px] text-[#554749] tabular-nums">
+                    {t('minOrderLabel', { moq })} · Lot Total:{' '}
+                    <strong className="text-[#5A1424]">
+                      {formatInr(product.discountPrice * quantity)}
+                    </strong>
+                  </p>
+                </div>
+
+                <div className="inline-flex items-center border border-[#E5DACB] rounded-md bg-white">
                   <button
                     type="button"
-                    aria-label="Decrease quantity"
-                    onClick={() => setQuantity((q) => Math.max(1, q - 1))}
+                    aria-label={`Decrease by ${packSize} pieces`}
+                    onClick={() => setQuantity((q) => Math.max(moq, q - packSize))}
                     className="w-10 h-10 flex items-center justify-center hover:bg-[#F3EDE2]"
                   >
                     <Minus className="w-3.5 h-3.5" />
                   </button>
-                  <span className="px-4 text-sm font-semibold tabular-nums">{quantity}</span>
+                  <span className="px-3.5 text-xs font-semibold tabular-nums">
+                    {t('bagSetsSummary', { pcs: quantity, sets: setCount })}
+                  </span>
                   <button
                     type="button"
-                    aria-label="Increase quantity"
-                    onClick={() => setQuantity((q) => Math.min(10, q + 1))}
+                    aria-label={`Increase by ${packSize} pieces`}
+                    onClick={() => setQuantity((q) => Math.min(1000, q + packSize))}
                     className="w-10 h-10 flex items-center justify-center hover:bg-[#F3EDE2]"
                   >
                     <Plus className="w-3.5 h-3.5" />
@@ -655,7 +761,9 @@ export const ProductDetailView: React.FC<ProductDetailViewProps> = ({ slug }) =>
                   className="flex-1 inline-flex items-center justify-center gap-2 min-h-[48px] px-6 py-3 bg-[#5A1424] hover:bg-[#440D19] disabled:bg-[#9E8B8E] text-[#FAF7F2] text-xs font-semibold tracking-[0.14em] uppercase rounded-md shadow-sm transition-colors"
                 >
                   <ShoppingBag className="w-4 h-4" />
-                  <span>{isOutOfStock ? 'Out of Stock' : 'Add to Cart'}</span>
+                  <span>
+                    {isOutOfStock ? t('outOfStock') : t('addWholesaleSet', { moq: quantity })}
+                  </span>
                 </button>
 
                 <button
@@ -664,7 +772,7 @@ export const ProductDetailView: React.FC<ProductDetailViewProps> = ({ slug }) =>
                   onClick={handleBuyNow}
                   className="flex-1 inline-flex items-center justify-center gap-2 min-h-[48px] px-6 py-3 bg-[#C8A464] hover:bg-[#B48E4D] disabled:opacity-50 text-[#1F1718] text-xs font-semibold tracking-[0.14em] uppercase rounded-md shadow-sm transition-colors"
                 >
-                  <span>Buy Now</span>
+                  <span>Order Lot Now ({formatInr(product.discountPrice * quantity)})</span>
                 </button>
 
                 <button
@@ -776,21 +884,21 @@ export const ProductDetailView: React.FC<ProductDetailViewProps> = ({ slug }) =>
         </div>
       </div>
 
-      {/* Sticky Mobile Add-to-Cart Bar */}
+      {/* Sticky Mobile Add-to-Bag Bar */}
       <div className="fixed inset-x-0 bottom-0 z-30 lg:hidden bg-[#FAF7F2]/95 backdrop-blur-md border-t border-[#E5DACB] px-4 py-2.5 flex items-center justify-between gap-3">
         <div className="min-w-0">
           <p className="text-xs font-semibold text-[#1F1718] truncate">{product.name}</p>
-          <p className="text-sm font-semibold text-[#5A1424] tabular-nums">
-            {formatInr(product.discountPrice)}
+          <p className="text-xs font-semibold text-[#5A1424] tabular-nums">
+            {formatInr(product.discountPrice * quantity)} ({quantity} pcs)
           </p>
         </div>
         <button
           type="button"
           disabled={isOutOfStock}
           onClick={() => addToBag(product, selectedSize, selectedColor, quantity, true)}
-          className="min-h-[42px] px-5 py-2 bg-[#5A1424] disabled:bg-[#9E8B8E] text-[#FAF7F2] text-xs font-semibold tracking-wider uppercase rounded-md whitespace-nowrap shrink-0"
+          className="min-h-[42px] px-4 py-2 bg-[#5A1424] disabled:bg-[#9E8B8E] text-[#FAF7F2] text-xs font-semibold tracking-wider uppercase rounded-md whitespace-nowrap shrink-0"
         >
-          {isOutOfStock ? 'Out of Stock' : 'Add to Cart'}
+          {isOutOfStock ? t('outOfStock') : t('addWholesaleSet', { moq: quantity })}
         </button>
       </div>
 

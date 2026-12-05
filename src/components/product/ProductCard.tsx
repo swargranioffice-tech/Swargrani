@@ -1,8 +1,10 @@
 import React, { useState } from 'react';
-import { Eye, Heart, ArrowUpRight, Star } from 'lucide-react';
-import { formatInr } from '../../data/seedCatalog';
+import { Eye, Film, Heart, ImageOff, ShoppingBag, Star } from 'lucide-react';
+import { useLanguage } from '../../context/LanguageContext';
 import { useStore } from '../../context/StoreContext';
+import { formatInr } from '../../data/seedCatalog';
 import { Product, ProductColor } from '../../types/store';
+import { getProductMoq, getProductPackSize, isSafeMediaUrl } from '../../utils/wholesale';
 import { ResilientImage } from '../ui/ResilientImage';
 import { TiltCard3D } from '../ui/TiltCard3D';
 
@@ -12,56 +14,87 @@ interface ProductCardProps {
 }
 
 export const ProductCard: React.FC<ProductCardProps> = ({ product, compact = false }) => {
-  const { isWishlisted, toggleWishlist, setQuickViewProduct, navigateToProduct } = useStore();
-  const [selectedColor, setSelectedColor] = useState<ProductColor>(product.colors[0]);
+  const { isWishlisted, toggleWishlist, setQuickViewProduct, navigateToProduct, addToBag } =
+    useStore();
+  const { t } = useLanguage();
+
+  const defaultColor: ProductColor = product.colors[0] || {
+    name: 'Assorted Set',
+    hex: '#5A1424',
+  };
+  const [selectedColor, setSelectedColor] = useState<ProductColor>(defaultColor);
   const [isHovered, setIsHovered] = useState(false);
 
   const wishlisted = isWishlisted(product.id);
-  const primaryImage = selectedColor?.image || product.images[0];
-  const secondaryImage = product.images[1] || primaryImage;
+  const safeColorImage = isSafeMediaUrl(selectedColor?.image) ? selectedColor?.image : undefined;
+  const safeImages = product.images.filter((img) => isSafeMediaUrl(img));
+  const primaryImage = safeColorImage || safeImages[0];
+  const secondaryImage = safeImages[1] || primaryImage;
   const displayImage = isHovered && secondaryImage !== primaryImage ? secondaryImage : primaryImage;
+  const safeVideoUrl = isSafeMediaUrl(product.videoUrl) ? product.videoUrl : undefined;
 
-  const availabilityText =
-    product.stockQuantity <= 0
-      ? 'Out of Stock'
-      : product.stockQuantity <= 5
-        ? `Only ${product.stockQuantity} left`
-        : 'In Stock';
+  const moq = getProductMoq(product);
+  const packSize = getProductPackSize(product);
+  const defaultSize = product.sizes[0] || 'Full Set';
+  const isOutOfStock = product.stockQuantity <= 0;
+  const lotTotalInr = product.discountPrice * moq;
+
+  const availabilityText = isOutOfStock ? t('outOfStock') : t('readyStock');
 
   return (
-    <TiltCard3D maxTilt={4} className="group h-full">
+    <TiltCard3D maxTilt={3} className="group h-full">
       <article
         onMouseEnter={() => setIsHovered(true)}
         onMouseLeave={() => setIsHovered(false)}
-        className="flex flex-col h-full bg-[#FAF7F2] border border-[#E5DACB] rounded-lg overflow-hidden transition-shadow duration-200 hover:shadow-[0_20px_45px_-18px_rgba(90,20,36,0.18)]"
+        className="flex flex-col h-full bg-white border border-[#E5DACB] rounded-lg overflow-hidden transition-shadow duration-200 hover:shadow-[0_18px_40px_-18px_rgba(90,20,36,0.18)]"
       >
-        {/* Image Canvas */}
+        {/* Real Media Canvas (Uploaded Photo OR Real Video — Never Fake Stock) */}
         <div className="relative aspect-[3/4] w-full bg-[#F3EDE2] overflow-hidden">
           <button
             type="button"
             onClick={() => navigateToProduct(product.slug)}
-            aria-label={`View details for ${product.name}`}
+            aria-label={`View wholesale lot ${product.name}`}
             className="block w-full h-full text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5A1424]"
           >
-            <ResilientImage
-              src={displayImage}
-              alt={`${product.name} in ${selectedColor?.name || 'signature shade'}`}
-              fallbackTitle={product.name}
-              className="w-full h-full object-cover object-top transition-transform duration-500 ease-out group-hover:scale-[1.03]"
-            />
+            {displayImage ? (
+              <ResilientImage
+                src={displayImage}
+                alt={`${product.name} in ${selectedColor?.name || 'wholesale shade'}`}
+                fallbackTitle={product.name}
+                className="w-full h-full object-cover object-top transition-transform duration-500 ease-out group-hover:scale-[1.03]"
+              />
+            ) : safeVideoUrl ? (
+              <video
+                src={safeVideoUrl}
+                muted
+                playsInline
+                preload="metadata"
+                className="w-full h-full object-cover object-top"
+              />
+            ) : (
+              <div className="w-full h-full flex flex-col items-center justify-center p-5 text-center bg-[#F3EDE2] text-[#554749]">
+                <ImageOff className="w-7 h-7 text-[#8B6B32]/70 mb-2" />
+                <p className="font-serif text-base font-semibold text-[#1F1718]">
+                  {t('noPhotoUploaded')}
+                </p>
+                <p className="text-[11px] text-[#6B5D5F] mt-1">{t('noPhotoSubtext')}</p>
+              </div>
+            )}
           </button>
 
-          {/* Top-left subtle availability / best-seller text label */}
-          <div className="absolute top-2.5 left-2.5 pointer-events-none">
-            {product.stockQuantity <= 0 ? (
+          {/* Subtle Top-Left Status / Real Video Indicator */}
+          <div className="absolute top-2.5 left-2.5 flex flex-col gap-1 pointer-events-none">
+            {isOutOfStock && (
               <span className="inline-block px-2 py-0.5 text-[10px] font-semibold tracking-wide bg-[#1F1718]/85 text-[#FAF7F2] rounded-sm">
-                Out of Stock
+                {t('outOfStock')}
               </span>
-            ) : product.bestSeller ? (
-              <span className="inline-block px-2 py-0.5 text-[10px] font-semibold tracking-wide bg-[#FAF7F2]/92 text-[#5A1424] border border-[#C8A464]/50 rounded-sm">
-                Best Seller
+            )}
+            {safeVideoUrl && (
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-semibold tracking-wide bg-[#230B12]/85 text-[#E2CCA2] rounded-sm">
+                <Film className="w-3 h-3" />
+                <span>{t('realVideoTag')}</span>
               </span>
-            ) : null}
+            )}
           </div>
 
           {/* Wishlist button */}
@@ -76,50 +109,40 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, compact = fal
                 ? `Remove ${product.name} from wishlist`
                 : `Add ${product.name} to wishlist`
             }
-            className={`absolute top-2.5 right-2.5 w-9 h-9 sm:w-10 sm:h-10 rounded-full flex items-center justify-center transition-all duration-200 backdrop-blur-sm border ${
+            className={`absolute top-2.5 right-2.5 w-9 h-9 rounded-full flex items-center justify-center transition-all duration-200 backdrop-blur-sm border ${
               wishlisted
                 ? 'bg-[#5A1424] text-[#FAF7F2] border-[#5A1424]'
-                : 'bg-[#FAF7F2]/90 text-[#1F1718] border-[#E5DACB] hover:bg-[#5A1424] hover:text-[#FAF7F2] hover:border-[#5A1424]'
+                : 'bg-[#FAF7F2]/92 text-[#1F1718] border-[#E5DACB] hover:bg-[#5A1424] hover:text-[#FAF7F2] hover:border-[#5A1424]'
             }`}
           >
             <Heart className={`w-4 h-4 ${wishlisted ? 'fill-current' : ''}`} />
           </button>
 
-          {/* Bottom hover action bar */}
-          <div className="absolute inset-x-2.5 bottom-2.5 flex items-center gap-1.5 opacity-100 lg:opacity-0 lg:translate-y-2 transition-all duration-200 group-hover:opacity-100 group-hover:translate-y-0">
+          {/* Quick View overlay button */}
+          <div className="absolute inset-x-2.5 bottom-2.5 flex items-center gap-1.5 opacity-100 lg:opacity-0 lg:translate-y-1.5 transition-all duration-200 group-hover:opacity-100 group-hover:translate-y-0">
             <button
               type="button"
               onClick={(e) => {
                 e.stopPropagation();
                 setQuickViewProduct(product);
               }}
-              className="flex-1 inline-flex items-center justify-center gap-1 min-h-[36px] sm:min-h-[40px] px-2 sm:px-3 py-1.5 bg-[#FAF7F2]/95 hover:bg-[#5A1424] text-[#1F1718] hover:text-[#FAF7F2] text-[11px] sm:text-xs font-medium border border-[#E5DACB] rounded-md shadow-sm transition-colors whitespace-nowrap"
+              className="flex-1 inline-flex items-center justify-center gap-1.5 min-h-[36px] px-2.5 py-1.5 bg-[#FAF7F2]/95 hover:bg-[#5A1424] text-[#1F1718] hover:text-[#FAF7F2] text-[11px] font-semibold border border-[#E5DACB] rounded-md shadow-sm transition-colors whitespace-nowrap"
             >
               <Eye className="w-3.5 h-3.5 shrink-0" />
-              <span className="truncate">Quick View</span>
-            </button>
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                navigateToProduct(product.slug);
-              }}
-              className="hidden sm:inline-flex items-center justify-center gap-1 min-h-[36px] sm:min-h-[40px] px-2.5 sm:px-3 py-1.5 bg-[#5A1424] hover:bg-[#440D19] text-[#FAF7F2] text-[11px] sm:text-xs font-medium rounded-md shadow-sm transition-colors whitespace-nowrap"
-            >
-              <span>View Details</span>
-              <ArrowUpRight className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate">{t('quickView')}</span>
             </button>
           </div>
         </div>
 
-        {/* Clean Metadata & Pricing */}
-        <div className={`flex flex-col flex-1 ${compact ? 'p-3 sm:p-4 gap-2' : 'p-3.5 sm:p-5 gap-2.5'}`}>
+        {/* Wholesale Metadata, MOQ & Bulk Set Actions */}
+        <div
+          className={`flex flex-col flex-1 ${compact ? 'p-3 gap-2' : 'p-3 sm:p-4 gap-2'}`}
+        >
           <div className="flex items-center justify-between gap-2 text-[11px] text-[#6B5D5F]">
-            <span className="truncate font-medium">{product.sku}</span>
+            <span className="truncate font-medium tabular-nums">{product.sku}</span>
             <span className="inline-flex items-center gap-1 text-[#1F1718] font-medium tabular-nums shrink-0">
               <Star className="w-3 h-3 fill-[#C8A464] text-[#C8A464]" />
               <span>{product.rating.toFixed(1)}</span>
-              <span className="hidden sm:inline text-[#6B5D5F]">({product.reviewCount})</span>
             </span>
           </div>
 
@@ -128,39 +151,48 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, compact = fal
             onClick={() => navigateToProduct(product.slug)}
             className="text-left focus-visible:outline-none focus-visible:underline"
           >
-            <h3 className="font-serif text-base sm:text-lg lg:text-xl font-semibold text-[#1F1718] leading-snug line-clamp-2 group-hover:text-[#5A1424] transition-colors">
+            <h3 className="font-serif text-[15px] sm:text-lg font-semibold text-[#1F1718] leading-snug line-clamp-2 group-hover:text-[#5A1424] transition-colors">
               {product.name}
             </h3>
           </button>
 
-          <p className="text-[11px] sm:text-xs text-[#6B5D5F] truncate">
-            {product.subcategory || product.categoryLabel} <span aria-hidden="true">·</span>{' '}
-            <span className={product.stockQuantity <= 0 ? 'text-[#8B1E2B]' : 'text-[#554749]'}>
+          <p className="text-[11px] text-[#6B5D5F] truncate">
+            {product.fabric || product.subcategory} <span aria-hidden="true">·</span>{' '}
+            <span className={isOutOfStock ? 'text-[#8B1E2B] font-medium' : 'text-[#1F5132] font-medium'}>
               {availabilityText}
             </span>
           </p>
 
-          <div className="mt-auto pt-2.5 border-t border-[#E9DFD0] flex flex-wrap items-center justify-between gap-2">
-            {/* INR Price */}
-            <div className="flex flex-wrap items-baseline gap-1.5 tabular-nums">
-              <span className="text-sm sm:text-[15px] font-semibold text-[#1F1718]">
-                {formatInr(product.discountPrice)}
-              </span>
+          {/* Wholesale Rate & MOQ Specification Block */}
+          <div className="pt-2 border-t border-[#E9DFD0] space-y-1.5">
+            <div className="flex flex-wrap items-baseline justify-between gap-1 tabular-nums">
+              <div className="flex items-baseline gap-1.5">
+                <span className="text-base sm:text-lg font-semibold text-[#1F1718]">
+                  {formatInr(product.discountPrice)}
+                </span>
+                <span className="text-[11px] text-[#554749] font-medium">{t('perPieceRate')}</span>
+              </div>
               {product.price > product.discountPrice && (
-                <>
-                  <span className="text-[11px] text-[#6B5D5F] line-through">
-                    {formatInr(product.price)}
-                  </span>
-                  <span className="text-[11px] font-semibold text-[#5A1424]">
-                    {product.discountPercent}% Off
-                  </span>
-                </>
+                <span className="text-[11px] text-[#6B5D5F] line-through">
+                  {formatInr(product.price)}
+                </span>
               )}
             </div>
 
-            {/* Interactive Colour Swatches */}
-            <div className="flex items-center gap-1.5" role="group" aria-label="Available colours">
-              {product.colors.map((color) => {
+            <div className="flex flex-wrap items-center justify-between gap-1 text-[11px] text-[#5A1424] font-semibold tabular-nums">
+              <span>{t('minOrderLabel', { moq })}</span>
+              <span className="text-[#6B5D5F] font-medium">{t('setPackLabel', { pack: packSize })}</span>
+            </div>
+
+            <p className="text-[11px] text-[#554749] tabular-nums">
+              {t('lotTotalLabel', { moq, total: formatInr(lotTotalInr) })}
+            </p>
+          </div>
+
+          {/* Swatches */}
+          {product.colors.length > 0 && (
+            <div className="flex items-center gap-1.5 pt-0.5" role="group" aria-label="Available colours">
+              {product.colors.slice(0, 5).map((color) => {
                 const active = selectedColor?.name === color.name;
                 return (
                   <button
@@ -173,9 +205,9 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, compact = fal
                       e.stopPropagation();
                       setSelectedColor(color);
                     }}
-                    className={`w-4 h-4 sm:w-5 sm:h-5 rounded-full border transition-transform ${
+                    className={`w-4 h-4 rounded-full border transition-transform ${
                       active
-                        ? 'scale-110 ring-2 ring-[#5A1424] ring-offset-1 ring-offset-[#FAF7F2] border-[#5A1424]'
+                        ? 'scale-110 ring-2 ring-[#5A1424] ring-offset-1 ring-offset-white border-[#5A1424]'
                         : 'border-[#C8A464]/70 hover:scale-105'
                     }`}
                     style={{ backgroundColor: color.hex }}
@@ -183,6 +215,21 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, compact = fal
                 );
               })}
             </div>
+          )}
+
+          {/* Direct Add Wholesale Set CTA */}
+          <div className="mt-auto pt-2">
+            <button
+              type="button"
+              disabled={isOutOfStock}
+              onClick={() => addToBag(product, defaultSize, selectedColor, moq, true)}
+              className="w-full inline-flex items-center justify-center gap-1.5 min-h-[38px] px-3 py-2 bg-[#5A1424] hover:bg-[#440D19] disabled:bg-[#9E8B8E] text-[#FAF7F2] text-[11px] sm:text-xs font-semibold tracking-wide rounded-md transition-colors whitespace-nowrap"
+            >
+              <ShoppingBag className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate">
+                {isOutOfStock ? t('outOfStock') : t('addWholesaleSet', { moq })}
+              </span>
+            </button>
           </div>
         </div>
       </article>

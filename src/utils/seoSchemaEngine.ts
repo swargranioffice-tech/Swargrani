@@ -198,14 +198,19 @@ export function buildRouteSeoPayload(params: {
     webSiteNode,
   ];
 
-  let title = `${brandName} — Elegance in Every Thread | Indo-Western Fashion`;
+  let title = `${brandName} — New Market Kolkata Wholesale Catalogue | B2B Indo-Western Fashion`;
   let description =
-    'Shop luxury Indian Indo-Western suits, stitched Anarkali & Palazzo sets, and unstitched Banarasi & Chanderi dress materials at SWARGRANI.com, New Market Kolkata.';
+    'SWARGRANI.com — Strictly wholesale B2B Indo-Western, stitched, and unstitched women fashion catalogue from New Market, Kolkata. No single-piece retail sale.';
   let ogType: 'website' | 'product' | 'article' = 'website';
   let ogImage = defaultOgImage;
-  let ogImageAlt = `${brandName} — Luxury Indian Indo-Western Fashion`;
+  let ogImageAlt = `${brandName} — Wholesale Indian Indo-Western Fashion`;
 
-  if (activeView.type === 'home') {
+  if (activeView.type === 'wholesaleInfo') {
+    title = `Wholesale Terms, MOQ & Trade Info — ${brandName}`;
+    description =
+      'Complete wholesale buying guide, minimum order quantities (MOQ), GST invoicing, transport dispatch, and FAQs for SWARGRANI New Market Kolkata.';
+    graph.push(buildFaqSchema(`${origin}/wholesale-info#faq`, HOMEPAGE_AEO_FAQS));
+  } else if (activeView.type === 'home') {
     const heroProd = publishedProducts[0];
     if (heroProd?.images?.[0]) {
       ogImage = toAbsoluteUrl(origin, heroProd.images[0]);

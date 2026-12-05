@@ -1,9 +1,27 @@
 import React, { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { ArrowUpRight, Heart, ShoppingBag, Star, X } from 'lucide-react';
-import { formatInr } from '../../data/seedCatalog';
+import {
+  ArrowUpRight,
+  Film,
+  Heart,
+  ImageOff,
+  Minus,
+  Plus,
+  ShieldAlert,
+  ShoppingBag,
+  Star,
+  X,
+} from 'lucide-react';
+import { useLanguage } from '../../context/LanguageContext';
 import { useStore } from '../../context/StoreContext';
+import { formatInr } from '../../data/seedCatalog';
 import { ProductColor } from '../../types/store';
+import {
+  getProductMoq,
+  getProductPackSize,
+  getWholesaleSetCount,
+  isSafeMediaUrl,
+} from '../../utils/wholesale';
 import { ResilientImage } from '../ui/ResilientImage';
 
 export const QuickViewModal: React.FC = () => {
@@ -15,22 +33,40 @@ export const QuickViewModal: React.FC = () => {
     toggleWishlist,
     navigateToProduct,
   } = useStore();
+  const { t } = useLanguage();
 
   const [selectedColor, setSelectedColor] = useState<ProductColor | null>(null);
   const [selectedSize, setSelectedSize] = useState<string>('');
+  const [quantity, setQuantity] = useState<number>(4);
+  const [showVideo, setShowVideo] = useState<boolean>(false);
 
   useEffect(() => {
     if (!quickViewProduct) return;
-    setSelectedColor(quickViewProduct.colors[0]);
-    setSelectedSize(quickViewProduct.sizes[0]);
+    const moq = getProductMoq(quickViewProduct);
+    setSelectedColor(quickViewProduct.colors[0] || { name: 'Assorted Set', hex: '#5A1424' });
+    setSelectedSize(quickViewProduct.sizes[0] || 'Full Set');
+    setQuantity(moq);
+    const hasImages = quickViewProduct.images.some((img) => isSafeMediaUrl(img));
+    setShowVideo(!hasImages && isSafeMediaUrl(quickViewProduct.videoUrl));
   }, [quickViewProduct]);
 
   if (!quickViewProduct) return null;
 
-  const activeColor = selectedColor || quickViewProduct.colors[0];
-  const activeSize = selectedSize || quickViewProduct.sizes[0];
+  const activeColor = selectedColor ||
+    quickViewProduct.colors[0] || { name: 'Assorted Set', hex: '#5A1424' };
+  const activeSize = selectedSize || quickViewProduct.sizes[0] || 'Full Set';
   const wishlisted = isWishlisted(quickViewProduct.id);
   const isOutOfStock = quickViewProduct.stockQuantity <= 0;
+
+  const moq = getProductMoq(quickViewProduct);
+  const packSize = getProductPackSize(quickViewProduct);
+  const setCount = getWholesaleSetCount(quantity, packSize);
+  const safeVideoUrl = isSafeMediaUrl(quickViewProduct.videoUrl)
+    ? quickViewProduct.videoUrl
+    : undefined;
+  const safePhoto =
+    (isSafeMediaUrl(activeColor.image) ? activeColor.image : undefined) ||
+    quickViewProduct.images.find((img) => isSafeMediaUrl(img));
 
   return (
     <AnimatePresence>
@@ -51,62 +87,118 @@ export const QuickViewModal: React.FC = () => {
           role="dialog"
           aria-modal="true"
           aria-label={`Quick view: ${quickViewProduct.name}`}
-          className="relative z-10 w-full max-w-3xl bg-[#FAF7F2] border border-[#C8A464]/50 rounded-xl shadow-2xl overflow-hidden grid grid-cols-1 md:grid-cols-12"
+          className="relative z-10 w-full max-w-3xl max-h-[92vh] overflow-y-auto bg-[#FAF7F2] border border-[#C8A464]/50 rounded-xl shadow-2xl grid grid-cols-1 md:grid-cols-12"
         >
           <button
             type="button"
             onClick={() => setQuickViewProduct(null)}
             aria-label="Close quick view"
-            className="absolute top-3 right-3 z-10 w-10 h-10 rounded-full bg-[#FAF7F2]/90 border border-[#E5DACB] flex items-center justify-center text-[#1F1718] hover:bg-[#5A1424] hover:text-[#FAF7F2]"
+            className="absolute top-3 right-3 z-20 w-10 h-10 rounded-full bg-[#FAF7F2]/95 border border-[#E5DACB] flex items-center justify-center text-[#1F1718] hover:bg-[#5A1424] hover:text-[#FAF7F2]"
           >
             <X className="w-4 h-4" />
           </button>
 
-          <div className="md:col-span-5 aspect-[3/4] md:aspect-auto bg-[#F3EDE2]">
-            <ResilientImage
-              src={activeColor.image || quickViewProduct.images[0]}
-              alt={quickViewProduct.name}
-              className="w-full h-full object-cover object-top"
-            />
+          {/* Left Real Photo / Video Frame */}
+          <div className="md:col-span-5 relative aspect-[3/4] md:aspect-auto md:min-h-[420px] bg-[#1A090E] flex flex-col">
+            <div className="flex-1 relative overflow-hidden bg-[#F3EDE2]">
+              {showVideo && safeVideoUrl ? (
+                <video
+                  src={safeVideoUrl}
+                  controls
+                  playsInline
+                  className="w-full h-full object-contain bg-[#1A090E]"
+                />
+              ) : safePhoto ? (
+                <ResilientImage
+                  src={safePhoto}
+                  alt={quickViewProduct.name}
+                  className="w-full h-full object-cover object-top"
+                />
+              ) : (
+                <div className="w-full h-full flex flex-col items-center justify-center p-6 text-center text-[#554749]">
+                  <ImageOff className="w-8 h-8 text-[#8B6B32]/70 mb-2" />
+                  <p className="font-serif text-lg font-semibold text-[#1F1718]">
+                    {t('noPhotoUploaded')}
+                  </p>
+                </div>
+              )}
+            </div>
+
+            {safeVideoUrl && safePhoto && (
+              <div className="p-2 bg-[#230B12] flex items-center justify-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowVideo(false)}
+                  className={`px-3 py-1 rounded text-[11px] font-semibold transition-colors ${
+                    !showVideo ? 'bg-[#C8A464] text-[#230B12]' : 'text-[#E9DFD0]/80 hover:text-white'
+                  }`}
+                >
+                  Photo
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowVideo(true)}
+                  className={`inline-flex items-center gap-1 px-3 py-1 rounded text-[11px] font-semibold transition-colors ${
+                    showVideo ? 'bg-[#C8A464] text-[#230B12]' : 'text-[#E9DFD0]/80 hover:text-white'
+                  }`}
+                >
+                  <Film className="w-3 h-3" />
+                  <span>{t('realVideoTag')}</span>
+                </button>
+              </div>
+            )}
           </div>
 
-          <div className="md:col-span-7 p-6 sm:p-7 flex flex-col justify-between gap-5">
+          {/* Right Wholesale Lot Details */}
+          <div className="md:col-span-7 p-6 sm:p-7 flex flex-col justify-between gap-4">
             <div className="space-y-3">
-              <div className="flex items-center justify-between gap-2 text-[11px] text-[#6B5D5F]">
-                <span className="uppercase tracking-[0.14em] text-[#5A1424] font-medium">
+              <div className="flex items-center justify-between gap-2 text-[11px] text-[#6B5D5F] pr-8">
+                <span className="uppercase tracking-[0.14em] text-[#5A1424] font-semibold">
                   {quickViewProduct.categoryLabel} · {quickViewProduct.subcategory}
                 </span>
-                <span>{quickViewProduct.sku}</span>
+                <span className="tabular-nums">{quickViewProduct.sku}</span>
               </div>
 
-              <h2 className="font-serif text-2xl sm:text-3xl font-semibold text-[#1F1718]">
+              <h2 className="font-serif text-2xl sm:text-3xl font-semibold text-[#1F1718] leading-snug">
                 {quickViewProduct.name}
               </h2>
 
-              <div className="flex items-center gap-3 text-xs tabular-nums">
+              <div className="flex flex-wrap items-center gap-3 text-xs tabular-nums">
                 <span className="inline-flex items-center gap-1 font-medium text-[#1F1718]">
                   <Star className="w-3.5 h-3.5 fill-[#C8A464] text-[#C8A464]" />
                   {quickViewProduct.rating.toFixed(1)} ({quickViewProduct.reviewCount})
                 </span>
-                <span className={isOutOfStock ? 'text-[#8B1E2B] font-semibold' : 'text-[#1F5132] font-semibold'}>
-                  {isOutOfStock ? 'Out of Stock' : `In Stock (${quickViewProduct.stockQuantity})`}
+                <span
+                  className={
+                    isOutOfStock ? 'text-[#8B1E2B] font-semibold' : 'text-[#1F5132] font-semibold'
+                  }
+                >
+                  {isOutOfStock
+                    ? t('outOfStock')
+                    : `${t('readyStock')} (${quickViewProduct.stockQuantity} pcs)`}
                 </span>
               </div>
 
-              <div className="flex items-baseline gap-2.5 tabular-nums">
-                <span className="text-xl font-semibold text-[#1F1718]">
-                  {formatInr(quickViewProduct.discountPrice)}
-                </span>
-                {quickViewProduct.price > quickViewProduct.discountPrice && (
-                  <>
-                    <span className="text-sm text-[#6B5D5F] line-through">
+              {/* Wholesale Pricing & MOQ Box */}
+              <div className="p-3.5 rounded-lg bg-[#F3EDE2] border border-[#E5DACB] space-y-1.5">
+                <div className="flex flex-wrap items-baseline gap-2 tabular-nums">
+                  <span className="text-xl font-semibold text-[#1F1718]">
+                    {formatInr(quickViewProduct.discountPrice)}
+                  </span>
+                  <span className="text-xs font-medium text-[#554749]">{t('perPieceRate')}</span>
+                  {quickViewProduct.price > quickViewProduct.discountPrice && (
+                    <span className="text-xs text-[#6B5D5F] line-through">
                       {formatInr(quickViewProduct.price)}
                     </span>
-                    <span className="text-xs font-semibold text-[#5A1424]">
-                      {quickViewProduct.discountPercent}% Off
-                    </span>
-                  </>
-                )}
+                  )}
+                </div>
+                <p className="flex items-center gap-1.5 text-[11px] font-semibold text-[#5A1424] tabular-nums">
+                  <ShieldAlert className="w-3.5 h-3.5 shrink-0" />
+                  <span>
+                    {t('wholesaleOnlyShort')} · {t('minOrderLabel', { moq })} ·{' '}
+                    {t('setPackLabel', { pack: packSize })}
+                  </span>
+                </p>
               </div>
 
               <p className="text-xs sm:text-sm text-[#554749] leading-relaxed line-clamp-3">
@@ -114,67 +206,105 @@ export const QuickViewModal: React.FC = () => {
               </p>
 
               {/* Colours */}
-              <div className="pt-1 space-y-2">
-                <p className="text-xs font-medium text-[#1F1718]">
-                  Colour: <span className="text-[#5A1424]">{activeColor.name}</span>
-                </p>
-                <div className="flex flex-wrap gap-2">
-                  {quickViewProduct.colors.map((c) => (
-                    <button
-                      key={c.name}
-                      type="button"
-                      onClick={() => setSelectedColor(c)}
-                      className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border text-xs ${
-                        activeColor.name === c.name
-                          ? 'border-[#5A1424] bg-[#F3EDE2]'
-                          : 'border-[#E5DACB]'
-                      }`}
-                    >
-                      <span
-                        className="w-3.5 h-3.5 rounded-full border border-[#C8A464]/70"
-                        style={{ backgroundColor: c.hex }}
-                      />
-                      <span>{c.name}</span>
-                    </button>
-                  ))}
+              {quickViewProduct.colors.length > 0 && (
+                <div className="space-y-1.5">
+                  <p className="text-xs font-medium text-[#1F1718]">
+                    Colour: <span className="text-[#5A1424]">{activeColor.name}</span>
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    {quickViewProduct.colors.map((c) => (
+                      <button
+                        key={c.name}
+                        type="button"
+                        onClick={() => {
+                          setSelectedColor(c);
+                          setShowVideo(false);
+                        }}
+                        className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border text-xs ${
+                          activeColor.name === c.name
+                            ? 'border-[#5A1424] bg-[#F3EDE2]'
+                            : 'border-[#E5DACB]'
+                        }`}
+                      >
+                        <span
+                          className="w-3.5 h-3.5 rounded-full border border-[#C8A464]/70"
+                          style={{ backgroundColor: c.hex }}
+                        />
+                        <span>{c.name}</span>
+                      </button>
+                    ))}
+                  </div>
                 </div>
-              </div>
+              )}
 
               {/* Sizes */}
-              <div className="space-y-2">
-                <p className="text-xs font-medium text-[#1F1718]">Size:</p>
-                <div className="flex flex-wrap gap-2">
-                  {quickViewProduct.sizes.map((s) => (
-                    <button
-                      key={s}
-                      type="button"
-                      onClick={() => setSelectedSize(s)}
-                      className={`px-3 py-1.5 rounded-md border text-xs font-medium ${
-                        activeSize === s
-                          ? 'bg-[#5A1424] text-[#FAF7F2] border-[#5A1424]'
-                          : 'border-[#E5DACB] text-[#1F1718]'
-                      }`}
-                    >
-                      {s}
-                    </button>
-                  ))}
+              {quickViewProduct.sizes.length > 0 && (
+                <div className="space-y-1.5">
+                  <p className="text-xs font-medium text-[#1F1718]">Size / Set Option:</p>
+                  <div className="flex flex-wrap gap-2">
+                    {quickViewProduct.sizes.map((s) => (
+                      <button
+                        key={s}
+                        type="button"
+                        onClick={() => setSelectedSize(s)}
+                        className={`px-3 py-1.5 rounded-md border text-xs font-medium ${
+                          activeSize === s
+                            ? 'bg-[#5A1424] text-[#FAF7F2] border-[#5A1424]'
+                            : 'border-[#E5DACB] text-[#1F1718]'
+                        }`}
+                      >
+                        {s}
+                      </button>
+                    ))}
+                  </div>
                 </div>
+              )}
+
+              {/* Wholesale Set Quantity Selector */}
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                <div className="inline-flex items-center border border-[#E5DACB] rounded-md bg-white">
+                  <button
+                    type="button"
+                    aria-label="Decrease wholesale set"
+                    onClick={() => setQuantity((q) => Math.max(moq, q - packSize))}
+                    className="w-9 h-9 flex items-center justify-center hover:bg-[#F3EDE2] text-[#1F1718]"
+                  >
+                    <Minus className="w-3.5 h-3.5" />
+                  </button>
+                  <span className="px-3 text-xs font-semibold tabular-nums text-[#1F1718]">
+                    {t('bagSetsSummary', { pcs: quantity, sets: setCount })}
+                  </span>
+                  <button
+                    type="button"
+                    aria-label="Increase wholesale set"
+                    onClick={() => setQuantity((q) => Math.min(1000, q + packSize))}
+                    className="w-9 h-9 flex items-center justify-center hover:bg-[#F3EDE2] text-[#1F1718]"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+
+                <span className="text-sm font-semibold text-[#5A1424] tabular-nums">
+                  {formatInr(quickViewProduct.discountPrice * quantity)}
+                </span>
               </div>
             </div>
 
-            <div className="space-y-2.5 pt-2">
+            <div className="space-y-2 pt-2">
               <div className="flex gap-2.5">
                 <button
                   type="button"
                   disabled={isOutOfStock}
                   onClick={() => {
                     setQuickViewProduct(null);
-                    addToBag(quickViewProduct, activeSize, activeColor, 1, true);
+                    addToBag(quickViewProduct, activeSize, activeColor, quantity, true);
                   }}
                   className="flex-1 inline-flex items-center justify-center gap-2 min-h-[44px] px-5 py-2.5 bg-[#5A1424] hover:bg-[#440D19] disabled:bg-[#9E8B8E] text-[#FAF7F2] text-xs font-semibold tracking-wider uppercase rounded-md"
                 >
                   <ShoppingBag className="w-4 h-4" />
-                  <span>{isOutOfStock ? 'Out of Stock' : 'Add to Bag'}</span>
+                  <span>
+                    {isOutOfStock ? t('outOfStock') : t('addWholesaleSet', { moq: quantity })}
+                  </span>
                 </button>
                 <button
                   type="button"
@@ -195,7 +325,7 @@ export const QuickViewModal: React.FC = () => {
                 onClick={() => navigateToProduct(quickViewProduct.slug)}
                 className="w-full inline-flex items-center justify-center gap-1.5 py-2 text-xs font-medium text-[#5A1424] hover:underline"
               >
-                <span>View Full Product Details</span>
+                <span>{t('viewDetails')}</span>
                 <ArrowUpRight className="w-3.5 h-3.5" />
               </button>
             </div>

@@ -133,6 +133,7 @@ export const AdminSocialVideosPanel: React.FC = () => {
           description: form.description.trim(),
           platform: validation.platform,
           videoUrl: validation.canonicalUrl,
+          embedKind: validation.embedKind || 'video',
           featured: form.featured,
           published: form.published,
           sortOrder: Number(form.sortOrder) || 0,
@@ -260,11 +261,10 @@ export const AdminSocialVideosPanel: React.FC = () => {
           <div>
             <h2 className="font-serif text-xl font-semibold text-[#1F1718] flex items-center gap-2">
               <Film className="w-5 h-5 text-[#5A1424]" />
-              <span>{isEditing ? 'Edit Social Video' : 'Add Instagram Reel or Facebook Video'}</span>
+              <span>{isEditing ? 'Edit Instagram / Facebook Embed' : 'Embed Instagram or Facebook HTML / Link'}</span>
             </h2>
             <p className="text-xs text-[#6B5D5F] mt-0.5">
-              Paste any official Instagram Reel/Post URL or Facebook Video/Reel URL. Videos appear in
-              the homepage &ldquo;Watch Our Latest Videos&rdquo; section when published.
+              Paste the official embed HTML code copied from Instagram or Facebook (&lt;iframe&gt;, &lt;blockquote&gt;, or &lt;div class=&quot;fb-video&quot;&gt;) OR a direct Reel/Post URL. Safe official Meta embeds display live on Page 1.
             </p>
           </div>
           {isEditing && (
@@ -335,20 +335,20 @@ export const AdminSocialVideosPanel: React.FC = () => {
                 htmlFor="social-video-url"
                 className="block text-xs font-semibold text-[#3B2E30] mb-1.5"
               >
-                Instagram Reel or Facebook Video / Reel URL *
+                Instagram / Facebook Embed HTML Code or Direct Link *
               </label>
-              <input
+              <textarea
                 id="social-video-url"
-                type="url"
                 required
+                rows={3}
                 value={form.videoUrl}
                 onChange={(e) => handleUrlChange(e.target.value)}
                 placeholder={
                   form.platform === 'instagram'
-                    ? 'https://www.instagram.com/reel/C8xYz123AbC/'
-                    : 'https://www.facebook.com/reel/123456789012345'
+                    ? 'Paste <blockquote class="instagram-media" ...> embed HTML OR https://www.instagram.com/reel/CODE/'
+                    : 'Paste <iframe src="https://www.facebook.com/plugins/..."> embed HTML OR https://www.facebook.com/reel/ID'
                 }
-                className="w-full px-3.5 py-2.5 rounded-lg border border-[#E5DACB] bg-[#FAF7F2] text-sm"
+                className="w-full px-3.5 py-2.5 rounded-lg border border-[#E5DACB] bg-[#FAF7F2] text-xs font-mono resize-y"
               />
               {parsedPreview && !parsedPreview.ok && (
                 <p className="text-xs text-[#8B1E2B] mt-1.5">{parsedPreview.error}</p>
@@ -357,7 +357,13 @@ export const AdminSocialVideosPanel: React.FC = () => {
                 <p className="text-xs text-[#1E6B45] mt-1.5 flex items-center gap-1">
                   <CheckCircle2 className="w-3.5 h-3.5" />
                   <span>
-                    Valid official {parsedPreview.platform === 'instagram' ? 'Instagram' : 'Facebook'} embed URL detected.
+                    {parsedPreview.extractedFromHtml
+                      ? `Embed HTML safely parsed -> Official ${
+                          parsedPreview.platform === 'instagram' ? 'Instagram' : 'Facebook'
+                        } ${parsedPreview.embedKind === 'post' ? 'Post' : 'Video/Reel'} ready.`
+                      : `Valid official ${
+                          parsedPreview.platform === 'instagram' ? 'Instagram' : 'Facebook'
+                        } ${parsedPreview.embedKind === 'post' ? 'Post' : 'Video/Reel'} link detected.`}
                   </span>
                 </p>
               )}

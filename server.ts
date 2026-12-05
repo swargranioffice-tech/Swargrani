@@ -279,6 +279,22 @@ async function startServer() {
 
   app.use(express.json({ limit: '1mb' }));
 
+  // Serve admin-uploaded real product images & videos with strict nosniff header
+  const uploadsDir = path.resolve(__dirname, 'uploads');
+  if (!fs.existsSync(uploadsDir)) {
+    fs.mkdirSync(uploadsDir, { recursive: true });
+  }
+  app.use(
+    '/uploads',
+    express.static(uploadsDir, {
+      fallthrough: false,
+      setHeaders: (res) => {
+        res.setHeader('X-Content-Type-Options', 'nosniff');
+        res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+      },
+    })
+  );
+
   // Enforce X-Robots-Tag: noindex, nofollow on excluded private/transactional routes
   app.use((req: Request, res: Response, next: NextFunction) => {
     if (isExcludedRoutePath(req.path)) {
@@ -289,11 +305,124 @@ async function startServer() {
 
   const generalApiLimiter = createRateLimiter(90, 60_000);
   const paymentApiLimiter = createRateLimiter(20, 60_000);
+  const uploadApiLimiter = createRateLimiter(30, 60_000);
   app.use('/api', generalApiLimiter);
 
   app.get('/api/health', (_req: Request, res: Response) => {
     res.json({ ok: true, service: 'swargrani-storefront' });
   });
+
+  // Authenticated Admin Real Image & Video Upload (no fake images)
+  const ALLOWED_MEDIA_TYPES: Record<
+    string,
+    { ext: string; kind: 'image' | 'video'; maxBytes: number }
+  > = {
+    'image/jpeg': { ext: '.jpg', kind: 'image', maxBytes: 10 * 1024 * 1024 },
+    'image/png': { ext: '.png', kind: 'image', maxBytes: 10 * 1024 * 1024 },
+    'image/webp': { ext: '.webp', kind: 'image', maxBytes: 10 * 1024 * 1024 },
+    'video/mp4': { ext: '.mp4', kind: 'video', maxBytes: 50 * 1024 * 1024 },
+    'video/webm': { ext: '.webm', kind: 'video', maxBytes: 50 * 1024 * 1024 },
+    'video/quicktime': { ext: '.mov', kind: 'video', maxBytes: 50 * 1024 * 1024 },
+  };
+
+  function hasValidMediaSignature(buf: Buffer, mime: string): boolean {
+    if (buf.length < 12) return false;
+    if (mime === 'image/jpeg') {
+      return buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff;
+    }
+    if (mime === 'image/png') {
+      return buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47;
+    }
+    if (mime === 'image/webp') {
+      return (
+        buf.subarray(0, 4).toString('ascii') === 'RIFF' &&
+        buf.subarray(8, 12).toString('ascii') === 'WEBP'
+      );
+    }
+    if (mime === 'video/webm') {
+      return buf[0] === 0x1a && buf[1] === 0x45 && buf[2] === 0xdf && buf[3] === 0xa3;
+    }
+    if (mime === 'video/mp4' || mime === 'video/quicktime') {
+      const box = buf.subarray(4, 8).toString('ascii');
+      return box === 'ftyp' || box === 'moov' || box === 'mdat' || box === 'wide' || box === 'free';
+    }
+    return false;
+  }
+
+  app.post(
+    '/api/media/upload',
+    uploadApiLimiter,
+    express.raw({
+      type: Object.keys(ALLOWED_MEDIA_TYPES),
+      limit: '50mb',
+    }),
+    async (req: Request, res: Response) => {
+      const adminCheck = await verifyFirebaseAdminFromToken(req.header('authorization'), [
+        'Super Admin',
+        'Product Manager',
+      ]);
+      if (!adminCheck.ok) {
+        res.status(403).json({
+          ok: false,
+          message: 'Admin authentication required to upload real product images or videos.',
+        });
+        return;
+      }
+
+      const rawContentType = (req.header('content-type') || '').split(';')[0].trim().toLowerCase();
+      const spec = ALLOWED_MEDIA_TYPES[rawContentType];
+      if (!spec) {
+        res.status(415).json({
+          ok: false,
+          message: 'Unsupported file type. Upload JPG, PNG, WebP images or MP4, WebM, MOV videos.',
+        });
+        return;
+      }
+
+      if (!Buffer.isBuffer(req.body) || req.body.length === 0) {
+        res.status(400).json({ ok: false, message: 'Empty media upload payload.' });
+        return;
+      }
+
+      if (req.body.length > spec.maxBytes) {
+        res.status(413).json({
+          ok: false,
+          message: `File too large. Maximum allowed size is ${Math.round(spec.maxBytes / (1024 * 1024))}MB.`,
+        });
+        return;
+      }
+
+      if (!hasValidMediaSignature(req.body, rawContentType)) {
+        res.status(400).json({
+          ok: false,
+          message: 'File signature does not match the declared media type.',
+        });
+        return;
+      }
+
+      const safeFilename = `${spec.kind}_${crypto.randomUUID()}${spec.ext}`;
+      const targetPath = path.resolve(uploadsDir, safeFilename);
+      if (!targetPath.startsWith(uploadsDir + path.sep)) {
+        res.status(400).json({ ok: false, message: 'Invalid upload destination.' });
+        return;
+      }
+
+      try {
+        await fs.promises.writeFile(targetPath, req.body, { flag: 'wx' });
+        res.status(201).json({
+          ok: true,
+          url: `/uploads/${safeFilename}`,
+          mediaType: spec.kind,
+          sizeBytes: req.body.length,
+        });
+      } catch (err) {
+        res.status(500).json({
+          ok: false,
+          message: err instanceof Error ? err.message : 'Unable to save uploaded file.',
+        });
+      }
+    }
+  );
 
   // --- PWA Manifest & Service Worker Headers (Dev + Production Safe) ---
   app.get('/manifest.webmanifest', (_req: Request, res: Response, next: NextFunction) => {

@@ -48,6 +48,9 @@ export interface Product {
   productType: ProductType;
   description: string;
   images: string[];
+  videoUrl?: string;
+  minOrderQty?: number;
+  packSize?: number;
   price: number;
   discountPrice: number;
   discountPercent: number;
@@ -134,6 +137,8 @@ export interface CartItem {
   unitPrice: number;
   originalPrice: number;
   quantity: number;
+  minOrderQty?: number;
+  packSize?: number;
   availableSizes: string[];
   availableColors: ProductColor[];
 }
@@ -311,6 +316,8 @@ export interface Order {
   customerName: string;
   customerEmail: string;
   customerPhone: string;
+  businessName?: string;
+  gstin?: string;
   deliveryAddress: {
     fullName: string;
     mobile: string;
@@ -679,6 +686,7 @@ export interface SocialVideoItem {
   description: string;
   platform: SocialVideoPlatform;
   videoUrl: string;
+  embedKind?: 'video' | 'post';
   featured: boolean;
   published: boolean;
   sortOrder: number;
@@ -761,6 +769,7 @@ export type ActiveView =
   | { type: 'product'; slug: string }
   | { type: 'blogs' }
   | { type: 'blogDetail'; slug: string }
+  | { type: 'wholesaleInfo' }
   | { type: 'about' }
   | { type: 'contact' }
   | { type: 'auth'; initialTab?: 'login' | 'register' }

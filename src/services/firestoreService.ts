@@ -65,6 +65,9 @@ function mapProductDoc(id: string, data: Record<string, unknown>): Product {
     productType: (data.productType as Product['productType']) ?? 'Stitched',
     description: String(data.description ?? ''),
     images: Array.isArray(data.images) ? (data.images as string[]) : [],
+    videoUrl: typeof data.videoUrl === 'string' && data.videoUrl.trim() ? data.videoUrl.trim() : undefined,
+    minOrderQty: typeof data.minOrderQty === 'number' && data.minOrderQty >= 2 ? data.minOrderQty : undefined,
+    packSize: typeof data.packSize === 'number' && data.packSize >= 2 ? data.packSize : undefined,
     price: Number(data.price ?? 0),
     discountPrice: Number(data.discountPrice ?? data.price ?? 0),
     discountPercent: Number(data.discountPercent ?? 0),
@@ -104,6 +107,8 @@ function mapOrderDoc(id: string, data: Record<string, unknown>): Order {
     customerName: String(data.customerName ?? ''),
     customerEmail: String(data.customerEmail ?? ''),
     customerPhone: String(data.customerPhone ?? ''),
+    businessName: data.businessName ? String(data.businessName) : undefined,
+    gstin: data.gstin ? String(data.gstin) : undefined,
     deliveryAddress: (data.deliveryAddress as Order['deliveryAddress']) ?? {
       fullName: '',
       mobile: '',
@@ -610,6 +615,17 @@ export const firestoreService = {
       if (typeof cleanPayload.scheduledPublishAtMs !== 'number') delete cleanPayload.scheduledPublishAtMs;
       if (typeof cleanPayload.reservedQuantity !== 'number') delete cleanPayload.reservedQuantity;
       if (typeof cleanPayload.soldQuantity !== 'number') delete cleanPayload.soldQuantity;
+      if (typeof cleanPayload.videoUrl !== 'string' || !cleanPayload.videoUrl.trim()) {
+        delete cleanPayload.videoUrl;
+      } else {
+        cleanPayload.videoUrl = cleanPayload.videoUrl.trim().slice(0, 500);
+      }
+      if (typeof cleanPayload.minOrderQty !== 'number' || cleanPayload.minOrderQty < 2) {
+        cleanPayload.minOrderQty = 4;
+      }
+      if (typeof cleanPayload.packSize !== 'number' || cleanPayload.packSize < 2) {
+        cleanPayload.packSize = Number(cleanPayload.minOrderQty) || 4;
+      }
 
       if (isNew) {
         await setDoc(productRef, {
@@ -697,6 +713,20 @@ export const firestoreService = {
     }
   },
 
+  async deleteSampleSeedProducts(sampleProductIds: string[]): Promise<number> {
+    if (sampleProductIds.length === 0) return 0;
+    let deletedCount = 0;
+    for (const productId of sampleProductIds) {
+      try {
+        await this.deleteProduct(productId);
+        deletedCount += 1;
+      } catch {
+        // skip if already removed
+      }
+    }
+    return deletedCount;
+  },
+
   async verifyCoupon(code: string): Promise<Coupon | null> {
     const normalized = code.trim().toUpperCase();
     if (!normalized) return null;
@@ -733,7 +763,9 @@ export const firestoreService = {
             selectedColorHex: String(data.selectedColorHex ?? '#5A1424'),
             unitPrice: Number(data.unitPrice ?? 0),
             originalPrice: Number(data.originalPrice ?? 0),
-            quantity: Number(data.quantity ?? 1),
+            quantity: Math.max(2, Number(data.quantity ?? 4)),
+            minOrderQty: typeof data.minOrderQty === 'number' ? data.minOrderQty : undefined,
+            packSize: typeof data.packSize === 'number' ? data.packSize : undefined,
             availableSizes: Array.isArray(data.availableSizes)
               ? (data.availableSizes as string[])
               : [],
@@ -753,20 +785,24 @@ export const firestoreService = {
   async upsertCartItem(uid: string, item: CartItem): Promise<void> {
     const path = `users/${uid}/cart/${item.cartItemId}`;
     try {
+      const safeMoq = Math.max(2, Number(item.minOrderQty || item.packSize || 4));
+      const safePack = Math.max(2, Number(item.packSize || item.minOrderQty || 4));
       await setDoc(doc(db, 'users', uid, 'cart', item.cartItemId), {
         uid,
         productId: item.productId,
         sku: item.sku,
         productName: item.productName,
         productSlug: item.productSlug,
-        productImage: item.productImage,
+        productImage: item.productImage || '',
         productType: item.productType,
         selectedSize: item.selectedSize,
         selectedColorName: item.selectedColorName,
         selectedColorHex: item.selectedColorHex,
         unitPrice: item.unitPrice,
         originalPrice: item.originalPrice,
-        quantity: item.quantity,
+        quantity: Math.max(safeMoq, Math.min(1000, item.quantity)),
+        minOrderQty: safeMoq,
+        packSize: safePack,
         availableSizes: item.availableSizes.slice(0, 8),
         availableColors: item.availableColors.slice(0, 6),
         updatedAt: serverTimestamp(),
@@ -1059,6 +1095,8 @@ export const firestoreService = {
         updatedAt: serverTimestamp(),
       };
       if (!orderInput.couponCode) delete payload.couponCode;
+      if (!orderInput.businessName) delete payload.businessName;
+      if (!orderInput.gstin) delete payload.gstin;
       if (!orderInput.courierName) delete payload.courierName;
       if (!orderInput.trackingNumber) delete payload.trackingNumber;
       if (!orderInput.estimatedDelivery) delete payload.estimatedDelivery;

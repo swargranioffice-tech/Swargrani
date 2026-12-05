@@ -4,24 +4,18 @@
  */
 
 import React from 'react';
+import { LanguageProvider } from './context/LanguageContext';
 import { StoreProvider, useStore } from './context/StoreContext';
 import { Header } from './components/layout/Header';
 import { MobileMenu } from './components/layout/MobileMenu';
 import { Footer } from './components/layout/Footer';
-import { HeroSection } from './components/home/HeroSection';
-import { CategoryGridSection } from './components/home/CategoryGridSection';
-import { FeaturedCollectionSection } from './components/home/FeaturedCollectionSection';
-import { CollectionsShowcaseSection } from './components/home/CollectionsShowcaseSection';
-import { WhySwargraniSection } from './components/home/WhySwargraniSection';
+import { WholesaleCatalogueHome } from './components/home/WholesaleCatalogueHome';
 import { SocialVideoGallerySection } from './components/home/SocialVideoGallerySection';
-import { TestimonialsSection } from './components/home/TestimonialsSection';
-import { NewsletterSection } from './components/home/NewsletterSection';
-import { AeoFaqSection } from './components/seo/AeoFaqSection';
-import { HOMEPAGE_AEO_FAQS } from './data/aeoContent';
 import { PWAProvider } from './hooks/usePWA';
 import { PWAStatusOverlays } from './components/pwa/PWAInstallComponents';
 import { CategoryPageView } from './components/views/CategoryPageView';
 import { ProductDetailView } from './components/views/ProductDetailView';
+import { WholesaleInfoView } from './components/views/WholesaleInfoView';
 import { AboutPageView } from './components/views/AboutPageView';
 import { ContactPageView } from './components/views/ContactPageView';
 import { AuthView } from './components/views/AuthView';
@@ -65,26 +59,16 @@ const StorefrontRouter: React.FC = () => {
       <MobileMenu />
 
       <main className="flex-1">
+        {/* Page 1: All Wholesale Products + Dedicated Instagram / Facebook Embed Showcase */}
         {activeView.type === 'home' && (
           <>
-            <HeroSection />
-            <CategoryGridSection />
-            <FeaturedCollectionSection />
-            <CollectionsShowcaseSection />
-            <WhySwargraniSection />
+            <WholesaleCatalogueHome />
             <SocialVideoGallerySection />
-            <TestimonialsSection />
-            <AeoFaqSection
-              eyebrow="Frequently Asked Questions"
-              heading="Everything to Know About SWARGRANI"
-              intro="Clear answers on our Kolkata flagship atelier, ready-to-wear stitched suits, unstitched Banarasi & Chanderi fabrics, custom tailoring, pan-India shipping, and 7-day returns."
-              faqs={HOMEPAGE_AEO_FAQS}
-              showQuickFacts
-            />
-            <NewsletterSection />
           </>
         )}
 
+        {/* Separate Dedicated Information & Store Pages */}
+        {activeView.type === 'wholesaleInfo' && <WholesaleInfoView />}
         {activeView.type === 'category' && (
           <CategoryPageView
             slug={activeView.slug}
@@ -123,11 +107,13 @@ const StorefrontRouter: React.FC = () => {
 
 export default function App() {
   return (
-    <PWAProvider>
-      <StoreProvider>
-        <StorefrontRouter />
-        <PWAStatusOverlays />
-      </StoreProvider>
-    </PWAProvider>
+    <LanguageProvider>
+      <PWAProvider>
+        <StoreProvider>
+          <StorefrontRouter />
+          <PWAStatusOverlays />
+        </StoreProvider>
+      </PWAProvider>
+    </LanguageProvider>
   );
 }

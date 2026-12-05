@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ExternalLink, Film, Instagram, Play, Sparkles } from 'lucide-react';
+import { Code2, ExternalLink, Film, Instagram, Play, Sparkles } from 'lucide-react';
+import { useLanguage } from '../../context/LanguageContext';
 import { useStore } from '../../context/StoreContext';
 import { socialVideoService } from '../../services/socialVideoService';
 import { SocialVideoItem, SocialVideoPlatform } from '../../types/store';
@@ -68,7 +69,7 @@ const LazyMetaVideoEmbed: React.FC<LazyMetaEmbedProps> = ({ video, featured = fa
       <div className="w-full aspect-[4/5] bg-[#F3EDE2] flex flex-col items-center justify-center p-6 text-center">
         <Film className="w-8 h-8 text-[#5A1424]/50 mb-2" />
         <p className="text-xs text-[#6B5D5F]">
-          Preview unavailable for this link. Open directly on{' '}
+          Preview unavailable for this embed. Open directly on{' '}
           {video.platform === 'instagram' ? 'Instagram' : 'Facebook'}.
         </p>
       </div>
@@ -85,13 +86,11 @@ const LazyMetaVideoEmbed: React.FC<LazyMetaEmbedProps> = ({ video, featured = fa
           <div className="w-12 h-12 rounded-full border border-[#C8A464]/50 bg-[#5A1424]/70 flex items-center justify-center mb-3">
             <Play className="w-5 h-5 text-[#E2CCA2] ml-0.5" />
           </div>
-          <p className="font-serif text-base text-[#FAF7F2] line-clamp-1">
-            {video.title}
-          </p>
+          <p className="font-serif text-base text-[#FAF7F2] line-clamp-1">{video.title}</p>
           <p className="text-[11px] text-[#E2CCA2]/80 mt-1">
             {shouldMountIframe
-              ? `Loading official ${video.platform === 'instagram' ? 'Instagram' : 'Facebook'} player...`
-              : 'Scroll to load video'}
+              ? `Loading official ${video.platform === 'instagram' ? 'Instagram' : 'Facebook'} embed...`
+              : 'Scroll to load embed'}
           </p>
           {!shouldMountIframe && (
             <button
@@ -99,7 +98,7 @@ const LazyMetaVideoEmbed: React.FC<LazyMetaEmbedProps> = ({ video, featured = fa
               onClick={() => setShouldMountIframe(true)}
               className="mt-3 px-3 py-1.5 rounded-md border border-[#C8A464]/60 text-[11px] font-medium text-[#E2CCA2] hover:bg-[#C8A464] hover:text-[#230B12] transition-colors"
             >
-              Load Video Now
+              Load Embed Now
             </button>
           )}
         </div>
@@ -124,7 +123,8 @@ const LazyMetaVideoEmbed: React.FC<LazyMetaEmbedProps> = ({ video, featured = fa
 };
 
 export const SocialVideoGallerySection: React.FC = () => {
-  const { storeSettings, userProfile, navigateToAdmin } = useStore();
+  const { storeSettings, userProfile, navigateToAdmin, navigateToAdminLogin } = useStore();
+  const { t } = useLanguage();
   const [videos, setVideos] = useState<SocialVideoItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [platformFilter, setPlatformFilter] = useState<'all' | SocialVideoPlatform>('all');
@@ -167,28 +167,34 @@ export const SocialVideoGallerySection: React.FC = () => {
   const instagramProfileUrl = storeSettings.instagramUrl || 'https://instagram.com/swargrani';
   const facebookProfileUrl = storeSettings.facebookUrl || 'https://facebook.com/swargrani';
 
+  const getEmbedKindLabel = (item: SocialVideoItem) => {
+    if (item.platform === 'instagram') {
+      return item.embedKind === 'post' ? 'Instagram Post' : 'Instagram Reel';
+    }
+    return item.embedKind === 'post' ? 'Facebook Post' : 'Facebook Video';
+  };
+
   return (
     <section
-      id="watch-our-latest-videos"
+      id="instagram-facebook-embed-space"
       aria-labelledby="watch-our-latest-videos-heading"
-      className="py-16 lg:py-24 bg-[#F3EDE2]/65 border-t border-[#E5DACB]"
+      className="py-14 lg:py-20 bg-[#F3EDE2]/65 border-t border-[#E5DACB]"
     >
       <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10">
         {/* Section Header */}
-        <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-10 lg:mb-12">
-          <div className="space-y-2.5 max-w-2xl">
+        <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-9 lg:mb-11">
+          <div className="space-y-2 max-w-2xl">
             <p className="text-xs font-medium tracking-[0.18em] uppercase text-[#8B6B32]">
-              SWARGRANI Atelier Lookbook
+              {t('socialEyebrow')}
             </p>
             <h2
               id="watch-our-latest-videos-heading"
-              className="font-serif text-3xl sm:text-4xl lg:text-[42px] font-semibold text-[#1F1718] leading-tight text-balance"
+              className="font-serif text-3xl sm:text-4xl font-semibold text-[#1F1718] leading-tight text-balance"
             >
-              Watch Our Latest Videos
+              {t('socialHeading')}
             </h2>
-            <p className="text-sm sm:text-[15px] text-[#6B5D5F] leading-relaxed">
-              Experience fabric drape, hand-embroidered zardozi detail, and festive styling reels
-              straight from our official Instagram and Facebook showcases.
+            <p className="text-sm sm:text-[15px] text-[#554749] leading-relaxed">
+              {t('socialSubtitle')}
             </p>
           </div>
 
@@ -196,14 +202,14 @@ export const SocialVideoGallerySection: React.FC = () => {
             {hasInstagram && hasFacebook && (
               <div
                 role="tablist"
-                aria-label="Filter videos by platform"
+                aria-label="Filter embeds by platform"
                 className="inline-flex items-center p-1 rounded-lg bg-[#FAF7F2] border border-[#E5DACB]"
               >
                 {(
                   [
-                    { id: 'all', label: 'All Videos' },
-                    { id: 'instagram', label: 'Instagram' },
-                    { id: 'facebook', label: 'Facebook' },
+                    { id: 'all', label: t('socialAllTab') },
+                    { id: 'instagram', label: t('socialInstaTab') },
+                    { id: 'facebook', label: t('socialFbTab') },
                   ] as const
                 ).map((tab) => (
                   <button
@@ -224,15 +230,14 @@ export const SocialVideoGallerySection: React.FC = () => {
               </div>
             )}
 
-            {userProfile.isAdmin && (
-              <button
-                type="button"
-                onClick={() => navigateToAdmin('videos')}
-                className="px-3.5 py-2 rounded-lg border border-[#C8A464] text-xs font-semibold text-[#5A1424] hover:bg-[#5A1424] hover:text-[#FAF7F2] transition-colors whitespace-nowrap"
-              >
-                Manage Videos
-              </button>
-            )}
+            <button
+              type="button"
+              onClick={() => (userProfile.isAdmin ? navigateToAdmin('videos') : navigateToAdminLogin())}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md border border-[#C8A464] text-xs font-semibold text-[#5A1424] hover:bg-[#5A1424] hover:text-[#FAF7F2] transition-colors whitespace-nowrap"
+            >
+              <Code2 className="w-3.5 h-3.5" />
+              <span>{t('socialManageCta')}</span>
+            </button>
           </div>
         </div>
 
@@ -255,54 +260,81 @@ export const SocialVideoGallerySection: React.FC = () => {
           </div>
         )}
 
-        {/* Empty State (No videos published in Firestore yet) */}
+        {/* Dedicated Instagram / Facebook Embed Ready Slot When Empty */}
         {!loading && videos.length === 0 && (
-          <div className="rounded-2xl bg-[#FAF7F2] border border-[#E5DACB] p-8 sm:p-12 text-center max-w-3xl mx-auto">
-            <div className="w-14 h-14 rounded-full bg-[#F3EDE2] border border-[#C8A464]/50 flex items-center justify-center mx-auto mb-4 text-[#5A1424]">
-              <Film className="w-6 h-6" />
-            </div>
-            <h3 className="font-serif text-2xl font-semibold text-[#1F1718]">
-              New Atelier Reels Coming Soon
-            </h3>
-            <p className="text-sm text-[#6B5D5F] mt-2 max-w-lg mx-auto leading-relaxed">
-              Follow SWARGRANI on Instagram and Facebook for behind-the-scenes draping, bridal
-              trousseau showcases, and new stitched &amp; unstitched suit launches.
-            </p>
-            <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
-              <a
-                href={instagramProfileUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-[#5A1424] hover:bg-[#440D19] text-[#FAF7F2] text-xs font-semibold tracking-[0.04em] transition-colors"
-              >
-                <Instagram className="w-4 h-4 text-[#E2CCA2]" />
-                <span>Watch on Instagram</span>
-                <ExternalLink className="w-3.5 h-3.5 opacity-80" />
-              </a>
-              <a
-                href={facebookProfileUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg border border-[#5A1424]/30 hover:border-[#5A1424] bg-white text-[#5A1424] text-xs font-semibold tracking-[0.04em] transition-colors"
-              >
-                <FacebookMark className="w-4 h-4" />
-                <span>Watch on Facebook</span>
-                <ExternalLink className="w-3.5 h-3.5 opacity-80" />
-              </a>
-              {userProfile.isAdmin && (
+          <div className="rounded-2xl bg-[#FAF7F2] border border-[#E5DACB] p-8 sm:p-11 grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+            <div className="lg:col-span-7 space-y-3">
+              <div className="inline-flex items-center gap-2 text-xs font-semibold text-[#5A1424]">
+                <Instagram className="w-4 h-4 text-[#8B6B32]" />
+                <span>Instagram</span>
+                <span aria-hidden="true">·</span>
+                <FacebookMark className="w-4 h-4 text-[#8B6B32]" />
+                <span>Facebook HTML Embed Ready</span>
+              </div>
+              <h3 className="font-serif text-2xl sm:text-3xl font-semibold text-[#1F1718]">
+                {t('socialEmptyTitle')}
+              </h3>
+              <p className="text-sm text-[#554749] leading-relaxed max-w-2xl">
+                {t('socialEmptyDesc')}
+              </p>
+              <div className="pt-2 flex flex-wrap items-center gap-3">
                 <button
                   type="button"
-                  onClick={() => navigateToAdmin('videos')}
-                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg border border-[#C8A464] text-[#5A1424] hover:bg-[#F3EDE2] text-xs font-semibold transition-colors"
+                  onClick={() =>
+                    userProfile.isAdmin ? navigateToAdmin('videos') : navigateToAdminLogin()
+                  }
+                  className="inline-flex items-center gap-2 min-h-[42px] px-5 py-2 rounded-md bg-[#5A1424] hover:bg-[#440D19] text-[#FAF7F2] text-xs font-semibold tracking-wider uppercase transition-colors"
                 >
-                  <span>Add First Video in Admin</span>
+                  <Code2 className="w-4 h-4 text-[#E2CCA2]" />
+                  <span>{t('socialManageCta')}</span>
                 </button>
-              )}
+                <a
+                  href={instagramProfileUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-2 min-h-[42px] px-4 py-2 rounded-md border border-[#E5DACB] hover:border-[#5A1424] bg-white text-[#1F1718] text-xs font-semibold transition-colors"
+                >
+                  <Instagram className="w-4 h-4 text-[#5A1424]" />
+                  <span>{t('socialWatchInsta')}</span>
+                  <ExternalLink className="w-3.5 h-3.5 opacity-75" />
+                </a>
+                <a
+                  href={facebookProfileUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-2 min-h-[42px] px-4 py-2 rounded-md border border-[#E5DACB] hover:border-[#5A1424] bg-white text-[#1F1718] text-xs font-semibold transition-colors"
+                >
+                  <FacebookMark className="w-4 h-4 text-[#5A1424]" />
+                  <span>{t('socialWatchFb')}</span>
+                  <ExternalLink className="w-3.5 h-3.5 opacity-75" />
+                </a>
+              </div>
+            </div>
+
+            <div className="lg:col-span-5 grid grid-cols-2 gap-3">
+              <div className="p-5 rounded-xl bg-[#F3EDE2] border border-dashed border-[#C8A464] flex flex-col justify-between min-h-[170px]">
+                <Instagram className="w-6 h-6 text-[#5A1424]" />
+                <div>
+                  <p className="font-serif text-lg font-semibold text-[#1F1718]">Instagram Embed</p>
+                  <p className="text-xs text-[#6B5D5F] mt-1">
+                    Paste official Instagram Reel or Post HTML embed snippet in Admin.
+                  </p>
+                </div>
+              </div>
+              <div className="p-5 rounded-xl bg-[#F3EDE2] border border-dashed border-[#C8A464] flex flex-col justify-between min-h-[170px]">
+                <FacebookMark className="w-6 h-6 text-[#5A1424]" />
+                <div>
+                  <p className="font-serif text-lg font-semibold text-[#1F1718]">Facebook Embed</p>
+                  <p className="text-xs text-[#6B5D5F] mt-1">
+                    Paste official Facebook Video, Reel, or Post HTML iframe code in Admin.
+                  </p>
+                </div>
+              </div>
             </div>
           </div>
         )}
 
-        {/* Featured Video Spotlight */}
+        {/* Featured Embed Spotlight */}
         {!loading && featuredVideo && (
           <div className="mb-10 rounded-2xl bg-[#FAF7F2] border border-[#C8A464]/55 overflow-hidden grid grid-cols-1 lg:grid-cols-12 items-stretch shadow-xs">
             <div className="lg:col-span-5 bg-[#1A090E] flex items-center justify-center">
@@ -319,16 +351,11 @@ export const SocialVideoGallerySection: React.FC = () => {
                   <span aria-hidden="true">·</span>
                   <span className="inline-flex items-center gap-1.5 font-medium text-[#5A1424]">
                     {featuredVideo.platform === 'instagram' ? (
-                      <>
-                        <Instagram className="w-3.5 h-3.5" />
-                        <span>Instagram Reel</span>
-                      </>
+                      <Instagram className="w-3.5 h-3.5" />
                     ) : (
-                      <>
-                        <FacebookMark className="w-3.5 h-3.5" />
-                        <span>Facebook Video</span>
-                      </>
+                      <FacebookMark className="w-3.5 h-3.5" />
                     )}
+                    <span>{getEmbedKindLabel(featuredVideo)}</span>
                   </span>
                 </div>
 
@@ -337,7 +364,7 @@ export const SocialVideoGallerySection: React.FC = () => {
                 </h3>
 
                 {featuredVideo.description && (
-                  <p className="text-sm sm:text-[15px] text-[#6B5D5F] leading-relaxed max-w-2xl">
+                  <p className="text-sm sm:text-[15px] text-[#554749] leading-relaxed max-w-2xl">
                     {featuredVideo.description}
                   </p>
                 )}
@@ -357,8 +384,8 @@ export const SocialVideoGallerySection: React.FC = () => {
                   )}
                   <span>
                     {featuredVideo.platform === 'instagram'
-                      ? 'Watch on Instagram'
-                      : 'Watch on Facebook'}
+                      ? t('socialWatchInsta')
+                      : t('socialWatchFb')}
                   </span>
                   <ExternalLink className="w-3.5 h-3.5 opacity-80" />
                 </a>
@@ -371,7 +398,7 @@ export const SocialVideoGallerySection: React.FC = () => {
           </div>
         )}
 
-        {/* Responsive Video Cards Grid */}
+        {/* Responsive Embed Cards Grid */}
         {!loading && galleryVideos.length > 0 && (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 lg:gap-8">
             {galleryVideos.map((video) => {
@@ -388,16 +415,11 @@ export const SocialVideoGallerySection: React.FC = () => {
                       <div className="flex items-center gap-2 text-xs text-[#6B5D5F]">
                         <span className="inline-flex items-center gap-1.5 font-medium text-[#5A1424]">
                           {isInstagram ? (
-                            <>
-                              <Instagram className="w-3.5 h-3.5" />
-                              <span>Instagram Reel</span>
-                            </>
+                            <Instagram className="w-3.5 h-3.5" />
                           ) : (
-                            <>
-                              <FacebookMark className="w-3.5 h-3.5" />
-                              <span>Facebook Video</span>
-                            </>
+                            <FacebookMark className="w-3.5 h-3.5" />
                           )}
+                          <span>{getEmbedKindLabel(video)}</span>
                         </span>
                       </div>
 
@@ -406,7 +428,7 @@ export const SocialVideoGallerySection: React.FC = () => {
                       </h3>
 
                       {video.description && (
-                        <p className="text-xs sm:text-sm text-[#6B5D5F] leading-relaxed line-clamp-3">
+                        <p className="text-xs sm:text-sm text-[#554749] leading-relaxed line-clamp-3">
                           {video.description}
                         </p>
                       )}
@@ -424,9 +446,7 @@ export const SocialVideoGallerySection: React.FC = () => {
                         ) : (
                           <FacebookMark className="w-3.5 h-3.5 text-[#8B6B32]" />
                         )}
-                        <span>
-                          {isInstagram ? 'Watch on Instagram' : 'Watch on Facebook'}
-                        </span>
+                        <span>{isInstagram ? t('socialWatchInsta') : t('socialWatchFb')}</span>
                         <ExternalLink className="w-3 h-3" />
                       </a>
                     </div>

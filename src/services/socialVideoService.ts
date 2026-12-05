@@ -30,6 +30,7 @@ function mapSocialVideoDoc(id: string, data: Record<string, unknown>): SocialVid
     description: String(data.description ?? ''),
     platform,
     videoUrl: String(data.videoUrl ?? ''),
+    embedKind: data.embedKind === 'post' ? 'post' : 'video',
     featured: Boolean(data.featured),
     published: data.published !== false,
     sortOrder: Number(data.sortOrder ?? 0),
@@ -88,6 +89,7 @@ export const socialVideoService = {
       description: string;
       platform: SocialVideoPlatform;
       videoUrl: string;
+      embedKind?: 'video' | 'post';
       featured: boolean;
       published: boolean;
       sortOrder: number;
@@ -102,6 +104,7 @@ export const socialVideoService = {
         description: input.description.trim().slice(0, 500),
         platform: input.platform,
         videoUrl: input.videoUrl.trim().slice(0, 500),
+        embedKind: input.embedKind === 'post' ? 'post' : 'video',
         featured: Boolean(input.featured),
         published: Boolean(input.published),
         sortOrder: Math.max(0, Math.min(9999, Math.round(Number(input.sortOrder) || 0))),

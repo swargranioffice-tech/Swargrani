@@ -21,12 +21,14 @@ import {
   Star,
   Trash2,
   Upload,
+  Video,
   X,
 } from 'lucide-react';
-import { CATEGORY_TAXONOMY, IMAGES, formatInr } from '../../data/seedCatalog';
+import { CATEGORY_TAXONOMY, formatInr } from '../../data/seedCatalog';
 import { useStore } from '../../context/StoreContext';
 import { adminService } from '../../services/adminService';
 import { firestoreService } from '../../services/firestoreService';
+import { mediaUploadService } from '../../services/mediaUploadService';
 import {
   downloadSampleProductTemplateXlsx,
   parseBulkProductFile,
@@ -38,21 +40,8 @@ import {
   ProductType,
   StockHistoryEntry,
 } from '../../types/store';
+import { isSampleSeedProduct } from '../../utils/wholesale';
 import { ResilientImage } from '../ui/ResilientImage';
-
-const AVAILABLE_ATELIER_IMAGES = [
-  { label: 'Maroon Zardozi Cape', url: IMAGES.heroMaroonCape },
-  { label: 'Blush Chanderi Stitched', url: IMAGES.stitchedBlush },
-  { label: 'Ivory Banarasi Unstitched', url: IMAGES.unstitchedFlatlay },
-  { label: 'Ivory Couture Jacket', url: IMAGES.designerIvoryJacket },
-  { label: 'Maroon Peplum Palazzo', url: IMAGES.partyMaroonPeplum },
-  { label: 'Champagne Anarkali', url: IMAGES.festiveChampagneAnarkali },
-  { label: 'Blush Sharara Suit', url: IMAGES.shararaBlush },
-  { label: 'Ivory Straight Suit', url: IMAGES.straightIvory },
-  { label: 'Maroon Georgette Unstitched', url: IMAGES.unstitchedGeorgette },
-  { label: 'Wedding Heritage Fusion', url: IMAGES.weddingIndoWestern },
-  { label: 'Handloom Linen Co-ord', url: IMAGES.casualIvoryCoord },
-];
 
 const STITCHED_SIZE_PRESETS = ['XS', 'S', 'M', 'L', 'XL', 'XXL'];
 const PAGE_SIZE = 12;
@@ -88,8 +77,8 @@ function createBlankProduct(): Product {
   const randomCode = Math.floor(200 + Math.random() * 799);
   return {
     id: `swg-${Date.now()}`,
-    sku: `SWG-NEW-${randomCode}`,
-    slug: `new-ensemble-${Date.now()}`,
+    sku: `SWG-WHL-${randomCode}`,
+    slug: `wholesale-lot-${Date.now()}`,
     name: '',
     subtitle: '',
     category: 'stitched-suits',
@@ -97,27 +86,30 @@ function createBlankProduct(): Product {
     categoryLabel: 'Stitched Suits',
     productType: 'Stitched',
     description: '',
-    images: [IMAGES.stitchedBlush],
-    price: 9990,
-    discountPrice: 7990,
-    discountPercent: 20,
+    images: [],
+    videoUrl: '',
+    minOrderQty: 4,
+    packSize: 4,
+    price: 2490,
+    discountPrice: 1490,
+    discountPercent: 40,
     fabric: 'Chanderi Silk',
     occasion: 'Festive',
     workType: 'Zari',
-    colors: [{ name: 'Blush Pink', hex: '#E3B4B8', image: IMAGES.stitchedBlush }],
-    sizes: ['XS', 'S', 'M', 'L', 'XL'],
-    stockQuantity: 15,
+    colors: [{ name: 'Assorted Set', hex: '#5A1424' }],
+    sizes: ['M', 'L', 'XL', 'XXL'],
+    stockQuantity: 40,
     specifications: {
-      craftsmanship: 'Hand-finished zari neckline border with mulmul lining',
+      craftsmanship: 'Wholesale factory-direct finished set',
       care: 'Dry Clean Only',
-      deliveryEstimate: 'Dispatches within 3–5 business days',
+      deliveryEstimate: 'Pan-India wholesale dispatch in 2–4 business days',
       customTailoringSupported: false,
       piecesCount: 3,
       bottomIncluded: true,
       dupattaIncluded: true,
-      fabricComposition: '100% Pure Silk Blend',
-      fabricLength: 'Kurta: 2.5m · Bottom: 2.5m · Dupatta: 2.5m',
-      embroideryDetails: 'Antique zari floral border',
+      fabricComposition: 'Pure Silk / Cotton Blend',
+      fabricLength: 'Kurta: 2.5m · Bottom: 2.5m · Dupatta: 2.25m',
+      embroideryDetails: 'Zari & thread work',
     },
     rating: 4.8,
     reviewCount: 0,
@@ -168,6 +160,8 @@ export const AdminProductsInventoryPanel: React.FC<{
   const [formError, setFormError] = useState('');
   const [saving, setSaving] = useState(false);
   const [uploadingImages, setUploadingImages] = useState(false);
+  const [uploadingVideo, setUploadingVideo] = useState(false);
+  const [clearingSamples, setClearingSamples] = useState(false);
   const [newImageUrl, setNewImageUrl] = useState('');
   const [newColorName, setNewColorName] = useState('');
   const [newColorHex, setNewColorHex] = useState('#5A1424');
@@ -288,25 +282,80 @@ export const AdminProductsInventoryPanel: React.FC<{
     setFormError('');
     try {
       const files = Array.from(e.target.files).slice(0, 6);
-      const encoded: string[] = [];
+      const uploadedUrls: string[] = [];
       for (const file of files) {
-        const compressed = await compressImageFile(file);
-        encoded.push(compressed);
+        const res = await mediaUploadService.uploadRealMediaFile(file);
+        if (res.ok && res.url) {
+          uploadedUrls.push(res.url);
+        } else {
+          const fallbackCompressed = await compressImageFile(file);
+          uploadedUrls.push(fallbackCompressed);
+        }
       }
       setEditingProduct((prev) =>
         prev
           ? {
               ...prev,
-              images: [...prev.images, ...encoded].slice(0, 8),
+              images: [...prev.images, ...uploadedUrls].slice(0, 8),
             }
           : prev
       );
-      showToast(`Uploaded ${encoded.length} compressed product image(s).`, 'success');
+      showToast(`Uploaded ${uploadedUrls.length} real product photo(s).`, 'success');
     } catch {
       setFormError('Could not process one or more selected image files.');
     } finally {
       setUploadingImages(false);
       e.target.value = '';
+    }
+  };
+
+  const handleVideoFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!editingProduct || !file) return;
+    setUploadingVideo(true);
+    setFormError('');
+    try {
+      const res = await mediaUploadService.uploadRealMediaFile(file);
+      if (!res.ok || !res.url) {
+        setFormError(res.message || 'Video upload failed. Use MP4, WebM, or MOV under 50MB.');
+        return;
+      }
+      setEditingProduct((prev) => (prev ? { ...prev, videoUrl: res.url } : prev));
+      showToast('Real product video uploaded successfully!', 'success');
+    } catch {
+      setFormError('Unable to upload video file right now.');
+    } finally {
+      setUploadingVideo(false);
+      e.target.value = '';
+    }
+  };
+
+  const sampleSeedProducts = useMemo(
+    () => products.filter((p) => isSampleSeedProduct(p)),
+    [products]
+  );
+
+  const handlePurgeSampleProducts = async () => {
+    if (sampleSeedProducts.length === 0) return;
+    setClearingSamples(true);
+    try {
+      const removed = await firestoreService.deleteSampleSeedProducts(
+        sampleSeedProducts.map((p) => p.id)
+      );
+      await logAdminActivity({
+        action: 'Cleared Sample Products',
+        module: 'Products',
+        relatedLabel: `${removed} demo products removed`,
+      });
+      void triggerSitemapRefresh(`Removed ${removed} demo products`);
+      showToast(
+        `Removed ${removed} sample demo product(s). Your storefront now shows only your real uploaded catalogue.`,
+        'success'
+      );
+    } catch {
+      showToast('Could not remove sample products. Check admin role permissions.', 'error');
+    } finally {
+      setClearingSamples(false);
     }
   };
 
@@ -320,7 +369,7 @@ export const AdminProductsInventoryPanel: React.FC<{
       return;
     }
     if (!/^[A-Za-z0-9-]+$/.test(p.sku.trim())) {
-      setFormError('SKU must contain only letters, numbers, and hyphens (e.g. SWG-ST-201).');
+      setFormError('SKU must contain only letters, numbers, and hyphens (e.g. SWG-WHL-201).');
       return;
     }
     if (!p.subtitle.trim() || p.description.trim().length < 10) {
@@ -328,13 +377,15 @@ export const AdminProductsInventoryPanel: React.FC<{
       return;
     }
     if (p.price <= 0 || p.discountPrice <= 0 || p.discountPrice > p.price) {
-      setFormError('Selling price must be greater than ₹0 and less than or equal to Original MRP.');
+      setFormError('Wholesale rate must be greater than ₹0 and less than or equal to Retail MRP.');
       return;
     }
-    if (p.images.length === 0) {
-      setFormError('Please upload or select at least 1 product image.');
+    if (p.images.length === 0 && !p.videoUrl?.trim()) {
+      setFormError('Please upload at least 1 real product photo or 1 real product video.');
       return;
     }
+    const safeMoq = Math.max(2, Math.round(Number(p.minOrderQty || 4)));
+    const safePack = Math.max(2, Math.round(Number(p.packSize || safeMoq)));
     if (p.sizes.length === 0 || p.colors.length === 0) {
       setFormError('Please select at least 1 size/yardage option and 1 colour.');
       return;
@@ -366,6 +417,9 @@ export const AdminProductsInventoryPanel: React.FC<{
       subtitle: p.subtitle.trim(),
       categoryLabel: categoryLabelMap[p.category],
       discountPercent,
+      minOrderQty: safeMoq,
+      packSize: safePack,
+      videoUrl: p.videoUrl?.trim() || undefined,
       costPrice: typeof p.costPrice === 'number' && p.costPrice > 0 ? p.costPrice : undefined,
       scheduledPublishAtMs:
         typeof p.scheduledPublishAtMs === 'number' && p.scheduledPublishAtMs > 0
@@ -373,7 +427,7 @@ export const AdminProductsInventoryPanel: React.FC<{
           : undefined,
       colors: p.colors.map((c, idx) => ({
         ...c,
-        image: c.image || p.images[idx % p.images.length] || p.images[0],
+        image: c.image || (p.images.length > 0 ? p.images[idx % p.images.length] || p.images[0] : undefined),
       })),
     };
 
@@ -923,14 +977,19 @@ export const AdminProductsInventoryPanel: React.FC<{
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
-          {isUsingSeedFallback && (
+          {canFullProductCrud && sampleSeedProducts.length > 0 && (
             <button
               type="button"
-              onClick={seedDatabaseNow}
-              className="inline-flex items-center gap-2 min-h-[40px] px-4 py-2 bg-[#C8A464] text-[#1F1718] text-xs font-semibold rounded-md"
+              disabled={clearingSamples}
+              onClick={handlePurgeSampleProducts}
+              className="inline-flex items-center gap-2 min-h-[40px] px-4 py-2 border border-[#8B1E2B]/50 bg-[#F6EAEC] hover:bg-[#8B1E2B] text-[#8B1E2B] hover:text-white text-xs font-semibold rounded-md transition-colors disabled:opacity-50"
             >
-              <Database className="w-4 h-4" />
-              <span>Seed Catalogue</span>
+              {clearingSamples ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : (
+                <Trash2 className="w-4 h-4" />
+              )}
+              <span>Remove {sampleSeedProducts.length} Sample Products</span>
             </button>
           )}
           {canFullProductCrud && (
@@ -949,7 +1008,7 @@ export const AdminProductsInventoryPanel: React.FC<{
                 className="inline-flex items-center gap-2 min-h-[40px] px-5 py-2 bg-[#5A1424] hover:bg-[#440D19] text-[#FAF7F2] text-xs font-semibold uppercase tracking-wider rounded-md"
               >
                 <Plus className="w-4 h-4" />
-                <span>Add Product</span>
+                <span>Add Wholesale Product</span>
               </button>
             </>
           )}
@@ -1433,10 +1492,10 @@ export const AdminProductsInventoryPanel: React.FC<{
                 </div>
               </div>
 
-              {/* Pricing, Optional Cost Price, Stock, Fabric, Occasion, Work, Schedule */}
+              {/* Wholesale Pricing, MOQ, Set Pack Size & Stock */}
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                 <div>
-                  <label className="font-semibold text-[#1F1718]">Original MRP (₹)</label>
+                  <label className="font-semibold text-[#1F1718]">Retail MRP / Pc (₹)</label>
                   <input
                     type="number"
                     min={1}
@@ -1448,7 +1507,7 @@ export const AdminProductsInventoryPanel: React.FC<{
                   />
                 </div>
                 <div>
-                  <label className="font-semibold text-[#1F1718]">Selling Price (₹)</label>
+                  <label className="font-semibold text-[#1F1718]">Wholesale Rate / Pc (₹) *</label>
                   <input
                     type="number"
                     min={1}
@@ -1457,6 +1516,38 @@ export const AdminProductsInventoryPanel: React.FC<{
                       setEditingProduct({
                         ...editingProduct,
                         discountPrice: Number(e.target.value),
+                      })
+                    }
+                    className="mt-1 w-full min-h-[40px] px-3 py-2 bg-white border border-[#E5DACB] rounded-md tabular-nums"
+                  />
+                </div>
+                <div>
+                  <label className="font-semibold text-[#1F1718]">Min Order Qty (MOQ) *</label>
+                  <input
+                    type="number"
+                    min={2}
+                    max={1000}
+                    value={editingProduct.minOrderQty ?? 4}
+                    onChange={(e) =>
+                      setEditingProduct({
+                        ...editingProduct,
+                        minOrderQty: Math.max(2, Number(e.target.value) || 2),
+                      })
+                    }
+                    className="mt-1 w-full min-h-[40px] px-3 py-2 bg-white border border-[#E5DACB] rounded-md tabular-nums"
+                  />
+                </div>
+                <div>
+                  <label className="font-semibold text-[#1F1718]">Set / Pack Size (pcs) *</label>
+                  <input
+                    type="number"
+                    min={2}
+                    max={200}
+                    value={editingProduct.packSize ?? 4}
+                    onChange={(e) =>
+                      setEditingProduct({
+                        ...editingProduct,
+                        packSize: Math.max(2, Number(e.target.value) || 2),
                       })
                     }
                     className="mt-1 w-full min-h-[40px] px-3 py-2 bg-white border border-[#E5DACB] rounded-md tabular-nums"
@@ -1481,7 +1572,7 @@ export const AdminProductsInventoryPanel: React.FC<{
                   />
                 </div>
                 <div>
-                  <label className="font-semibold text-[#1F1718]">Total Stock Qty</label>
+                  <label className="font-semibold text-[#1F1718]">Total Stock Qty (pcs)</label>
                   <input
                     type="number"
                     min={0}
@@ -1560,102 +1651,152 @@ export const AdminProductsInventoryPanel: React.FC<{
                 />
               </div>
 
-              {/* Multiple Images Upload + Atelier Picker */}
-              <div className="p-4 rounded-lg bg-[#F3EDE2]/60 border border-[#E5DACB] space-y-3">
+              {/* Real Product Photos & Real Product Video Upload (No Fake Stock Presets) */}
+              <div className="p-4 rounded-lg bg-[#F3EDE2]/60 border border-[#E5DACB] space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <label className="font-semibold text-[#1F1718]">
-                    Product Images ({editingProduct.images.length}/8)
-                  </label>
-                  <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-[#5A1424] text-[#FAF7F2] font-semibold cursor-pointer">
+                  <div>
+                    <label className="font-semibold text-[#1F1718]">
+                      Real Product Photos ({editingProduct.images.length}/8)
+                    </label>
+                    <p className="text-[11px] text-[#6B5D5F]">
+                      Upload real showroom photos (JPG, PNG, WebP up to 10MB each).
+                    </p>
+                  </div>
+                  <label className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md bg-[#5A1424] text-[#FAF7F2] font-semibold cursor-pointer">
                     {uploadingImages ? (
                       <Loader2 className="w-3.5 h-3.5 animate-spin" />
                     ) : (
                       <ImagePlus className="w-3.5 h-3.5" />
                     )}
-                    <span>Upload Multiple Images</span>
+                    <span>{uploadingImages ? 'Uploading...' : 'Upload Real Photos'}</span>
                     <input
                       type="file"
                       multiple
-                      accept="image/*"
+                      accept="image/jpeg,image/png,image/webp"
                       onChange={handleFilesUpload}
                       className="sr-only"
                     />
                   </label>
                 </div>
 
-                <div className="flex flex-wrap gap-3">
-                  {editingProduct.images.map((imgUrl, idx) => (
-                    <div
-                      key={`${imgUrl}-${idx}`}
-                      className="relative w-20 h-24 rounded-md overflow-hidden border border-[#C8A464]/50 bg-white"
-                    >
-                      <ResilientImage
-                        src={imgUrl}
-                        alt={`Product preview ${idx + 1}`}
-                        className="w-full h-full object-cover"
-                      />
-                      <button
-                        type="button"
-                        aria-label="Remove image"
-                        onClick={() =>
-                          setEditingProduct({
-                            ...editingProduct,
-                            images: editingProduct.images.filter((_, i) => i !== idx),
-                          })
-                        }
-                        className="absolute top-1 right-1 w-5 h-5 rounded-full bg-[#1F1718]/80 text-[#FAF7F2] flex items-center justify-center"
+                {editingProduct.images.length > 0 ? (
+                  <div className="flex flex-wrap gap-3">
+                    {editingProduct.images.map((imgUrl, idx) => (
+                      <div
+                        key={`${imgUrl}-${idx}`}
+                        className="relative w-20 h-24 rounded-md overflow-hidden border border-[#C8A464]/50 bg-white"
                       >
-                        <X className="w-3 h-3" />
-                      </button>
-                    </div>
-                  ))}
-                </div>
+                        <ResilientImage
+                          src={imgUrl}
+                          alt={`Product preview ${idx + 1}`}
+                          className="w-full h-full object-cover"
+                        />
+                        <button
+                          type="button"
+                          aria-label="Remove image"
+                          onClick={() =>
+                            setEditingProduct({
+                              ...editingProduct,
+                              images: editingProduct.images.filter((_, i) => i !== idx),
+                            })
+                          }
+                          className="absolute top-1 right-1 w-5 h-5 rounded-full bg-[#1F1718]/80 text-[#FAF7F2] flex items-center justify-center"
+                        >
+                          <X className="w-3 h-3" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="text-[11px] text-[#6B5D5F] italic">
+                    No photos uploaded yet. Upload your real product photographs above or upload a real video below.
+                  </p>
+                )}
 
-                <div className="flex flex-wrap items-center gap-2 pt-1">
-                  <select
-                    value=""
-                    onChange={(e) => {
-                      if (!e.target.value) return;
+                <div className="flex items-center gap-1.5">
+                  <input
+                    type="url"
+                    value={newImageUrl}
+                    onChange={(e) => setNewImageUrl(e.target.value)}
+                    placeholder="Or paste hosted real image https:// URL..."
+                    className="flex-1 min-h-[36px] px-2.5 py-1 bg-white border border-[#E5DACB] rounded-md"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!newImageUrl.trim()) return;
                       setEditingProduct({
                         ...editingProduct,
-                        images: Array.from(
-                          new Set([...editingProduct.images, e.target.value])
-                        ).slice(0, 8),
+                        images: [...editingProduct.images, newImageUrl.trim()].slice(0, 8),
                       });
+                      setNewImageUrl('');
                     }}
-                    className="min-h-[36px] px-2.5 py-1 bg-white border border-[#E5DACB] rounded-md"
+                    className="min-h-[36px] px-3 py-1 bg-[#1F1718] text-[#FAF7F2] rounded-md"
                   >
-                    <option value="">+ Add from Atelier Photography...</option>
-                    {AVAILABLE_ATELIER_IMAGES.map((img) => (
-                      <option key={img.url} value={img.url}>
-                        {img.label}
-                      </option>
-                    ))}
-                  </select>
+                    Add URL
+                  </button>
+                </div>
 
-                  <div className="flex items-center gap-1.5 flex-1 min-w-[200px]">
+                {/* Real Product Video Upload */}
+                <div className="pt-3 border-t border-[#E5DACB] space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <label className="font-semibold text-[#1F1718] flex items-center gap-1.5">
+                        <Video className="w-3.5 h-3.5 text-[#5A1424]" />
+                        <span>Real Product Video (MP4 / WebM / MOV)</span>
+                      </label>
+                      <p className="text-[11px] text-[#6B5D5F]">
+                        Upload a real garment video (up to 50MB) or paste a direct MP4/WebM link.
+                      </p>
+                    </div>
+                    <label className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md border border-[#5A1424] bg-white hover:bg-[#5A1424] text-[#5A1424] hover:text-[#FAF7F2] font-semibold cursor-pointer transition-colors">
+                      {uploadingVideo ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      ) : (
+                        <Upload className="w-3.5 h-3.5" />
+                      )}
+                      <span>{uploadingVideo ? 'Uploading Video...' : 'Upload Real Video'}</span>
+                      <input
+                        type="file"
+                        accept="video/mp4,video/webm,video/quicktime"
+                        onChange={handleVideoFileUpload}
+                        className="sr-only"
+                      />
+                    </label>
+                  </div>
+
+                  <div className="flex items-center gap-2">
                     <input
-                      type="url"
-                      value={newImageUrl}
-                      onChange={(e) => setNewImageUrl(e.target.value)}
-                      placeholder="Or paste image URL..."
+                      type="text"
+                      value={editingProduct.videoUrl || ''}
+                      onChange={(e) =>
+                        setEditingProduct({ ...editingProduct, videoUrl: e.target.value })
+                      }
+                      placeholder="/uploads/video_...mp4 or https://your-cdn.com/suit-video.mp4"
                       className="flex-1 min-h-[36px] px-2.5 py-1 bg-white border border-[#E5DACB] rounded-md"
                     />
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (!newImageUrl.trim()) return;
-                        setEditingProduct({
-                          ...editingProduct,
-                          images: [...editingProduct.images, newImageUrl.trim()].slice(0, 8),
-                        });
-                        setNewImageUrl('');
-                      }}
-                      className="min-h-[36px] px-3 py-1 bg-[#1F1718] text-[#FAF7F2] rounded-md"
-                    >
-                      Add URL
-                    </button>
+                    {editingProduct.videoUrl && (
+                      <button
+                        type="button"
+                        onClick={() => setEditingProduct({ ...editingProduct, videoUrl: '' })}
+                        className="min-h-[36px] px-3 py-1 rounded-md border border-[#8B1E2B]/40 text-[#8B1E2B] font-semibold"
+                      >
+                        Remove
+                      </button>
+                    )}
                   </div>
+
+                  {editingProduct.videoUrl && (
+                    <div className="rounded-lg overflow-hidden bg-[#1A090E] max-w-sm border border-[#E5DACB]">
+                      <video
+                        src={editingProduct.videoUrl}
+                        controls
+                        playsInline
+                        preload="metadata"
+                        className="w-full max-h-56 object-contain"
+                      />
+                    </div>
+                  )}
                 </div>
               </div>
 

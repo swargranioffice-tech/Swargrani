@@ -3,6 +3,7 @@ import {
   AlertCircle,
   ArrowLeft,
   Banknote,
+  Building2,
   CheckCircle2,
   CreditCard,
   Download,
@@ -12,10 +13,12 @@ import {
   Minus,
   PackageCheck,
   Plus,
+  ShieldAlert,
   ShieldCheck,
   Tag,
   Truck,
 } from 'lucide-react';
+import { useLanguage } from '../../context/LanguageContext';
 import { formatInr } from '../../data/seedCatalog';
 import { useStore } from '../../context/StoreContext';
 import { adminService } from '../../services/adminService';
@@ -30,6 +33,11 @@ import {
   PaymentGatewayConfig,
   PaymentMethod,
 } from '../../types/store';
+import {
+  getCartItemMoq,
+  getCartItemPackSize,
+  getWholesaleSetCount,
+} from '../../utils/wholesale';
 import { AddressManager } from '../common/AddressManager';
 import { ResilientImage } from '../ui/ResilientImage';
 
@@ -55,8 +63,11 @@ export const CheckoutView: React.FC = () => {
     showToast,
   } = useStore();
 
+  const { t } = useLanguage();
   const [step, setStep] = useState<1 | 2 | 3 | 4>(1);
   const [selectedAddress, setSelectedAddress] = useState<CustomerAddress | null>(null);
+  const [businessName, setBusinessName] = useState('');
+  const [gstin, setGstin] = useState('');
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('COD');
   const [gatewayConfig, setGatewayConfig] = useState<PaymentGatewayConfig | null>(null);
   const [couponInput, setCouponInput] = useState('');
@@ -67,6 +78,11 @@ export const CheckoutView: React.FC = () => {
   const [checkoutError, setCheckoutError] = useState('');
   const [completedOrder, setCompletedOrder] = useState<Order | null>(null);
   const [idempotencyKey] = useState(() => `idem_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`);
+
+  const hasUnderMoqItem = useMemo(
+    () => bag.some((item) => item.quantity < getCartItemMoq(item)),
+    [bag]
+  );
 
   useEffect(() => {
     paymentService.fetchConfig().then((cfg) => {
@@ -233,8 +249,14 @@ export const CheckoutView: React.FC = () => {
 
           <div className="p-6 rounded-xl border border-[#E5DACB] bg-[#FAF7F2] space-y-4 text-xs">
             <div className="flex flex-wrap justify-between gap-2 pb-3 border-b border-[#E9DFD0]">
-              <div>
-                <p className="font-semibold text-[#1F1718]">Delivery Address</p>
+              <div className="space-y-1">
+                <p className="font-semibold text-[#1F1718]">Wholesale Buyer &amp; Delivery Address</p>
+                {(completedOrder.businessName || completedOrder.gstin) && (
+                  <p className="font-semibold text-[#5A1424]">
+                    {completedOrder.businessName}
+                    {completedOrder.gstin ? ` · GSTIN: ${completedOrder.gstin}` : ''}
+                  </p>
+                )}
                 <p className="text-[#554749]">
                   {completedOrder.deliveryAddress.fullName}, {completedOrder.deliveryAddress.houseNo},{' '}
                   {completedOrder.deliveryAddress.street}, {completedOrder.deliveryAddress.city},{' '}
@@ -331,6 +353,11 @@ export const CheckoutView: React.FC = () => {
     }));
 
   const handleConfirmOrder = async () => {
+    if (hasUnderMoqItem) {
+      setCheckoutError(t('bagSingleSaleBlocked'));
+      setStep(1);
+      return;
+    }
     if (!selectedAddress) {
       setCheckoutError('Please select or add a delivery address before confirming.');
       setStep(2);
@@ -373,6 +400,8 @@ export const CheckoutView: React.FC = () => {
           customerName: userProfile.name || selectedAddress.fullName,
           customerEmail: userProfile.email,
           customerPhone: selectedAddress.mobile,
+          ...(businessName.trim() ? { businessName: businessName.trim() } : {}),
+          ...(gstin.trim() ? { gstin: gstin.trim().toUpperCase() } : {}),
           deliveryAddress: addrPayload,
           items: lineItems,
           subtotalInr: bagSubtotalInr,
@@ -501,6 +530,8 @@ export const CheckoutView: React.FC = () => {
         customerName: userProfile.name || selectedAddress.fullName,
         customerEmail: userProfile.email,
         customerPhone: selectedAddress.mobile,
+        ...(businessName.trim() ? { businessName: businessName.trim() } : {}),
+        ...(gstin.trim() ? { gstin: gstin.trim().toUpperCase() } : {}),
         deliveryAddress: addrPayload,
         items: lineItems,
         subtotalInr: bagSubtotalInr,
@@ -618,83 +649,131 @@ export const CheckoutView: React.FC = () => {
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
           {/* Left Multi-Step Flow */}
           <div className="lg:col-span-8 space-y-6">
-            {/* STEP 1 & 3: Review Cart & Quantities */}
+            {/* STEP 1: Review Wholesale Lots & Quantities */}
             {step === 1 && (
               <div className="p-6 rounded-xl border border-[#E5DACB] bg-[#FAF7F2] space-y-5">
-                <div className="flex items-center justify-between">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <h2 className="font-serif text-2xl font-semibold text-[#1F1718]">
-                    Step 1: Review Shopping Cart &amp; Quantities
+                    Step 1: Review Wholesale Lots &amp; Quantities
                   </h2>
                   <span className="text-xs text-[#6B5D5F] tabular-nums">
-                    {bag.reduce((s, i) => s + i.quantity, 0)} items
+                    {bag.reduce((s, i) => s + i.quantity, 0)} pieces total
                   </span>
                 </div>
 
+                <div className="p-3 rounded-lg bg-[#230B12] text-[#FAF7F2] text-xs flex items-center gap-2">
+                  <ShieldAlert className="w-4 h-4 text-[#C8A464] shrink-0" />
+                  <span>{t('wholesaleNoSingleBadge')}</span>
+                </div>
+
+                {hasUnderMoqItem && (
+                  <p className="text-xs font-semibold text-[#8B1E2B]">{t('bagSingleSaleBlocked')}</p>
+                )}
+
                 <div className="divide-y divide-[#E9DFD0]">
-                  {bag.map((item) => (
-                    <div key={item.cartItemId} className="py-4 flex gap-4 items-center">
-                      <div className="w-16 h-20 rounded-md overflow-hidden bg-[#F3EDE2] shrink-0">
-                        <ResilientImage
-                          src={item.productImage}
-                          alt={item.productName}
-                          className="w-full h-full object-cover"
-                        />
-                      </div>
-                      <div className="flex-1 min-w-0">
-                        <p className="font-serif text-lg font-semibold text-[#1F1718]">
-                          {item.productName}
-                        </p>
-                        <p className="text-xs text-[#6B5D5F]">
-                          SKU: {item.sku} · Size: {item.selectedSize} · Colour:{' '}
-                          {item.selectedColorName}
-                        </p>
-                        <div className="mt-2 inline-flex items-center border border-[#E5DACB] rounded-md">
-                          <button
-                            type="button"
-                            onClick={() => updateBagQuantity(item.cartItemId, -1)}
-                            className="w-8 h-8 flex items-center justify-center hover:bg-[#F3EDE2]"
-                          >
-                            <Minus className="w-3 h-3" />
-                          </button>
-                          <span className="px-3 text-xs font-semibold tabular-nums">
-                            {item.quantity}
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => updateBagQuantity(item.cartItemId, 1)}
-                            className="w-8 h-8 flex items-center justify-center hover:bg-[#F3EDE2]"
-                          >
-                            <Plus className="w-3 h-3" />
-                          </button>
+                  {bag.map((item) => {
+                    const moq = getCartItemMoq(item);
+                    const packSize = getCartItemPackSize(item);
+                    const setCount = getWholesaleSetCount(item.quantity, packSize);
+                    return (
+                      <div key={item.cartItemId} className="py-4 flex gap-4 items-center">
+                        <div className="w-16 h-20 rounded-md overflow-hidden bg-[#F3EDE2] shrink-0">
+                          <ResilientImage
+                            src={item.productImage}
+                            alt={item.productName}
+                            className="w-full h-full object-cover"
+                          />
+                        </div>
+                        <div className="flex-1 min-w-0">
+                          <p className="font-serif text-lg font-semibold text-[#1F1718]">
+                            {item.productName}
+                          </p>
+                          <p className="text-xs text-[#6B5D5F]">
+                            SKU: {item.sku} · Size: {item.selectedSize} · Colour:{' '}
+                            {item.selectedColorName} · {t('minOrderLabel', { moq })}
+                          </p>
+                          <div className="mt-2 inline-flex items-center border border-[#E5DACB] rounded-md bg-white">
+                            <button
+                              type="button"
+                              aria-label={`Remove ${packSize} pieces`}
+                              onClick={() => updateBagQuantity(item.cartItemId, -1)}
+                              className="w-8 h-8 flex items-center justify-center hover:bg-[#F3EDE2]"
+                            >
+                              <Minus className="w-3 h-3" />
+                            </button>
+                            <span className="px-3 text-xs font-semibold tabular-nums">
+                              {t('bagSetsSummary', { pcs: item.quantity, sets: setCount })}
+                            </span>
+                            <button
+                              type="button"
+                              aria-label={`Add ${packSize} pieces`}
+                              onClick={() => updateBagQuantity(item.cartItemId, 1)}
+                              className="w-8 h-8 flex items-center justify-center hover:bg-[#F3EDE2]"
+                            >
+                              <Plus className="w-3 h-3" />
+                            </button>
+                          </div>
+                        </div>
+                        <div className="text-right tabular-nums">
+                          <p className="font-semibold text-[#1F1718]">
+                            {formatInr(item.unitPrice * item.quantity)}
+                          </p>
+                          <p className="text-[11px] text-[#6B5D5F]">
+                            {formatInr(item.unitPrice)} {t('perPieceRate')}
+                          </p>
                         </div>
                       </div>
-                      <div className="text-right tabular-nums">
-                        <p className="font-semibold text-[#1F1718]">
-                          {formatInr(item.unitPrice * item.quantity)}
-                        </p>
-                        <p className="text-[11px] text-[#6B5D5F]">
-                          {formatInr(item.unitPrice)} each
-                        </p>
-                      </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
 
                 <div className="flex justify-end pt-2">
                   <button
                     type="button"
+                    disabled={hasUnderMoqItem}
                     onClick={() => setStep(2)}
-                    className="min-h-[44px] px-7 py-2.5 bg-[#5A1424] hover:bg-[#440D19] text-[#FAF7F2] text-xs font-semibold uppercase tracking-wider rounded-md"
+                    className="min-h-[44px] px-7 py-2.5 bg-[#5A1424] hover:bg-[#440D19] disabled:bg-[#9E8B8E] text-[#FAF7F2] text-xs font-semibold uppercase tracking-wider rounded-md"
                   >
-                    Continue to Delivery Address
+                    Continue to Business &amp; Delivery Address
                   </button>
                 </div>
               </div>
             )}
 
-            {/* STEP 2: Select or Add Delivery Address */}
+            {/* STEP 2: Wholesale Business Info & Delivery Address */}
             {step === 2 && (
               <div className="p-6 rounded-xl border border-[#E5DACB] bg-[#FAF7F2] space-y-6">
+                {/* Wholesale Business & GST Details */}
+                <div className="p-4 rounded-xl bg-[#F3EDE2]/75 border border-[#C8A464]/50 space-y-3">
+                  <div className="flex items-center gap-2 text-sm font-semibold text-[#1F1718]">
+                    <Building2 className="w-4 h-4 text-[#5A1424]" />
+                    <span>{t('wholesaleBillingTitle')}</span>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <label className="space-y-1 text-xs">
+                      <span className="font-medium text-[#3B2E30]">{t('businessNameLabel')}</span>
+                      <input
+                        type="text"
+                        value={businessName}
+                        onChange={(e) => setBusinessName(e.target.value)}
+                        placeholder={t('businessNamePlaceholder')}
+                        className="w-full min-h-[40px] px-3 py-1.5 bg-white border border-[#E5DACB] rounded-md text-xs text-[#1F1718] focus:outline-none focus:border-[#5A1424]"
+                      />
+                    </label>
+                    <label className="space-y-1 text-xs">
+                      <span className="font-medium text-[#3B2E30]">{t('gstinLabel')}</span>
+                      <input
+                        type="text"
+                        maxLength={15}
+                        value={gstin}
+                        onChange={(e) => setGstin(e.target.value.toUpperCase().replace(/[^0-9A-Z]/g, ''))}
+                        placeholder={t('gstinPlaceholder')}
+                        className="w-full min-h-[40px] px-3 py-1.5 bg-white border border-[#E5DACB] rounded-md text-xs uppercase tabular-nums text-[#1F1718] focus:outline-none focus:border-[#5A1424]"
+                      />
+                    </label>
+                  </div>
+                </div>
+
                 <AddressManager
                   selectable
                   selectedAddressId={selectedAddress?.id}
@@ -834,6 +913,12 @@ export const CheckoutView: React.FC = () => {
                     <p className="font-semibold text-[#5A1424] uppercase tracking-wider">
                       Delivering To ({selectedAddress.addressType})
                     </p>
+                    {(businessName.trim() || gstin.trim()) && (
+                      <p className="font-semibold text-[#1F1718]">
+                        {businessName.trim() || 'Wholesale Buyer'}
+                        {gstin.trim() ? ` · GSTIN: ${gstin.trim()}` : ''}
+                      </p>
+                    )}
                     <p className="font-semibold text-sm text-[#1F1718]">
                       {selectedAddress.fullName} · {selectedAddress.mobile}
                     </p>

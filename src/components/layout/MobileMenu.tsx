@@ -1,8 +1,18 @@
 import React from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { ChevronRight, Heart, LayoutDashboard, Search, ShoppingBag, User, X } from 'lucide-react';
-import { CATEGORY_TAXONOMY } from '../../data/seedCatalog';
+import {
+  ChevronRight,
+  Globe,
+  Heart,
+  LayoutDashboard,
+  Search,
+  ShoppingBag,
+  User,
+  X,
+} from 'lucide-react';
+import { useLanguage } from '../../context/LanguageContext';
 import { useStore } from '../../context/StoreContext';
+import { SUPPORTED_LANGUAGES } from '../../data/translations';
 import { CategorySlug } from '../../types/store';
 import { PWAInstallButton } from '../pwa/PWAInstallComponents';
 
@@ -11,6 +21,7 @@ export const MobileMenu: React.FC = () => {
     isMobileMenuOpen,
     setMobileMenuOpen,
     navigateToHome,
+    navigateToWholesaleInfo,
     navigateToCategory,
     navigateToBlogs,
     navigateToAbout,
@@ -23,23 +34,23 @@ export const MobileMenu: React.FC = () => {
     wishlist,
     bagCount,
   } = useStore();
+  const { lang, setLang, t } = useLanguage();
 
-  const primaryLinks: Array<{ label: string; action: () => void }> = [
-    { label: 'Home', action: navigateToHome },
-    { label: 'Stitched Suits', action: () => navigateToCategory('stitched-suits') },
-    { label: 'Unstitched Suits', action: () => navigateToCategory('unstitched-suits') },
-    { label: 'Indo-Western', action: () => navigateToCategory('indo-western') },
-    { label: 'New Arrivals', action: () => navigateToCategory('new-arrivals') },
-    { label: 'Atelier Journal', action: navigateToBlogs },
-    { label: 'About Us', action: navigateToAbout },
-    { label: 'Contact Us', action: navigateToContact },
+  const primaryLinks: Array<{ id: string; label: string; action: () => void }> = [
+    { id: 'products', label: t('navProducts'), action: navigateToHome },
+    { id: 'wholesale-info', label: t('navWholesaleInfo'), action: navigateToWholesaleInfo },
+    { id: 'about', label: t('navAbout'), action: navigateToAbout },
+    { id: 'journal', label: t('navJournal'), action: navigateToBlogs },
+    { id: 'contact', label: t('navContact'), action: navigateToContact },
   ];
 
   const categoryQuickLinks: Array<{ label: string; slug: CategorySlug }> = [
-    { label: 'Designer Suits', slug: 'designer-suits' },
-    { label: 'Party Wear', slug: 'party-wear' },
-    { label: 'Festive Collection', slug: 'festive-collection' },
-    { label: 'Casual Wear', slug: 'casual-wear' },
+    { label: t('catStitched'), slug: 'stitched-suits' },
+    { label: t('catUnstitched'), slug: 'unstitched-suits' },
+    { label: t('catIndoWestern'), slug: 'indo-western' },
+    { label: t('catDesigner'), slug: 'designer-suits' },
+    { label: t('catParty'), slug: 'party-wear' },
+    { label: t('catFestive'), slug: 'festive-collection' },
   ];
 
   return (
@@ -64,24 +75,57 @@ export const MobileMenu: React.FC = () => {
             className="relative w-full max-w-[340px] h-full bg-[#FAF7F2] border-r border-[#E5DACB] flex flex-col overflow-y-auto z-10"
           >
             <div className="flex items-center justify-between px-6 py-5 border-b border-[#E5DACB]">
-              <span className="font-serif text-2xl font-semibold tracking-[0.14em] text-[#5A1424]">
-                SWARGRANI
-              </span>
+              <div className="flex items-baseline gap-2">
+                <span className="font-serif text-2xl font-semibold tracking-[0.14em] text-[#5A1424]">
+                  SWARGRANI
+                </span>
+                <span className="text-[10px] font-semibold tracking-[0.16em] uppercase text-[#8B6B32]">
+                  B2B
+                </span>
+              </div>
               <button
                 type="button"
                 onClick={() => setMobileMenuOpen(false)}
                 aria-label="Close navigation menu"
-                className="w-11 h-11 -mr-2 inline-flex items-center justify-center rounded-full text-[#1F1718] hover:bg-[#F3EDE2]"
+                className="w-10 h-10 -mr-2 inline-flex items-center justify-center rounded-full text-[#1F1718] hover:bg-[#F3EDE2]"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            <div className="p-6 flex-1 space-y-7">
+            <div className="p-6 flex-1 space-y-6">
+              {/* 4-Language Switcher */}
+              <div className="space-y-2">
+                <p className="flex items-center gap-1.5 text-xs font-semibold tracking-[0.1em] uppercase text-[#6B5D5F]">
+                  <Globe className="w-3.5 h-3.5 text-[#5A1424]" />
+                  <span>{t('languageLabel')}</span>
+                </p>
+                <div className="grid grid-cols-2 gap-2">
+                  {SUPPORTED_LANGUAGES.map((item) => {
+                    const active = lang === item.code;
+                    return (
+                      <button
+                        key={item.code}
+                        type="button"
+                        onClick={() => setLang(item.code)}
+                        className={`px-3 py-2 rounded-md border text-xs font-semibold transition-colors ${
+                          active
+                            ? 'bg-[#5A1424] text-[#FAF7F2] border-[#5A1424]'
+                            : 'bg-white text-[#1F1718] border-[#E5DACB]'
+                        }`}
+                      >
+                        {item.nativeLabel}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Primary Pages */}
               <nav className="space-y-1">
                 {primaryLinks.map((item) => (
                   <button
-                    key={item.label}
+                    key={item.id}
                     type="button"
                     onClick={item.action}
                     className="w-full flex items-center justify-between py-3 px-2 text-left text-[15px] font-medium text-[#1F1718] hover:text-[#5A1424] border-b border-[#E9DFD0] transition-colors"
@@ -92,38 +136,10 @@ export const MobileMenu: React.FC = () => {
                 ))}
               </nav>
 
-              {/* Subcategories quick jump */}
-              <div>
-                <p className="text-xs tracking-[0.12em] uppercase text-[#6B5D5F] mb-2.5 px-1">
-                  Popular Subcategories
-                </p>
-                <div className="flex flex-wrap gap-1.5">
-                  {CATEGORY_TAXONOMY['stitched-suits'].subcategories.slice(1, 5).map((sub) => (
-                    <button
-                      key={sub}
-                      type="button"
-                      onClick={() => navigateToCategory('stitched-suits', sub)}
-                      className="px-2.5 py-1.5 rounded-md bg-[#F3EDE2] text-[11px] font-medium text-[#1F1718]"
-                    >
-                      {sub}
-                    </button>
-                  ))}
-                  {CATEGORY_TAXONOMY['unstitched-suits'].subcategories.slice(0, 3).map((sub) => (
-                    <button
-                      key={sub}
-                      type="button"
-                      onClick={() => navigateToCategory('unstitched-suits', sub)}
-                      className="px-2.5 py-1.5 rounded-md bg-[#F3EDE2] text-[11px] font-medium text-[#1F1718]"
-                    >
-                      {sub}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
+              {/* Wholesale Categories */}
               <div>
                 <p className="text-xs tracking-[0.12em] uppercase text-[#6B5D5F] mb-3 px-1">
-                  Shop By Edit
+                  {t('footerCollections')}
                 </p>
                 <div className="grid grid-cols-2 gap-2">
                   {categoryQuickLinks.map((cat) => (
@@ -160,7 +176,7 @@ export const MobileMenu: React.FC = () => {
                   className="flex items-center gap-2 px-3.5 py-3 rounded-md border border-[#E5DACB] text-xs font-medium text-[#1F1718]"
                 >
                   <User className="w-4 h-4 text-[#5A1424]" />
-                  <span>My Orders</span>
+                  <span>{t('navOrders')}</span>
                 </button>
                 <button
                   type="button"
@@ -197,12 +213,12 @@ export const MobileMenu: React.FC = () => {
                 className="w-full flex items-center justify-center gap-2 py-2.5 rounded-md border border-[#C8A464]/60 text-xs font-semibold text-[#5A1424]"
               >
                 <LayoutDashboard className="w-4 h-4" />
-                <span>Admin Products &amp; Orders</span>
+                <span>{t('navAdmin')}</span>
               </button>
             </div>
 
-            <div className="px-6 py-4 bg-[#F3EDE2] border-t border-[#E5DACB] text-xs text-[#6B5D5F]">
-              Elegance in Every Thread · SWARGRANI.com
+            <div className="px-6 py-4 bg-[#F3EDE2] border-t border-[#E5DACB] text-xs text-[#554749]">
+              {t('footerWholesaleNotice')}
             </div>
           </motion.aside>
         </div>
