@@ -1,12 +1,8 @@
 import { initializeApp } from 'firebase/app';
 import {
-  browserLocalPersistence,
   browserPopupRedirectResolver,
-  browserSessionPersistence,
   getAuth,
   GoogleAuthProvider,
-  inMemoryPersistence,
-  setPersistence,
 } from 'firebase/auth';
 import { doc, getDocFromServer, getFirestore } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
@@ -15,13 +11,6 @@ const app = initializeApp(firebaseConfig);
 export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
 export const auth = getAuth(app);
 auth.useDeviceLanguage();
-
-// Initialize auth persistence eagerly on startup (never inside click handlers, which breaks popup gestures)
-void setPersistence(auth, browserLocalPersistence).catch(() =>
-  setPersistence(auth, browserSessionPersistence).catch(() =>
-    setPersistence(auth, inMemoryPersistence).catch(() => {})
-  )
-);
 
 export const authPopupRedirectResolver = browserPopupRedirectResolver;
 

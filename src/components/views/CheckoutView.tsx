@@ -98,13 +98,16 @@ export const CheckoutView: React.FC = () => {
     updateBagQuantity,
     clearBag,
     addresses,
-    navigateToAuth,
+    googleAuthLoading,
+    signInWithGoogle,
     navigateToCategory,
     navigateToDashboard,
     sendOrderNotification,
     storeSettings,
     showToast,
   } = useStore();
+
+  const [authError, setAuthError] = useState<string | null>(null);
 
   const { t } = useLanguage();
   const [step, setStep] = useState<1 | 2 | 3 | 4>(1);
@@ -240,26 +243,63 @@ export const CheckoutView: React.FC = () => {
     );
   }
 
-  // Guard 1: User must sign in and verify email/OTP before checkout
+  // Guard 1: User must sign in with Google before checkout
   if (!userProfile.isSignedIn || !isUserVerified) {
     return (
-      <section className="py-16 sm:py-24 bg-[#FAF7F2] min-h-[70vh]">
-        <div className="max-w-lg mx-auto px-4 text-center space-y-5 bg-[#F3EDE2]/70 border border-[#C8A464]/50 rounded-xl p-8">
+      <section className="py-14 sm:py-24 bg-[#FAF7F2] min-h-[70vh]">
+        <div className="max-w-lg mx-auto px-4 text-center space-y-5 bg-white border border-[#C8A464]/50 rounded-xl p-7 sm:p-8 shadow-xs">
           <Lock className="w-9 h-9 mx-auto text-[#5A1424]" />
-          <h1 className="font-serif text-3xl font-semibold text-[#1F1718]">
+          <h1 className="font-serif text-2xl sm:text-3xl font-semibold text-[#1F1718]">
             Sign In to Complete Checkout
           </h1>
           <p className="text-sm text-[#554749]">
-            {userProfile.isSignedIn
-              ? 'Please verify your email address to protect your order history and delivery address.'
-              : 'Sign in with Google, Email & Password, or Mobile OTP to select your delivery address and place your order.'}
+            Sign in with your Google account to select your delivery address, enter GST billing
+            details, and place your wholesale order.
           </p>
+          {authError && (
+            <div
+              role="alert"
+              className="p-3 rounded-lg border border-[#8B1E2B]/30 bg-[#F6EAEC] text-[#8B1E2B] text-xs flex items-start gap-2 text-left"
+            >
+              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+              <span>{authError}</span>
+            </div>
+          )}
           <button
             type="button"
-            onClick={() => navigateToAuth('login')}
-            className="min-h-[46px] px-7 py-3 bg-[#5A1424] hover:bg-[#440D19] text-[#FAF7F2] text-xs font-semibold uppercase tracking-wider rounded-md"
+            disabled={googleAuthLoading}
+            onClick={async () => {
+              setAuthError(null);
+              const res = await signInWithGoogle();
+              if (!res.ok) setAuthError(res.message);
+            }}
+            className="w-full sm:w-auto inline-flex items-center justify-center gap-3 min-h-[48px] px-7 py-3 bg-[#5A1424] hover:bg-[#440D19] disabled:opacity-65 text-[#FAF7F2] text-xs font-semibold uppercase tracking-wider rounded-md transition-colors"
           >
-            {userProfile.isSignedIn ? 'Complete Verification' : 'Sign In / Create Account'}
+            {googleAuthLoading ? (
+              <Loader2 className="w-4 h-4 animate-spin text-[#FAF7F2]" />
+            ) : (
+              <span className="w-5 h-5 rounded-full bg-white flex items-center justify-center shrink-0">
+                <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" aria-hidden="true">
+                  <path
+                    fill="#4285F4"
+                    d="M23.49 12.27c0-.79-.07-1.54-.19-2.27H12v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58v3h3.86c2.26-2.09 3.56-5.17 3.56-8.82z"
+                  />
+                  <path
+                    fill="#34A853"
+                    d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.86-3c-1.08.72-2.45 1.16-4.07 1.16-3.13 0-5.78-2.11-6.73-4.96H1.29v3.09C3.26 21.3 7.31 24 12 24z"
+                  />
+                  <path
+                    fill="#FBBC05"
+                    d="M5.27 14.29A7.12 7.12 0 0 1 4.9 12c0-.8.14-1.57.37-2.29V6.62H1.29A11.97 11.97 0 0 0 0 12c0 1.94.46 3.77 1.29 5.38l3.98-3.09z"
+                  />
+                  <path
+                    fill="#EA4335"
+                    d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.98 3.09c.95-2.85 3.6-4.96 6.73-4.96z"
+                  />
+                </svg>
+              </span>
+            )}
+            <span>{googleAuthLoading ? 'Signing in...' : 'Continue with Google'}</span>
           </button>
         </div>
       </section>

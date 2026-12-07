@@ -23,7 +23,7 @@ export const TRANSLATIONS = {
     // Top bar & Nav
     brandName: 'SWARGRANI',
     announcementWholesale:
-      'WHOLESALE ONLY · New Market, Kolkata · No Single-Piece Retail Sale · Direct Mill & Atelier Rates',
+      'WHOLESALE ONLY · No Single-Piece Retail Sale · Direct Mill & Atelier Rates',
     navProducts: 'All Products',
     navWholesaleInfo: 'Wholesale Info',
     navAbout: 'About Us',
@@ -165,7 +165,7 @@ export const TRANSLATIONS = {
   hi: {
     brandName: 'स्वर्गरानी',
     announcementWholesale:
-      'केवल थोक बिक्री (WHOLESALE ONLY) · न्यू मार्केट, कोलकाता · सिंगल पीस बिक्री नहीं · सीधे फैक्ट्री रेट',
+      'केवल थोक बिक्री (WHOLESALE ONLY) · सिंगल पीस बिक्री नहीं · सीधे फैक्ट्री रेट',
     navProducts: 'सभी प्रोडक्ट्स',
     navWholesaleInfo: 'थोक जानकारी',
     navAbout: 'हमारे बारे में',
@@ -297,7 +297,7 @@ export const TRANSLATIONS = {
   bn: {
     brandName: 'স্বর্গরানী',
     announcementWholesale:
-      'শুধুমাত্র পাইকারি বিক্রয় (WHOLESALE ONLY) · নিউ মার্কেট, কলকাতা · সিঙ্গেল পিস বিক্রয় হয় না · সরাসরি পাইকারি রেট',
+      'শুধুমাত্র পাইকারি বিক্রয় (WHOLESALE ONLY) · সিঙ্গেল পিস বিক্রয় হয় না · সরাসরি পাইকারি রেট',
     navProducts: 'সব প্রোডাক্ট',
     navWholesaleInfo: 'পাইকারি তথ্য',
     navAbout: 'আমাদের সম্পর্কে',
@@ -429,7 +429,7 @@ export const TRANSLATIONS = {
   gu: {
     brandName: 'સ્વર્ગરાની',
     announcementWholesale:
-      'માત્ર હોલસેલ વેચાણ (WHOLESALE ONLY) · ન્યુ માર્કેટ, કોલકાતા · સિંગલ પીસ વેચાણ નથી · સીધા હોલસેલ ભાવ',
+      'માત્ર હોલસેલ વેચાણ (WHOLESALE ONLY) · સિંગલ પીસ વેચાણ નથી · સીધા હોલસેલ ભાવ',
     navProducts: 'બધી પ્રોડક્ટ્સ',
     navWholesaleInfo: 'હોલસેલ માહિતી',
     navAbout: 'અમારા વિશે',
@@ -561,7 +561,7 @@ export const TRANSLATIONS = {
   ne: {
     brandName: 'स्वर्गरानी',
     announcementWholesale:
-      'थोक बिक्री मात्र (WHOLESALE ONLY) · न्यु मार्केट, कोलकाता · सिंगल पिस बिक्री छैन · सिधा थोक मूल्य',
+      'थोक बिक्री मात्र (WHOLESALE ONLY) · सिंगल पिस बिक्री छैन · सिधा थोक मूल्य',
     navProducts: 'सबै उत्पादनहरू',
     navWholesaleInfo: 'थोक जानकारी',
     navAbout: 'हाम्रो बारेमा',
@@ -693,7 +693,7 @@ export const TRANSLATIONS = {
   dz: {
     brandName: 'སྭརྒ་ར་ནི',
     announcementWholesale:
-      'སྡེབ་ཚོང་རྐྱང་པ (WHOLESALE ONLY) · ནིའུ་མར་ཀེཊ། ཀོལ་ཀ་ཏ · རྐྱང་པ་ཚོང་མི་བཏུབ · བཟོ་གྲྭའི་ཐད་ཀར་གོང་ཚད',
+      'སྡེབ་ཚོང་རྐྱང་པ (WHOLESALE ONLY) · རྐྱང་པ་ཚོང་མི་བཏུབ · བཟོ་གྲྭའི་ཐད་ཀར་གོང་ཚད',
     navProducts: 'ཅ་ལག་ཆ་མཉམ',
     navWholesaleInfo: 'སྡེབ་ཚོང་གནས་ཚུལ',
     navAbout: 'ང་བཅས་ཀྱི་སྐོར',
@@ -825,7 +825,7 @@ export const TRANSLATIONS = {
   si: {
     brandName: 'ස්වර්ගරාණි',
     announcementWholesale:
-      'තොග වෙළඳාම පමණි (WHOLESALE ONLY) · නව වෙළඳපොළ, කොල්කටා · සිල්ලර අලෙවිය නැත · සෘජු තොග මිල',
+      'තොග වෙළඳාම පමණි (WHOLESALE ONLY) · සිල්ලර අලෙවිය නැත · සෘජු තොග මිල',
     navProducts: 'සියලුම නිෂ්පාදන',
     navWholesaleInfo: 'තොග තොරතුරු',
     navAbout: 'අප ගැන',

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Globe, Heart, Menu, Search, ShoppingBag, User, X } from 'lucide-react';
+import { Globe, Heart, Menu, Phone, Search, ShoppingBag, User, X } from 'lucide-react';
 import { useLanguage } from '../../context/LanguageContext';
 import { useStore } from '../../context/StoreContext';
 import { LanguagePreference, SUPPORTED_LANGUAGES } from '../../data/translations';
@@ -28,6 +28,8 @@ export const Header: React.FC = () => {
   const { lang, preference, detectedLang, setLang, t } = useLanguage();
   const detectedLangLabel =
     SUPPORTED_LANGUAGES.find((item) => item.code === detectedLang)?.nativeLabel || 'English';
+  const supportPhone = (storeSettings.supportPhone || '+91 8479006624').trim();
+  const supportTelHref = `tel:${supportPhone.replace(/[^+\d]/g, '')}`;
 
   const navItems: Array<{
     id: string;
@@ -69,13 +71,21 @@ export const Header: React.FC = () => {
 
   return (
     <header className="sticky top-0 z-40 w-full max-w-full overflow-x-clip bg-[#FAF7F2]/95 backdrop-blur-md border-b border-[#E5DACB]">
-      {/* 1. Wholesale-Only Announcement Bar (flex layout guarantees X never overlaps text) */}
+      {/* 1. Wholesale-Only Announcement Bar + Direct Call Button */}
       {showAnnouncement && storeSettings.announcementEnabled && (
-        <div className="w-full max-w-full overflow-hidden bg-[#5A1424] text-[#FAF7F2] px-2.5 sm:px-4 py-1 flex items-center gap-1.5 min-h-[32px] sm:min-h-[34px]">
-          <span className="hidden sm:block w-7 shrink-0" aria-hidden="true" />
+        <div className="w-full max-w-full overflow-hidden bg-[#5A1424] text-[#FAF7F2] px-2 sm:px-4 py-1 flex items-center gap-1.5 sm:gap-2 min-h-[34px] sm:min-h-[36px]">
           <p className="flex-1 min-w-0 text-left sm:text-center text-[11px] sm:text-[12px] tracking-[0.02em] font-medium truncate">
             {t('announcementWholesale')}
           </p>
+          <a
+            href={supportTelHref}
+            aria-label={`Call ${supportPhone}`}
+            className="inline-flex items-center gap-1 sm:gap-1.5 h-6 sm:h-7 px-2 sm:px-2.5 rounded-full bg-[#C8A464] hover:bg-[#DFBC74] text-[#230B12] text-[11px] font-semibold tracking-[0.01em] whitespace-nowrap shrink-0 active:scale-95 transition-colors"
+          >
+            <Phone className="w-3 h-3 shrink-0" aria-hidden="true" />
+            <span className="sm:hidden">Call</span>
+            <span className="hidden sm:inline tabular-nums">Call {supportPhone}</span>
+          </a>
           <button
             type="button"
             onClick={() => setShowAnnouncement(false)}

@@ -553,7 +553,11 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   const isUserVerified = useMemo(() => {
     if (!userProfile.isSignedIn) return false;
-    return Boolean(userProfile.emailVerified || userProfile.providerIds?.includes('phone'));
+    return Boolean(
+      userProfile.emailVerified ||
+        userProfile.providerIds?.includes('google.com') ||
+        userProfile.providerIds?.includes('phone')
+    );
   }, [userProfile.isSignedIn, userProfile.emailVerified, userProfile.providerIds]);
 
   // Complete any pending mobile/standalone Google redirect sign-in on startup
@@ -596,8 +600,9 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       }
 
       const providerIds = firebaseUser.providerData.map((p) => p.providerId);
+      const isGoogleUser = providerIds.includes('google.com');
       const isPhoneVerified = Boolean(firebaseUser.phoneNumber);
-      const isVerified = firebaseUser.emailVerified || isPhoneVerified;
+      const isVerified = firebaseUser.emailVerified || isGoogleUser || isPhoneVerified;
 
       let adminDetail: { isAdmin: boolean; role?: AdminRoleType } = { isAdmin: false };
       let privateInfo: Partial<UserProfile> | null = null;
@@ -1476,8 +1481,23 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       // IMPORTANT: Invoke signInWithPopup immediately inside the click gesture (no prior awaits)
       // so Safari, iOS Chrome, and Firefox do not block the OAuth popup.
       const cred = await signInWithPopup(auth, googleProvider, authPopupRedirectResolver);
+      const user = cred.user;
+      const providerIds = user.providerData.map((p) => p.providerId);
+      const displayName = user.displayName || user.email || 'Patron';
+
+      // Immediately reflect signed-in user so UI transitions smoothly while onAuthStateChanged enriches profile/RBAC
+      setUserProfile((prev) => ({
+        ...prev,
+        uid: user.uid,
+        name: displayName,
+        email: user.email || '',
+        emailVerified: user.emailVerified || providerIds.includes('google.com'),
+        photoURL: user.photoURL || '',
+        phone: user.phoneNumber || prev.phone || '',
+        isSignedIn: true,
+        providerIds: providerIds.length > 0 ? providerIds : ['google.com'],
+      }));
       setAccountOpen(false);
-      const displayName = cred.user.displayName || cred.user.email || 'Patron';
       showToast(`Signed in as ${displayName}.`, 'success');
       return { ok: true, message: `Signed in as ${displayName}.` };
     } catch (error) {
