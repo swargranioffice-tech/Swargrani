@@ -21,13 +21,16 @@ import {
   ShieldAlert,
   Sparkles,
   Trash2,
+  Upload,
   X,
 } from 'lucide-react';
 import { IMAGES } from '../../data/seedCatalog';
 import { useStore } from '../../context/StoreContext';
 import { firestoreService } from '../../services/firestoreService';
+import { mediaUploadService } from '../../services/mediaUploadService';
 import { seoService } from '../../services/seoService';
 import { BlogPost, GeoSeoAuditReport, SitemapDiagnosticsResponse } from '../../types/store';
+import { ResilientImage } from '../ui/ResilientImage';
 
 function formatIst(isoOrMs: string | number | undefined): string {
   if (!isoOrMs) return 'Just now';
@@ -1264,14 +1267,51 @@ export const AdminSeoSitemapPanel: React.FC = () => {
               </div>
             </div>
 
-            <div>
-              <label className="block font-semibold mb-1">Cover Image URL</label>
+            <div className="space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <label className="block font-semibold">Cover Image</label>
+                <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-[#5A1424] text-[#FAF7F2] text-[11px] font-semibold cursor-pointer hover:bg-[#440D19] transition-colors">
+                  <Upload className="w-3.5 h-3.5" />
+                  <span>Upload Cover Photo</span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    onChange={async (e) => {
+                      const file = e.target.files?.[0];
+                      e.target.value = '';
+                      if (!file) return;
+                      const res = await mediaUploadService.uploadPersistentImage(file, {
+                        maxWidth: 1200,
+                        maxHeight: 800,
+                        maxDataUrlChars: 220_000,
+                      });
+                      if (res.ok && res.url) {
+                        setEditingBlog((prev) => (prev ? { ...prev, coverImage: res.url! } : prev));
+                        showToast('Blog cover image uploaded.', 'success');
+                      } else {
+                        showToast(res.message || 'Failed to upload cover image.', 'error');
+                      }
+                    }}
+                    className="sr-only"
+                  />
+                </label>
+              </div>
               <input
                 type="text"
                 value={editingBlog.coverImage}
                 onChange={(e) => setEditingBlog({ ...editingBlog, coverImage: e.target.value })}
+                placeholder="https://... or upload an image above"
                 className="w-full min-h-[38px] px-3 bg-[#FAF7F2] border border-[#E5DACB] rounded-lg font-mono"
               />
+              {editingBlog.coverImage && (
+                <div className="h-28 rounded-lg overflow-hidden border border-[#E5DACB] bg-[#F3EDE2]">
+                  <ResilientImage
+                    src={editingBlog.coverImage}
+                    alt={editingBlog.title || 'Blog cover preview'}
+                    className="w-full h-full object-cover"
+                  />
+                </div>
+              )}
             </div>
 
             <div>

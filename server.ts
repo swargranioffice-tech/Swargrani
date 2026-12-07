@@ -118,12 +118,19 @@ function createRazorpayClient() {
   return new Razorpay({ key_id: keyId, key_secret: keySecret });
 }
 
-// Sliding-window IP rate limiter
+// Sliding-window IP rate limiter with bounded memory cleanup
 const rateBuckets = new Map<string, number[]>();
 function createRateLimiter(maxRequests: number, windowMs: number) {
   return (req: Request, res: Response, next: NextFunction) => {
     const key = `${req.ip || 'unknown'}:${req.path}`;
     const now = Date.now();
+    if (rateBuckets.size > 5000) {
+      for (const [k, stamps] of rateBuckets.entries()) {
+        const fresh = stamps.filter((ts) => now - ts < windowMs);
+        if (fresh.length === 0) rateBuckets.delete(k);
+        else rateBuckets.set(k, fresh);
+      }
+    }
     const history = (rateBuckets.get(key) || []).filter((ts) => now - ts < windowMs);
     if (history.length >= maxRequests) {
       res.status(429).json({
@@ -138,6 +145,33 @@ function createRateLimiter(maxRequests: number, windowMs: number) {
   };
 }
 
+// Validate outbound webhook URLs (HTTPS only, blocks loopback, private LAN, and metadata IPs)
+function isSafeExternalHttpsUrl(rawUrl: string): boolean {
+  try {
+    const parsed = new URL(rawUrl.trim());
+    if (parsed.protocol !== 'https:') return false;
+    const host = parsed.hostname.toLowerCase();
+    if (
+      !host ||
+      host === 'localhost' ||
+      host === '::1' ||
+      host.endsWith('.local') ||
+      host.endsWith('.internal') ||
+      /^127\./.test(host) ||
+      /^10\./.test(host) ||
+      /^192\.168\./.test(host) ||
+      /^169\.254\./.test(host) ||
+      /^172\.(1[6-9]|2\d|3[0-1])\./.test(host) ||
+      /^0\./.test(host)
+    ) {
+      return false;
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 // Idempotency stores (prevent duplicate Razorpay orders & double payment verification)
 interface CachedOrderEntry {
   orderId: string;
@@ -148,6 +182,24 @@ interface CachedOrderEntry {
 }
 const orderIdempotencyStore = new Map<string, CachedOrderEntry>();
 const processedPaymentIds = new Map<string, { orderId: string; verifiedAtMs: number }>();
+
+function prunePaymentCaches() {
+  const now = Date.now();
+  if (orderIdempotencyStore.size > 2000) {
+    for (const [k, entry] of orderIdempotencyStore.entries()) {
+      if (now - entry.createdAtMs > 30 * 60_000) {
+        orderIdempotencyStore.delete(k);
+      }
+    }
+  }
+  if (processedPaymentIds.size > 5000) {
+    for (const [k, entry] of processedPaymentIds.entries()) {
+      if (now - entry.verifiedAtMs > 24 * 60 * 60_000) {
+        processedPaymentIds.delete(k);
+      }
+    }
+  }
+}
 
 async function verifyFirebaseAdminFromToken(
   authHeader?: string,
@@ -257,6 +309,7 @@ function serializeDiagnostics(bundle: SitemapBundle) {
 
 async function startServer() {
   const app = express();
+  app.disable('x-powered-by');
   app.set('trust proxy', 1);
 
   // Webhook endpoint MUST receive raw body for HMAC-SHA256 verification
@@ -328,9 +381,26 @@ async function startServer() {
     })
   );
 
-  // Allow Firebase Google Sign-In OAuth popups to communicate with opener window cleanly
+  // Serve legacy /src/assets/images/* URLs in production as well as dev
+  const srcAssetsImagesDir = path.resolve(__dirname, 'src', 'assets', 'images');
+  if (fs.existsSync(srcAssetsImagesDir)) {
+    app.use(
+      '/src/assets/images',
+      express.static(srcAssetsImagesDir, {
+        setHeaders: (res) => {
+          res.setHeader('X-Content-Type-Options', 'nosniff');
+          res.setHeader('Cache-Control', 'public, max-age=86400');
+        },
+      })
+    );
+  }
+
+  // Security response headers (keep embeddable in iframe preview; allow Google Sign-In popups)
   // and enforce X-Robots-Tag: noindex, nofollow on excluded private/transactional routes
   app.use((req: Request, res: Response, next: NextFunction) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
     res.setHeader('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
     if (isExcludedRoutePath(req.path)) {
       res.setHeader('X-Robots-Tag', 'noindex, nofollow');
@@ -359,6 +429,7 @@ async function startServer() {
     { ext: string; kind: 'image' | 'video'; maxBytes: number }
   > = {
     'image/jpeg': { ext: '.jpg', kind: 'image', maxBytes: 10 * 1024 * 1024 },
+    'image/jpg': { ext: '.jpg', kind: 'image', maxBytes: 10 * 1024 * 1024 },
     'image/png': { ext: '.png', kind: 'image', maxBytes: 10 * 1024 * 1024 },
     'image/webp': { ext: '.webp', kind: 'image', maxBytes: 10 * 1024 * 1024 },
     'video/mp4': { ext: '.mp4', kind: 'video', maxBytes: 50 * 1024 * 1024 },
@@ -368,7 +439,7 @@ async function startServer() {
 
   function hasValidMediaSignature(buf: Buffer, mime: string): boolean {
     if (buf.length < 12) return false;
-    if (mime === 'image/jpeg') {
+    if (mime === 'image/jpeg' || mime === 'image/jpg') {
       return buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff;
     }
     if (mime === 'image/png') {
@@ -401,6 +472,7 @@ async function startServer() {
       const adminCheck = await verifyFirebaseAdminFromToken(req.header('authorization'), [
         'Super Admin',
         'Product Manager',
+        'Inventory Manager',
       ]);
       if (!adminCheck.ok) {
         res.status(403).json({
@@ -672,6 +744,13 @@ async function startServer() {
     const diagnostics = serializeDiagnostics(bundle);
     const token = (gscAccessToken || process.env.GSC_OAUTH_TOKEN || '').trim();
     const targetSiteUrl = (siteUrl || `${origin}/`).trim();
+    if (!/^https?:\/\/[a-zA-Z0-9.-]+(?::\d{1,5})?(?:\/.*)?$/.test(targetSiteUrl)) {
+      res.status(400).json({
+        ok: false,
+        message: 'Invalid siteUrl format. Provide a valid https:// property URL.',
+      });
+      return;
+    }
 
     if (token) {
       try {
@@ -743,8 +822,17 @@ async function startServer() {
     });
   });
 
-  // Create Razorpay Order on Server
+  // Create Razorpay Order on Server (Authenticated Firebase User Required)
   app.post('/api/payments/razorpay/create-order', paymentApiLimiter, async (req: Request, res: Response) => {
+    const userCheck = await verifyFirebaseUserFromToken(req.header('authorization'));
+    if (!userCheck.ok || !userCheck.uid) {
+      res.status(401).json({
+        ok: false,
+        message: 'Please sign in to your account before initiating online payment.',
+      });
+      return;
+    }
+
     const rzpCreds = getRazorpayCredentials();
     const client = createRazorpayClient();
 
@@ -770,9 +858,11 @@ async function startServer() {
       return;
     }
 
+    prunePaymentCaches();
     const amountPaise = Math.round(amountInr * 100);
     const safeReceipt = (receipt || `SWG-${Date.now()}`).replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 40);
-    const safeIdemKey = (idempotencyKey || '').trim().slice(0, 100);
+    const rawIdemKey = (idempotencyKey || '').trim().slice(0, 100);
+    const safeIdemKey = rawIdemKey ? `${userCheck.uid}:${rawIdemKey}` : '';
 
     if (safeIdemKey) {
       const cached = orderIdempotencyStore.get(safeIdemKey);
@@ -792,14 +882,23 @@ async function startServer() {
     }
 
     try {
+      const sanitizedNotes: Record<string, string> = {
+        brand: 'SWARGRANI',
+        uid: userCheck.uid,
+      };
+      if (notes && typeof notes === 'object') {
+        for (const [k, v] of Object.entries(notes).slice(0, 10)) {
+          if (typeof v === 'string') {
+            sanitizedNotes[k.slice(0, 40)] = v.slice(0, 180);
+          }
+        }
+      }
+
       const order = await client.orders.create({
         amount: amountPaise,
         currency: 'INR',
         receipt: safeReceipt,
-        notes: {
-          brand: 'SWARGRANI',
-          ...(notes || {}),
-        },
+        notes: sanitizedNotes,
       });
 
       if (safeIdemKey) {
@@ -829,8 +928,18 @@ async function startServer() {
     }
   });
 
-  // Verify Razorpay Signature & Payment Capture on Server
+  // Verify Razorpay Signature & Payment Capture on Server (Authenticated Firebase User Required)
   app.post('/api/payments/razorpay/verify', paymentApiLimiter, async (req: Request, res: Response) => {
+    const userCheck = await verifyFirebaseUserFromToken(req.header('authorization'));
+    if (!userCheck.ok || !userCheck.uid) {
+      res.status(401).json({
+        ok: false,
+        paymentStatus: 'Failed',
+        message: 'Sign-in required to verify payment.',
+      });
+      return;
+    }
+
     const rzpCreds = getRazorpayCredentials();
     const client = createRazorpayClient();
 
@@ -1059,13 +1168,11 @@ async function startServer() {
       code,
       subtotalInr,
       cartCategories = [],
-      uid,
       customerOrderCount = 0,
     } = req.body as {
       code?: string;
       subtotalInr?: number;
       cartCategories?: string[];
-      uid?: string;
       customerOrderCount?: number;
     };
 
@@ -1074,13 +1181,15 @@ async function startServer() {
       res.status(400).json({ ok: false, message: 'Please enter a coupon code.' });
       return;
     }
-    if (typeof subtotalInr !== 'number' || subtotalInr <= 0) {
+    if (typeof subtotalInr !== 'number' || !Number.isFinite(subtotalInr) || subtotalInr <= 0) {
       res.status(400).json({ ok: false, message: 'Add items to your bag before applying a coupon.' });
       return;
     }
 
     const authHeader = req.header('authorization');
     const idToken = authHeader?.startsWith('Bearer ') ? authHeader.slice(7).trim() : undefined;
+    const verifiedUser = authHeader ? await verifyFirebaseUserFromToken(authHeader) : { ok: false };
+    const verifiedUid = verifiedUser.ok ? verifiedUser.uid : undefined;
 
     const remoteCoupon = await fetchFirestoreDoc(`coupons/${encodeURIComponent(normalized)}`, idToken);
     const coupon = (remoteCoupon || FALLBACK_COUPONS[normalized]) as
@@ -1134,8 +1243,18 @@ async function startServer() {
     }
 
     const perCustomerLimit = Number(coupon.perCustomerLimit ?? 0);
-    if (perCustomerLimit > 0 && uid && idToken) {
-      const usageDoc = await fetchFirestoreDoc(`couponUsage/${encodeURIComponent(`${normalized}_${uid}`)}`, idToken);
+    if (perCustomerLimit > 0) {
+      if (!verifiedUid || !idToken) {
+        res.status(401).json({
+          ok: false,
+          message: `Please sign in to apply coupon ${normalized}.`,
+        });
+        return;
+      }
+      const usageDoc = await fetchFirestoreDoc(
+        `couponUsage/${encodeURIComponent(`${normalized}_${verifiedUid}`)}`,
+        idToken
+      );
       const userUsed = Number(usageDoc?.count ?? 0);
       if (userUsed >= perCustomerLimit) {
         res.status(400).json({
@@ -1200,8 +1319,28 @@ async function startServer() {
     });
   });
 
-  // Order & Account Notifications (Email via Nodemailer + SMS via Webhook if configured)
+  // Order & Account Notifications (Authenticated User or Admin Required)
   app.post('/api/notifications/dispatch', generalApiLimiter, async (req: Request, res: Response) => {
+    const authHeader = req.header('authorization');
+    const adminCheck = await verifyFirebaseAdminFromToken(authHeader, [
+      'Super Admin',
+      'Order Manager',
+      'Customer Support',
+      'Product Manager',
+      'Inventory Manager',
+    ]);
+    const userCheck = adminCheck.ok
+      ? { ok: true, uid: adminCheck.uid, email: adminCheck.email }
+      : await verifyFirebaseUserFromToken(authHeader);
+
+    if (!userCheck.ok || !userCheck.uid) {
+      res.status(401).json({
+        ok: false,
+        message: 'Authentication required to dispatch order notifications.',
+      });
+      return;
+    }
+
     const { event, recipientEmail, recipientPhone, subject, message } = req.body as {
       event?: string;
       recipientEmail?: string;
@@ -1215,11 +1354,21 @@ async function startServer() {
       return;
     }
 
+    // Strip CR/LF from email header fields and enforce non-admin callers can only email themselves
+    const cleanSubject = String(subject).replace(/[\r\n]+/g, ' ').trim().slice(0, 160);
+    const cleanMessage = String(message).trim().slice(0, 4000);
+    const requestedEmail = String(recipientEmail || '').replace(/[\r\n]+/g, '').trim();
+    const safeRecipientEmail = adminCheck.ok
+      ? requestedEmail
+      : (userCheck.email || '').trim();
+    const isValidEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(safeRecipientEmail);
+    const cleanPhone = String(recipientPhone || '').replace(/[^\d+\s()-]/g, '').trim().slice(0, 20);
+
     let emailStatus: 'sent' | 'not_configured' | 'failed' = 'not_configured';
     let emailDetail = 'SMTP credentials not configured.';
 
     if (
-      recipientEmail &&
+      isValidEmail &&
       process.env.SMTP_HOST &&
       process.env.SMTP_USER &&
       process.env.SMTP_PASS
@@ -1236,12 +1385,12 @@ async function startServer() {
         });
         await transporter.sendMail({
           from: process.env.SMTP_FROM || process.env.SMTP_USER,
-          to: recipientEmail,
-          subject: subject.slice(0, 160),
-          text: message.slice(0, 4000),
+          to: safeRecipientEmail,
+          subject: cleanSubject,
+          text: cleanMessage,
         });
         emailStatus = 'sent';
-        emailDetail = `Dispatched to ${recipientEmail}`;
+        emailDetail = `Dispatched to ${safeRecipientEmail}`;
       } catch (error) {
         emailStatus = 'failed';
         emailDetail = error instanceof Error ? error.message : 'SMTP delivery failed';
@@ -1251,31 +1400,38 @@ async function startServer() {
     let smsStatus: 'sent' | 'not_configured' | 'failed' = 'not_configured';
     let smsDetail = 'SMS webhook provider not configured.';
 
-    if (recipientPhone && process.env.SMS_WEBHOOK_URL) {
-      try {
-        const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-        if (process.env.SMS_API_KEY) {
-          headers.Authorization = `Bearer ${process.env.SMS_API_KEY}`;
-        }
-        const smsRes = await fetch(process.env.SMS_WEBHOOK_URL, {
-          method: 'POST',
-          headers,
-          body: JSON.stringify({
-            to: recipientPhone,
-            event,
-            message: `${subject}: ${message}`.slice(0, 480),
-          }),
-        });
-        if (smsRes.ok) {
-          smsStatus = 'sent';
-          smsDetail = `SMS queued for ${recipientPhone}`;
-        } else {
-          smsStatus = 'failed';
-          smsDetail = `SMS provider returned HTTP ${smsRes.status}`;
-        }
-      } catch (error) {
+    const smsWebhookUrl = (process.env.SMS_WEBHOOK_URL || '').trim();
+    if (cleanPhone && smsWebhookUrl) {
+      if (!isSafeExternalHttpsUrl(smsWebhookUrl)) {
         smsStatus = 'failed';
-        smsDetail = error instanceof Error ? error.message : 'SMS dispatch error';
+        smsDetail = 'SMS webhook URL must be a valid external HTTPS endpoint.';
+      } else {
+        try {
+          const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+          if (process.env.SMS_API_KEY) {
+            headers.Authorization = `Bearer ${process.env.SMS_API_KEY}`;
+          }
+          const smsRes = await fetch(smsWebhookUrl, {
+            method: 'POST',
+            headers,
+            signal: AbortSignal.timeout(10000),
+            body: JSON.stringify({
+              to: cleanPhone,
+              event: String(event).slice(0, 60),
+              message: `${cleanSubject}: ${cleanMessage}`.slice(0, 480),
+            }),
+          });
+          if (smsRes.ok) {
+            smsStatus = 'sent';
+            smsDetail = `SMS queued for ${cleanPhone}`;
+          } else {
+            smsStatus = 'failed';
+            smsDetail = `SMS provider returned HTTP ${smsRes.status}`;
+          }
+        } catch (error) {
+          smsStatus = 'failed';
+          smsDetail = error instanceof Error ? error.message : 'SMS dispatch error';
+        }
       }
     }
 

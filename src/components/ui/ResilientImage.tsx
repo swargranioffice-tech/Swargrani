@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { resolveMediaUrl } from '../../utils/wholesale';
 
 interface ResilientImageProps extends React.ImgHTMLAttributes<HTMLImageElement> {
   fallbackTitle?: string;
@@ -11,9 +12,14 @@ export const ResilientImage: React.FC<ResilientImageProps> = ({
   fallbackTitle = 'SWARGRANI',
   ...rest
 }) => {
+  const resolvedSrc = resolveMediaUrl(src);
   const [hasError, setHasError] = useState(false);
 
-  if (!src || hasError) {
+  useEffect(() => {
+    setHasError(false);
+  }, [resolvedSrc]);
+
+  if (!resolvedSrc || hasError) {
     return (
       <div
         role="img"
@@ -43,7 +49,7 @@ export const ResilientImage: React.FC<ResilientImageProps> = ({
 
   return (
     <img
-      src={src}
+      src={resolvedSrc}
       alt={alt}
       referrerPolicy="no-referrer"
       onError={() => setHasError(true)}

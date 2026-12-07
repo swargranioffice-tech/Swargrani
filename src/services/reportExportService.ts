@@ -2,6 +2,37 @@ import * as XLSX from 'xlsx';
 import { jsPDF } from 'jspdf';
 import { IMAGES } from '../data/seedCatalog';
 import { Order, Product, ReturnRequest } from '../types/store';
+import { isSafeMediaUrl } from '../utils/wholesale';
+
+const MAX_BULK_FILE_BYTES = 5 * 1024 * 1024;
+const MAX_BULK_ROWS = 1000;
+const ALLOWED_SPREADSHEET_EXT = /\.(xlsx|xls|csv)$/i;
+
+function readSafeCell(row: Record<string, unknown>, ...keys: string[]): unknown {
+  for (const key of keys) {
+    if (
+      key !== '__proto__' &&
+      key !== 'constructor' &&
+      key !== 'prototype' &&
+      Object.prototype.hasOwnProperty.call(row, key)
+    ) {
+      const val = row[key];
+      if (val !== undefined && val !== null && val !== '') {
+        return val;
+      }
+    }
+  }
+  return undefined;
+}
+
+function sanitizeSpreadsheetCell(value: string | number): string | number {
+  if (typeof value === 'number') return value;
+  const text = String(value ?? '');
+  if (/^[=+\-@\t\r]/.test(text)) {
+    return `'${text}`;
+  }
+  return text;
+}
 
 export type ReportType =
   | 'daily_sales'
@@ -81,8 +112,15 @@ export async function parseBulkProductFile(file: File): Promise<{
   validProducts: Product[];
   errors: string[];
 }> {
+  if (!ALLOWED_SPREADSHEET_EXT.test(file.name)) {
+    return { validProducts: [], errors: ['Please upload a valid .xlsx, .xls, or .csv spreadsheet file.'] };
+  }
+  if (file.size > MAX_BULK_FILE_BYTES) {
+    return { validProducts: [], errors: ['Uploaded spreadsheet exceeds the 5 MB safety limit.'] };
+  }
+
   const buffer = await file.arrayBuffer();
-  const wb = XLSX.read(buffer, { type: 'array' });
+  const wb = XLSX.read(buffer, { type: 'array', cellFormula: false, cellHTML: false });
   const sheetName = wb.SheetNames[0];
   if (!sheetName) {
     return { validProducts: [], errors: ['Uploaded file contains no worksheets.'] };
@@ -92,32 +130,40 @@ export async function parseBulkProductFile(file: File): Promise<{
   if (rawRows.length === 0) {
     return { validProducts: [], errors: ['No product rows found below the header row.'] };
   }
+  if (rawRows.length > MAX_BULK_ROWS) {
+    return {
+      validProducts: [],
+      errors: [`Too many rows (${rawRows.length}). Please import at most ${MAX_BULK_ROWS} products per file.`],
+    };
+  }
 
   const validProducts: Product[] = [];
   const errors: string[] = [];
 
   rawRows.forEach((row, index) => {
     const rowNum = index + 2;
-    const sku = String(row.SKU ?? row.sku ?? '').trim().toUpperCase();
-    const name = String(row.Name ?? row.name ?? '').trim();
-    const subtitle = String(row.Subtitle ?? row.subtitle ?? '').trim() || `${name} Heritage Ensemble`;
-    const categoryRaw = String(row.Category ?? row.category ?? 'stitched-suits').trim().toLowerCase();
-    const subcategory = String(row.Subcategory ?? row.subcategory ?? 'Designer suits').trim();
-    const productTypeRaw = String(row.ProductType ?? row.productType ?? 'Stitched').trim();
-    const mrp = Number(row.MRP_INR ?? row.MRP ?? row.price ?? 0);
-    const selling = Number(row.SellingPrice_INR ?? row.SellingPrice ?? row.discountPrice ?? mrp);
-    const costRaw = row.CostPrice_INR ?? row.CostPrice ?? row.costPrice ?? '';
+    const sku = String(readSafeCell(row, 'SKU', 'sku') ?? '').trim().toUpperCase();
+    const name = String(readSafeCell(row, 'Name', 'name') ?? '').trim();
+    const subtitle = String(readSafeCell(row, 'Subtitle', 'subtitle') ?? '').trim() || `${name} Heritage Ensemble`;
+    const categoryRaw = String(readSafeCell(row, 'Category', 'category') ?? 'stitched-suits').trim().toLowerCase();
+    const subcategory = String(readSafeCell(row, 'Subcategory', 'subcategory') ?? 'Designer suits').trim();
+    const productTypeRaw = String(readSafeCell(row, 'ProductType', 'productType') ?? 'Stitched').trim();
+    const mrp = Number(readSafeCell(row, 'MRP_INR', 'MRP', 'price') ?? 0);
+    const selling = Number(readSafeCell(row, 'SellingPrice_INR', 'SellingPrice', 'discountPrice') ?? mrp);
+    const costRaw = readSafeCell(row, 'CostPrice_INR', 'CostPrice', 'costPrice') ?? '';
     const costPrice = costRaw !== '' && !Number.isNaN(Number(costRaw)) ? Number(costRaw) : undefined;
-    const stockQuantity = Math.max(0, Math.round(Number(row.StockQty ?? row.stockQuantity ?? 0)));
-    const fabric = String(row.Fabric ?? row.fabric ?? 'Chanderi Silk').trim();
-    const occasion = String(row.Occasion ?? row.occasion ?? 'Festive').trim();
-    const workType = String(row.WorkType ?? row.workType ?? 'Zari').trim();
-    const sizesRaw = String(row.Sizes ?? row.sizes ?? '').trim();
-    const colorsRaw = String(row.Colors ?? row.colors ?? '').trim();
+    const stockQuantity = Math.max(0, Math.round(Number(readSafeCell(row, 'StockQty', 'stockQuantity') ?? 0)));
+    const fabric = String(readSafeCell(row, 'Fabric', 'fabric') ?? 'Chanderi Silk').trim();
+    const occasion = String(readSafeCell(row, 'Occasion', 'occasion') ?? 'Festive').trim();
+    const workType = String(readSafeCell(row, 'WorkType', 'workType') ?? 'Zari').trim();
+    const sizesRaw = String(readSafeCell(row, 'Sizes', 'sizes') ?? '').trim();
+    const colorsRaw = String(readSafeCell(row, 'Colors', 'colors') ?? '').trim();
     const description =
-      String(row.Description ?? row.description ?? '').trim() ||
+      String(readSafeCell(row, 'Description', 'description') ?? '').trim() ||
       `${name} crafted by SWARGRANI New Market, Kolkata atelier in ${fabric} with ${workType} detailing.`;
-    const imageUrl = String(row.ImageURL ?? row.imageUrl ?? '').trim() || IMAGES.stitchedBlush;
+    const candidateImageUrl = String(readSafeCell(row, 'ImageURL', 'imageUrl') ?? '').trim();
+    const imageUrl =
+      candidateImageUrl && isSafeMediaUrl(candidateImageUrl) ? candidateImageUrl : IMAGES.stitchedBlush;
 
     if (!sku || !/^[A-Z0-9-]+$/.test(sku)) {
       errors.push(`Row ${rowNum}: Invalid SKU "${sku || '(empty)'}". Use alphanumeric & hyphens.`);
@@ -531,7 +577,7 @@ export function buildFinancialReport(
 
 export function exportReportCsv(report: ReportTableResult, filePrefix: string): void {
   const csv = [report.headers, ...report.rows]
-    .map((r) => r.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(','))
+    .map((r) => r.map((c) => `"${String(sanitizeSpreadsheetCell(c)).replace(/"/g, '""')}"`).join(','))
     .join('\n');
   const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
   const url = URL.createObjectURL(blob);
@@ -544,13 +590,13 @@ export function exportReportCsv(report: ReportTableResult, filePrefix: string): 
 
 export function exportReportExcel(report: ReportTableResult, filePrefix: string): void {
   const sheetData = [
-    [report.title],
-    [report.subtitle],
+    [sanitizeSpreadsheetCell(report.title)],
+    [sanitizeSpreadsheetCell(report.subtitle)],
     [],
-    ...report.summaryMetrics.map((m) => [m.label, m.value]),
+    ...report.summaryMetrics.map((m) => [sanitizeSpreadsheetCell(m.label), sanitizeSpreadsheetCell(m.value)]),
     [],
-    report.headers,
-    ...report.rows,
+    report.headers.map((h) => sanitizeSpreadsheetCell(h)),
+    ...report.rows.map((r) => r.map((c) => sanitizeSpreadsheetCell(c))),
   ];
   const ws = XLSX.utils.aoa_to_sheet(sheetData);
   const wb = XLSX.utils.book_new();

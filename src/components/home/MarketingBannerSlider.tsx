@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, ImagePlus } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
 import { BannerItem, CategorySlug } from '../../types/store';
-import { isSafeMediaUrl } from '../../utils/wholesale';
+import { isSafeMediaUrl, resolveMediaUrl } from '../../utils/wholesale';
 
 const AUTO_SLIDE_INTERVAL_MS = 4500;
 
@@ -14,9 +14,27 @@ export const MarketingBannerSlider: React.FC = () => {
     navigateToContact,
   } = useStore();
 
-  const slides = useMemo(
-    () => publishedBanners.filter((b) => isSafeMediaUrl(b.imageUrl)),
+  const [failedSlideIds, setFailedSlideIds] = useState<Record<string, boolean>>({});
+
+  // Clear failure flags whenever the underlying banner list/urls change
+  const bannerFingerprint = useMemo(
+    () => publishedBanners.map((b) => `${b.id}:${b.imageUrl.slice(0, 64)}`).join('|'),
     [publishedBanners]
+  );
+
+  useEffect(() => {
+    setFailedSlideIds({});
+  }, [bannerFingerprint]);
+
+  const slides = useMemo(
+    () =>
+      publishedBanners
+        .filter((b) => isSafeMediaUrl(b.imageUrl) && !failedSlideIds[b.id])
+        .map((b) => ({
+          ...b,
+          resolvedImageUrl: resolveMediaUrl(b.imageUrl),
+        })),
+    [publishedBanners, failedSlideIds]
   );
 
   const [activeIndex, setActiveIndex] = useState(0);
@@ -24,7 +42,9 @@ export const MarketingBannerSlider: React.FC = () => {
   const touchStartX = useRef<number | null>(null);
 
   useEffect(() => {
-    if (activeIndex >= slides.length) {
+    if (slides.length === 0) {
+      setActiveIndex(0);
+    } else if (activeIndex >= slides.length) {
       setActiveIndex(0);
     }
   }, [slides.length, activeIndex]);
@@ -39,12 +59,12 @@ export const MarketingBannerSlider: React.FC = () => {
       return undefined;
     }
 
-    const timer = window.setInterval(() => {
+    const timer = window.setTimeout(() => {
       setActiveIndex((prev) => (prev + 1) % slides.length);
     }, AUTO_SLIDE_INTERVAL_MS);
 
-    return () => window.clearInterval(timer);
-  }, [slides.length, isPaused]);
+    return () => window.clearTimeout(timer);
+  }, [slides.length, isPaused, activeIndex]);
 
   const goPrev = () => {
     if (slides.length <= 1) return;
@@ -66,6 +86,10 @@ export const MarketingBannerSlider: React.FC = () => {
     } else if (banner.destinationType === 'contact') {
       navigateToContact();
     }
+  };
+
+  const markSlideFailed = (id: string) => {
+    setFailedSlideIds((prev) => (prev[id] ? prev : { ...prev, [id]: true }));
   };
 
   // Empty Marketing Slider Slot (visible cleanly without any Admin Upload Banners button)
@@ -100,8 +124,6 @@ export const MarketingBannerSlider: React.FC = () => {
       className="bg-[#FAF7F2] border-b border-[#E5DACB]"
       onMouseEnter={() => setIsPaused(true)}
       onMouseLeave={() => setIsPaused(false)}
-      onFocus={() => setIsPaused(true)}
-      onBlur={() => setIsPaused(false)}
     >
       <div className="max-w-[1440px] mx-auto px-3 sm:px-6 lg:px-10 pt-3 sm:pt-5 pb-2.5 sm:pb-3">
         <div
@@ -140,17 +162,19 @@ export const MarketingBannerSlider: React.FC = () => {
                     className="block w-full h-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C8A464]"
                   >
                     <img
-                      src={slide.imageUrl}
+                      src={slide.resolvedImageUrl}
                       alt={slide.title || `SWARGRANI Marketing Banner ${idx + 1}`}
                       referrerPolicy="no-referrer"
+                      onError={() => markSlideFailed(slide.id)}
                       className="w-full h-full object-cover object-center"
                     />
                   </button>
                 ) : (
                   <img
-                    src={slide.imageUrl}
+                    src={slide.resolvedImageUrl}
                     alt={slide.title || `SWARGRANI Marketing Banner ${idx + 1}`}
                     referrerPolicy="no-referrer"
+                    onError={() => markSlideFailed(slide.id)}
                     className="w-full h-full object-cover object-center"
                   />
                 )}
@@ -171,24 +195,24 @@ export const MarketingBannerSlider: React.FC = () => {
             </div>
           )}
 
-          {/* Prev / Next Arrows (swipe-native on phones, crisp 44px controls on tablet/desktop) */}
+          {/* Prev / Next Arrows */}
           {slides.length > 1 && (
             <>
               <button
                 type="button"
                 onClick={goPrev}
                 aria-label="Previous marketing image"
-                className="hidden sm:flex absolute left-3 top-1/2 -translate-y-1/2 z-20 w-11 h-11 rounded-full bg-[#FAF7F2]/90 hover:bg-white text-[#1F1718] items-center justify-center shadow-sm active:scale-95 transition-all"
+                className="flex absolute left-2 sm:left-3 top-1/2 -translate-y-1/2 z-20 w-8 h-8 sm:w-11 sm:h-11 rounded-full bg-[#FAF7F2]/85 hover:bg-white text-[#1F1718] items-center justify-center shadow-sm active:scale-95 transition-all"
               >
-                <ChevronLeft className="w-5 h-5" />
+                <ChevronLeft className="w-4 h-4 sm:w-5 sm:h-5" />
               </button>
               <button
                 type="button"
                 onClick={goNext}
                 aria-label="Next marketing image"
-                className="hidden sm:flex absolute right-3 top-1/2 -translate-y-1/2 z-20 w-11 h-11 rounded-full bg-[#FAF7F2]/90 hover:bg-white text-[#1F1718] items-center justify-center shadow-sm active:scale-95 transition-all"
+                className="flex absolute right-2 sm:right-3 top-1/2 -translate-y-1/2 z-20 w-8 h-8 sm:w-11 sm:h-11 rounded-full bg-[#FAF7F2]/85 hover:bg-white text-[#1F1718] items-center justify-center shadow-sm active:scale-95 transition-all"
               >
-                <ChevronRight className="w-5 h-5" />
+                <ChevronRight className="w-4 h-4 sm:w-5 sm:h-5" />
               </button>
             </>
           )}
@@ -196,7 +220,7 @@ export const MarketingBannerSlider: React.FC = () => {
           {/* Slide Dot Indicators */}
           {slides.length > 1 && (
             <div
-              className="absolute bottom-3 left-1/2 -translate-x-1/2 z-20 flex items-center gap-2 px-3 py-1.5 rounded-full bg-[#1F1718]/55 backdrop-blur-xs"
+              className="absolute bottom-2.5 sm:bottom-3 left-1/2 -translate-x-1/2 z-20 flex items-center gap-2 px-3 py-1.5 rounded-full bg-[#1F1718]/55 backdrop-blur-xs"
               role="tablist"
               aria-label="Marketing slides"
             >

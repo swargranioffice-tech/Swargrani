@@ -1,19 +1,7 @@
 import { BlogPost, CategoryCardItem, Coupon, Product, Testimonial } from '../types/store';
+import { BUNDLED_IMAGES } from './bundledAssets';
 
-export const IMAGES = {
-  heroMaroonCape: '/src/assets/images/hero_indo_western_maroon_1794810295219.jpg',
-  stitchedBlush: '/src/assets/images/cat_stitched_suits_1794810295568.jpg',
-  unstitchedFlatlay: '/src/assets/images/cat_unstitched_suits_1794810295581.jpg',
-  designerIvoryJacket: '/src/assets/images/cat_designer_suits_1794810296531.jpg',
-  partyMaroonPeplum: '/src/assets/images/cat_party_wear_1794810296406.jpg',
-  festiveChampagneAnarkali: '/src/assets/images/cat_festive_collection_1794810297238.jpg',
-  casualIvoryCoord: '/src/assets/images/cat_casual_wear_1794810297891.jpg',
-  fabricZariDetail: '/src/assets/images/fabric_zari_detail_1794810298807.jpg',
-  shararaBlush: '/src/assets/images/product_sharara_blush_1794811155116.jpg',
-  straightIvory: '/src/assets/images/product_straight_ivory_1794811157803.jpg',
-  unstitchedGeorgette: '/src/assets/images/product_unstitched_georgette_1794811157304.jpg',
-  weddingIndoWestern: '/src/assets/images/product_wedding_indo_western_1794811157317.jpg',
-} as const;
+export const IMAGES = BUNDLED_IMAGES;
 
 export const CATEGORY_TAXONOMY = {
   'stitched-suits': {

@@ -1,3 +1,4 @@
+import { LEGACY_ASSET_MAP } from '../data/bundledAssets';
 import { CartItem, Product } from '../types/store';
 
 export const DEFAULT_WHOLESALE_MOQ = 4;
@@ -54,15 +55,38 @@ export function isSampleSeedProduct(product: Pick<Product, 'id' | 'images'>): bo
   return false;
 }
 
-export function isSafeMediaUrl(url?: string): boolean {
-  if (!url) return false;
+export function resolveMediaUrl(url?: string): string {
+  if (!url) return '';
   const trimmed = url.trim();
-  if (!trimmed) return false;
-  if (trimmed.startsWith('/uploads/')) return true;
-  if (trimmed.startsWith('data:image/')) return true;
+  if (!trimmed) return '';
+  if (LEGACY_ASSET_MAP[trimmed]) {
+    return LEGACY_ASSET_MAP[trimmed];
+  }
+  const cleanPath = trimmed.split('?')[0];
+  if (LEGACY_ASSET_MAP[cleanPath]) {
+    return LEGACY_ASSET_MAP[cleanPath];
+  }
+  if (cleanPath.includes('/assets/images/')) {
+    const filename = cleanPath.split('/').pop() || '';
+    if (filename && LEGACY_ASSET_MAP[filename]) {
+      return LEGACY_ASSET_MAP[filename];
+    }
+  }
+  return trimmed;
+}
+
+export function isSafeMediaUrl(url?: string): boolean {
+  const resolved = resolveMediaUrl(url);
+  if (!resolved) return false;
+  if (resolved.startsWith('/uploads/')) return true;
+  if (resolved.startsWith('/assets/')) return true;
+  if (resolved.startsWith('/src/assets/')) return true;
+  if (resolved.startsWith('/images/')) return true;
+  if (resolved.startsWith('data:image/')) return true;
+  if (resolved.startsWith('blob:')) return true;
   try {
-    const parsed = new URL(trimmed);
-    return parsed.protocol === 'https:';
+    const parsed = new URL(resolved);
+    return parsed.protocol === 'https:' || parsed.protocol === 'http:';
   } catch {
     return false;
   }

@@ -15,6 +15,7 @@ import {
 import { useStore } from '../../context/StoreContext';
 import { adminService } from '../../services/adminService';
 import { Product } from '../../types/store';
+import { ResilientImage } from '../ui/ResilientImage';
 
 interface StockDraftRow {
   stockQuantity: number;
@@ -554,9 +555,10 @@ export const AdminStockUpdatePanel: React.FC = () => {
                       <td className="py-3 px-4">
                         <div className="flex items-center gap-3 min-w-[200px]">
                           {p.images[0] ? (
-                            <img
+                            <ResilientImage
                               src={p.images[0]}
                               alt={p.name}
+                              fallbackTitle={p.sku}
                               className="w-10 h-12 rounded-lg object-cover border border-[#E5DACB] shrink-0"
                             />
                           ) : (

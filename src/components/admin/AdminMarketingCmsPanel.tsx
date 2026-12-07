@@ -139,18 +139,24 @@ export const AdminMarketingCmsPanel: React.FC<{
     });
   };
 
-  const handleMultiBannerUpload = async (files: FileList | null) => {
-    if (!files || files.length === 0) return;
+  const handleMultiBannerUpload = async (selectedFiles: File[]) => {
+    if (!selectedFiles || selectedFiles.length === 0) return;
     setUploadingBanners(true);
     let uploadedCount = 0;
+    const failedFiles: string[] = [];
     try {
       const startOrder =
         banners.length > 0 ? Math.max(...banners.map((b) => b.sortOrder || 0)) + 1 : 1;
-      for (let idx = 0; idx < files.length; idx++) {
-        const file = files[idx];
-        const uploadRes = await mediaUploadService.uploadRealMediaFile(file);
+      for (let idx = 0; idx < selectedFiles.length; idx++) {
+        const file = selectedFiles[idx];
+        const uploadRes = await mediaUploadService.uploadPersistentImage(file, {
+          maxWidth: 1600,
+          maxHeight: 900,
+          maxDataUrlChars: 240_000,
+        });
         if (!uploadRes.ok || !uploadRes.url) {
-          throw new Error(uploadRes.message || `Failed to upload ${file.name}`);
+          failedFiles.push(`${file.name} (${uploadRes.message || 'upload failed'})`);
+          continue;
         }
         const cleanTitle =
           file.name
@@ -158,9 +164,10 @@ export const AdminMarketingCmsPanel: React.FC<{
             .replace(/[_-]+/g, ' ')
             .trim()
             .slice(0, 120) || `Marketing Slide ${startOrder + idx}`;
-        const safeTitle = cleanTitle.length >= 2 ? cleanTitle : `Marketing Slide ${startOrder + idx}`;
+        const safeTitle =
+          cleanTitle.length >= 2 ? cleanTitle : `Marketing Slide ${startOrder + idx}`;
         const bannerItem: BannerItem = {
-          id: `bnr_${Date.now()}_${idx}`,
+          id: `bnr_${Date.now()}_${idx}_${Math.random().toString(36).slice(2, 6)}`,
           title: safeTitle,
           subtitle: '',
           ctaText: 'View',
@@ -168,21 +175,26 @@ export const AdminMarketingCmsPanel: React.FC<{
           destinationValue: '',
           imageUrl: uploadRes.url,
           placement: 'hero',
-          sortOrder: startOrder + idx,
+          sortOrder: Math.min(999, startOrder + idx),
           active: true,
         };
         await adminService.upsertBanner(bannerItem);
         uploadedCount += 1;
       }
-      await logAdminActivity({
-        action: 'Uploaded Marketing Banners',
-        module: 'Banners & CMS',
-        relatedLabel: `${uploadedCount} marketing image(s) added to auto-slider`,
-      });
-      showToast(
-        `${uploadedCount} marketing image${uploadedCount > 1 ? 's' : ''} uploaded and live in the auto-slider!`,
-        'success'
-      );
+      if (uploadedCount > 0) {
+        await logAdminActivity({
+          action: 'Uploaded Marketing Banners',
+          module: 'Banners & CMS',
+          relatedLabel: `${uploadedCount} marketing image(s) added to auto-slider`,
+        });
+        showToast(
+          `${uploadedCount} marketing image${uploadedCount > 1 ? 's' : ''} uploaded and live in the auto-slider!`,
+          'success'
+        );
+      }
+      if (failedFiles.length > 0) {
+        showToast(`Could not upload: ${failedFiles[0]}`, 'error');
+      }
     } catch (err) {
       showToast(
         err instanceof Error ? err.message : 'Failed to upload marketing image(s).',
@@ -197,12 +209,16 @@ export const AdminMarketingCmsPanel: React.FC<{
     if (!file || !editingBanner) return;
     setUploadingSingleBanner(true);
     try {
-      const uploadRes = await mediaUploadService.uploadRealMediaFile(file);
+      const uploadRes = await mediaUploadService.uploadPersistentImage(file, {
+        maxWidth: 1600,
+        maxHeight: 900,
+        maxDataUrlChars: 240_000,
+      });
       if (!uploadRes.ok || !uploadRes.url) {
         throw new Error(uploadRes.message || 'Failed to upload image.');
       }
-      setEditingBanner({ ...editingBanner, imageUrl: uploadRes.url });
-      showToast('Marketing banner image uploaded.', 'success');
+      setEditingBanner((prev) => (prev ? { ...prev, imageUrl: uploadRes.url! } : prev));
+      showToast('Marketing banner image ready. Click Save Banner to publish.', 'success');
     } catch (err) {
       showToast(
         err instanceof Error ? err.message : 'Failed to upload image.',
@@ -232,8 +248,8 @@ export const AdminMarketingCmsPanel: React.FC<{
       });
       showToast('Marketing banner saved to auto-slider.', 'success');
       setEditingBanner(null);
-    } catch {
-      showToast('Failed to save banner.', 'error');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Failed to save banner.', 'error');
     } finally {
       setSavingBanner(false);
     }
@@ -671,11 +687,12 @@ export const AdminMarketingCmsPanel: React.FC<{
               <input
                 type="file"
                 multiple
-                accept="image/jpeg,image/png,image/webp"
+                accept="image/*"
                 disabled={uploadingBanners}
                 onChange={(e) => {
-                  handleMultiBannerUpload(e.target.files);
+                  const files = Array.from(e.target.files || []);
                   e.target.value = '';
+                  void handleMultiBannerUpload(files);
                 }}
                 className="sr-only"
               />
@@ -1012,11 +1029,12 @@ export const AdminMarketingCmsPanel: React.FC<{
                     <span>{uploadingSingleBanner ? 'Uploading...' : 'Choose Image File'}</span>
                     <input
                       type="file"
-                      accept="image/jpeg,image/png,image/webp"
+                      accept="image/*"
                       disabled={uploadingSingleBanner}
                       onChange={(e) => {
-                        handleSingleBannerFileUpload(e.target.files?.[0]);
+                        const selected = e.target.files?.[0];
                         e.target.value = '';
+                        void handleSingleBannerFileUpload(selected);
                       }}
                       className="sr-only"
                     />
@@ -1032,14 +1050,14 @@ export const AdminMarketingCmsPanel: React.FC<{
                   onChange={(e) =>
                     setEditingBanner({ ...editingBanner, imageUrl: e.target.value })
                   }
-                  placeholder="/uploads/... or https://..."
+                  placeholder="Uploaded automatically or paste https://..."
                   className="w-full min-h-[38px] px-3 bg-white border border-[#E5DACB] rounded-md"
                 />
                 {editingBanner.imageUrl && (
                   <div className="h-28 rounded-md overflow-hidden border border-[#E5DACB] bg-[#F3EDE2]">
-                    <img
+                    <ResilientImage
                       src={editingBanner.imageUrl}
-                      alt="Banner preview"
+                      alt={editingBanner.title || 'Banner preview'}
                       className="w-full h-full object-cover"
                     />
                   </div>

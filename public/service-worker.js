@@ -1,5 +1,5 @@
 /* SWARGRANI.com Progressive Web App Service Worker */
-const SW_VERSION = 'swargrani-v1.2.0';
+const SW_VERSION = 'swargrani-v1.3.0';
 const STATIC_CACHE = `${SW_VERSION}-static`;
 const PAGES_CACHE = `${SW_VERSION}-pages`;
 
@@ -24,6 +24,7 @@ const SENSITIVE_OR_DYNAMIC_PREFIXES = [
   '/checkout',
   '/dashboard',
   '/api/',
+  '/uploads/',
   '/robots.txt',
   '/sitemap',
   '/llms.txt',

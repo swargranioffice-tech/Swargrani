@@ -112,21 +112,31 @@ export function clearSitemapCache(): void {
 export function resolveSiteOrigin(headers: Record<string, string | string[] | undefined>, protocol: string, host?: string): string {
   const envUrl = (process.env.APP_URL || '').trim();
   if (envUrl && envUrl !== 'MY_APP_URL' && /^https?:\/\//i.test(envUrl)) {
-    return envUrl.replace(/\/+$/, '');
+    try {
+      return new URL(envUrl).origin;
+    } catch {
+      // fall through to validated request headers
+    }
   }
   const forwardedProtoRaw = headers['x-forwarded-proto'];
   const forwardedProto = Array.isArray(forwardedProtoRaw)
     ? forwardedProtoRaw[0]
     : forwardedProtoRaw;
-  const proto = (forwardedProto || protocol || 'http').split(',')[0].trim();
+  const rawProto = (forwardedProto || protocol || 'https').split(',')[0].trim().toLowerCase();
+  const proto = rawProto === 'http' ? 'http' : 'https';
 
   const forwardedHostRaw = headers['x-forwarded-host'];
   const forwardedHost = Array.isArray(forwardedHostRaw)
     ? forwardedHostRaw[0]
     : forwardedHostRaw;
-  const resolvedHost = (forwardedHost || host || `localhost:${process.env.PORT || 3000}`).split(',')[0].trim();
+  const candidateHost = (forwardedHost || host || `localhost:${process.env.PORT || 3000}`)
+    .split(',')[0]
+    .trim();
+  const safeHost = /^[a-zA-Z0-9.-]+(?::\d{1,5})?$/.test(candidateHost)
+    ? candidateHost
+    : `localhost:${process.env.PORT || 3000}`;
 
-  return `${proto}://${resolvedHost}`.replace(/\/+$/, '');
+  return `${proto}://${safeHost}`;
 }
 
 export function isExcludedRoutePath(pathname: string): boolean {

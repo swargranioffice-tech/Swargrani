@@ -281,35 +281,49 @@ export const AdminProductsInventoryPanel: React.FC<{
   };
 
   const handleFilesUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    if (!editingProduct || !e.target.files?.length) return;
+    const selectedFiles = Array.from(e.target.files || []).slice(0, 8);
+    e.target.value = '';
+    if (!editingProduct || selectedFiles.length === 0) return;
     setUploadingImages(true);
     setFormError('');
     try {
-      const files = Array.from(e.target.files).slice(0, 6);
       const uploadedUrls: string[] = [];
-      for (const file of files) {
-        const res = await mediaUploadService.uploadRealMediaFile(file);
+      const failedNames: string[] = [];
+      for (const file of selectedFiles) {
+        const res = await mediaUploadService.uploadPersistentImage(file, {
+          maxWidth: 960,
+          maxHeight: 1280,
+          maxDataUrlChars: 95_000,
+        });
         if (res.ok && res.url) {
           uploadedUrls.push(res.url);
         } else {
-          const fallbackCompressed = await compressImageFile(file);
-          uploadedUrls.push(fallbackCompressed);
+          try {
+            const fallbackCompressed = await compressImageFile(file);
+            uploadedUrls.push(fallbackCompressed);
+          } catch {
+            failedNames.push(file.name);
+          }
         }
       }
-      setEditingProduct((prev) =>
-        prev
-          ? {
-              ...prev,
-              images: [...prev.images, ...uploadedUrls].slice(0, 8),
-            }
-          : prev
-      );
-      showToast(`Uploaded ${uploadedUrls.length} real product photo(s).`, 'success');
+      if (uploadedUrls.length > 0) {
+        setEditingProduct((prev) =>
+          prev
+            ? {
+                ...prev,
+                images: [...prev.images, ...uploadedUrls].slice(0, 8),
+              }
+            : prev
+        );
+        showToast(`Uploaded ${uploadedUrls.length} real product photo(s).`, 'success');
+      }
+      if (failedNames.length > 0) {
+        setFormError(`Could not process: ${failedNames.join(', ')}. Use JPG, PNG, or WebP.`);
+      }
     } catch {
       setFormError('Could not process one or more selected image files.');
     } finally {
       setUploadingImages(false);
-      e.target.value = '';
     }
   };
 
@@ -440,10 +454,13 @@ export const AdminProductsInventoryPanel: React.FC<{
       stockEndDate: safeStockEndDate,
       allowPreOrder: Boolean(p.allowPreOrder),
       preOrderNote: p.preOrderNote?.trim() ? p.preOrderNote.trim().slice(0, 160) : undefined,
-      colors: p.colors.map((c, idx) => ({
-        ...c,
-        image: c.image || (p.images.length > 0 ? p.images[idx % p.images.length] || p.images[0] : undefined),
-      })),
+      colors: p.colors.map((c, idx) => {
+        const fallbackImg = p.images.length > 0 ? p.images[idx % p.images.length] || p.images[0] : undefined;
+        // Never duplicate large data:image/ strings across colors to stay well under Firestore's 1MB doc limit
+        const existingImg = c.image && !c.image.startsWith('data:image/') ? c.image : undefined;
+        const candidateImg = existingImg || (fallbackImg && !fallbackImg.startsWith('data:image/') ? fallbackImg : undefined);
+        return candidateImg ? { name: c.name, hex: c.hex, image: candidateImg } : { name: c.name, hex: c.hex };
+      }),
     };
 
     setSaving(true);
@@ -1788,7 +1805,7 @@ export const AdminProductsInventoryPanel: React.FC<{
                     <input
                       type="file"
                       multiple
-                      accept="image/jpeg,image/png,image/webp"
+                      accept="image/*"
                       onChange={handleFilesUpload}
                       className="sr-only"
                     />

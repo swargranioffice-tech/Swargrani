@@ -650,18 +650,42 @@ export const adminService = {
   },
 
   async upsertBanner(banner: BannerItem): Promise<void> {
-    const id = banner.id || `bnr_${Date.now()}`;
+    const rawId = (banner.id || `bnr_${Date.now()}`).replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 128);
+    const id = rawId.length >= 2 ? rawId : `bnr_${Date.now()}`;
     const path = `banners/${id}`;
     try {
+      const rawTitle = String(banner.title ?? '').trim();
+      const safeTitle = (rawTitle.length >= 2 ? rawTitle : 'Marketing Slide').slice(0, 140);
+      const safeSubtitle = String(banner.subtitle ?? '').trim().slice(0, 260);
+      const safeCta = String(banner.ctaText ?? '').trim().slice(0, 60) || 'View';
+      const safeDestType: BannerItem['destinationType'] =
+        banner.destinationType === 'product' || banner.destinationType === 'contact'
+          ? banner.destinationType
+          : 'category';
+      const safeDestVal = String(banner.destinationValue ?? '').trim().slice(0, 140);
+      const safePlacement: BannerItem['placement'] =
+        banner.placement === 'promo_strip' ? 'promo_strip' : 'hero';
+      const safeSortOrder = Math.max(
+        0,
+        Math.min(999, Math.round(Number.isFinite(Number(banner.sortOrder)) ? Number(banner.sortOrder) : 0))
+      );
+      const safeImageUrl = String(banner.imageUrl ?? '').trim();
+      if (!safeImageUrl) {
+        throw new Error('Banner image is missing.');
+      }
+      if (safeImageUrl.length > 300000) {
+        throw new Error('Banner image is too large for storage. Please re-upload via Choose Image File.');
+      }
+
       const payload: Record<string, unknown> = {
-        title: banner.title.trim().slice(0, 140),
-        subtitle: banner.subtitle.trim().slice(0, 260),
-        ctaText: banner.ctaText.trim().slice(0, 60),
-        destinationType: banner.destinationType,
-        destinationValue: banner.destinationValue.trim().slice(0, 140),
-        imageUrl: banner.imageUrl.trim(),
-        placement: banner.placement,
-        sortOrder: Number(banner.sortOrder || 0),
+        title: safeTitle,
+        subtitle: safeSubtitle,
+        ctaText: safeCta,
+        destinationType: safeDestType,
+        destinationValue: safeDestVal,
+        imageUrl: safeImageUrl,
+        placement: safePlacement,
+        sortOrder: safeSortOrder,
         active: Boolean(banner.active),
         updatedAt: serverTimestamp(),
       };

@@ -89,11 +89,24 @@ function escapeHtml(text: string): string {
 function resolveCallbackUrl(req: Request): string {
   const envOrigin = (process.env.APP_URL || '').trim().replace(/\/+$/, '');
   if (envOrigin && /^https?:\/\//i.test(envOrigin)) {
-    return `${envOrigin}/api/zoho-billing/callback`;
+    try {
+      return `${new URL(envOrigin).origin}/api/zoho-billing/callback`;
+    } catch {
+      // fall through to validated request headers
+    }
   }
-  const proto = (req.header('x-forwarded-proto') || req.protocol || 'https').split(',')[0].trim();
-  const host = (req.header('x-forwarded-host') || req.get('host') || 'localhost:3000').split(',')[0].trim();
-  return `${proto}://${host}/api/zoho-billing/callback`;
+  const rawProto = (req.header('x-forwarded-proto') || req.protocol || 'https')
+    .split(',')[0]
+    .trim()
+    .toLowerCase();
+  const proto = rawProto === 'http' ? 'http' : 'https';
+  const candidateHost = (req.header('x-forwarded-host') || req.get('host') || 'localhost:3000')
+    .split(',')[0]
+    .trim();
+  const safeHost = /^[a-zA-Z0-9.-]+(?::\d{1,5})?$/.test(candidateHost)
+    ? candidateHost
+    : 'localhost:3000';
+  return `${proto}://${safeHost}/api/zoho-billing/callback`;
 }
 
 function getZohoEnvCredentials() {
@@ -392,6 +405,13 @@ export function registerZohoBillingRoutes(
         type: ok ? 'ZOHO_OAUTH_SUCCESS' : 'ZOHO_OAUTH_ERROR',
         message,
       }).replace(/</g, '\\u003c');
+      let targetOrigin = '';
+      try {
+        targetOrigin = new URL(resolveCallbackUrl(req)).origin;
+      } catch {
+        targetOrigin = 'https://swargrani.com';
+      }
+      const safeTargetOrigin = JSON.stringify(targetOrigin).replace(/</g, '\\u003c');
       res.setHeader('Content-Type', 'text/html; charset=utf-8');
       res.send(`<!doctype html>
 <html>
@@ -401,7 +421,7 @@ export function registerZohoBillingRoutes(
     <p style="font-size:14px;color:#554749;">${safeMsg}</p>
     <script>
       if (window.opener) {
-        window.opener.postMessage(${payload}, '*');
+        window.opener.postMessage(${payload}, ${safeTargetOrigin});
         setTimeout(function() { window.close(); }, 600);
       }
     </script>

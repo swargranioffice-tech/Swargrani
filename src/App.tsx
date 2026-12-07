@@ -33,6 +33,7 @@ import { QuickViewModal } from './components/overlays/QuickViewModal';
 import { AccountModal } from './components/overlays/AccountModal';
 import { PolicyModal } from './components/overlays/PolicyModal';
 import { ToastBanner } from './components/overlays/ToastBanner';
+import { ErrorBoundary } from './components/ui/ErrorBoundary';
 
 const StorefrontRouter: React.FC = () => {
   const { activeView, isStockUpdateMode } = useStore();
@@ -125,13 +126,15 @@ const StorefrontRouter: React.FC = () => {
 
 export default function App() {
   return (
-    <LanguageProvider>
-      <PWAProvider>
-        <StoreProvider>
-          <StorefrontRouter />
-          <PWAStatusOverlays />
-        </StoreProvider>
-      </PWAProvider>
-    </LanguageProvider>
+    <ErrorBoundary>
+      <LanguageProvider>
+        <PWAProvider>
+          <StoreProvider>
+            <StorefrontRouter />
+            <PWAStatusOverlays />
+          </StoreProvider>
+        </PWAProvider>
+      </LanguageProvider>
+    </ErrorBoundary>
   );
 }

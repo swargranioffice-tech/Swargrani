@@ -1,4 +1,14 @@
+import { auth } from '../lib/firebase';
 import { PaymentGatewayConfig } from '../types/store';
+
+async function buildAuthHeaders(explicitToken?: string): Promise<Record<string, string>> {
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  const token = explicitToken || (await auth.currentUser?.getIdToken().catch(() => undefined));
+  if (token) {
+    headers.Authorization = `Bearer ${token}`;
+  }
+  return headers;
+}
 
 export interface RazorpayOrderCreateResponse {
   ok: boolean;
@@ -83,9 +93,10 @@ export const paymentService = {
     idempotencyKey: string;
     notes?: Record<string, string>;
   }): Promise<RazorpayOrderCreateResponse> {
+    const headers = await buildAuthHeaders();
     const res = await fetch('/api/payments/razorpay/create-order', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers,
       body: JSON.stringify(payload),
     });
     return (await res.json()) as RazorpayOrderCreateResponse;
@@ -96,9 +107,10 @@ export const paymentService = {
     razorpay_payment_id: string;
     razorpay_signature: string;
   }): Promise<RazorpayVerifyResponse> {
+    const headers = await buildAuthHeaders();
     const res = await fetch('/api/payments/razorpay/verify', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers,
       body: JSON.stringify(payload),
     });
     return (await res.json()) as RazorpayVerifyResponse;
@@ -137,9 +149,10 @@ export const paymentService = {
     smsStatus: 'sent' | 'not_configured' | 'failed';
   }> {
     try {
+      const headers = await buildAuthHeaders();
       const res = await fetch('/api/notifications/dispatch', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers,
         body: JSON.stringify(payload),
       });
       if (!res.ok) {
@@ -170,8 +183,7 @@ export const paymentService = {
     discountInr?: number;
   }> {
     try {
-      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-      if (idToken) headers.Authorization = `Bearer ${idToken}`;
+      const headers = await buildAuthHeaders(idToken);
       const res = await fetch('/api/coupons/validate', {
         method: 'POST',
         headers,
