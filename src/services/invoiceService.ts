@@ -17,9 +17,12 @@ export function downloadInvoicePdf(order: Order, settings?: StoreSettings): void
   const storeGstin = (settings?.gstin || import.meta.env.VITE_STORE_GSTIN || '').trim();
   const storeState = (settings?.originState || import.meta.env.VITE_STORE_STATE || 'West Bengal').trim();
   const rawAddress = (settings?.businessAddress || '').trim();
+  const lowerAddr = rawAddress.toLowerCase();
   const storeAddress =
-    !rawAddress || rawAddress.toLowerCase() === 'new market, kolkata - 700087'
-      ? '2nd Floor, Globe Shopping Mall, Near Khadya Bhawan, Kolkata - 700087'
+    !rawAddress ||
+    lowerAddr === 'new market, kolkata - 700087' ||
+    lowerAddr === '2nd floor, globe shopping mall, near khadya bhawan, kolkata - 700087'
+      ? 'Globe Shopping Mall, 7E, Nellie Sen Gupta Sarani, Shop No. 142, 1st Floor, Kolkata - 700087'
       : rawAddress;
   const storeContact = `${settings?.supportEmail || 'order@swargrani.com'} · ${
     settings?.supportPhone || '+91 8479006624'
@@ -284,9 +287,12 @@ export function downloadPackingSlipPdf(order: Order, settings?: StoreSettings): 
 
   const brandName = (settings?.brandName || 'SWARGRANI').trim();
   const rawAddress = (settings?.businessAddress || '').trim();
+  const lowerAddr = rawAddress.toLowerCase();
   const storeAddress =
-    !rawAddress || rawAddress.toLowerCase() === 'new market, kolkata - 700087'
-      ? '2nd Floor, Globe Shopping Mall, Near Khadya Bhawan, Kolkata - 700087'
+    !rawAddress ||
+    lowerAddr === 'new market, kolkata - 700087' ||
+    lowerAddr === '2nd floor, globe shopping mall, near khadya bhawan, kolkata - 700087'
+      ? 'Globe Shopping Mall, 7E, Nellie Sen Gupta Sarani, Shop No. 142, 1st Floor, Kolkata - 700087'
       : rawAddress;
 
   doc.setDrawColor(90, 20, 36);

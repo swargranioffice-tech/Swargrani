@@ -55,7 +55,7 @@ export const DEFAULT_STORE_SETTINGS: StoreSettings = {
   faviconUrl: '',
   supportEmail: 'order@swargrani.com',
   supportPhone: '+91 8479006624',
-  businessAddress: '2nd Floor, Globe Shopping Mall, Near Khadya Bhawan, Kolkata - 700087',
+  businessAddress: 'Globe Shopping Mall, 7E, Nellie Sen Gupta Sarani, Shop No. 142, 1st Floor, Kolkata - 700087',
   instagramUrl: 'https://instagram.com/swargrani',
   facebookUrl: 'https://facebook.com/swargrani',
   whatsappNumber: '+91 8479006624',
@@ -88,7 +88,7 @@ export const DEFAULT_STORE_SETTINGS: StoreSettings = {
     order_confirmation: {
       enabled: true,
       subject: 'Order {{orderNumber}} Confirmed — SWARGRANI',
-      body: 'Thank you for your patronage. Your order {{orderNumber}} totaling {{total}} has been confirmed at our 2nd Floor, Globe Shopping Mall, Near Khadya Bhawan, Kolkata - 700087 showroom.',
+      body: 'Thank you for your patronage. Your order {{orderNumber}} totaling {{total}} has been confirmed at our Globe Shopping Mall, 7E, Nellie Sen Gupta Sarani, Shop No. 142, 1st Floor, Kolkata - 700087 showroom.',
     },
     order_shipped: {
       enabled: true,
@@ -722,8 +722,11 @@ export const adminService = {
         }
         const data = snap.data() as Partial<StoreSettings> & { updatedAt?: unknown };
         const rawAddr = typeof data.businessAddress === 'string' ? data.businessAddress.trim() : '';
+        const lowerAddr = rawAddr.toLowerCase();
         const normalizedBusinessAddress =
-          !rawAddr || rawAddr.toLowerCase() === 'new market, kolkata - 700087'
+          !rawAddr ||
+          lowerAddr === 'new market, kolkata - 700087' ||
+          lowerAddr === '2nd floor, globe shopping mall, near khadya bhawan, kolkata - 700087'
             ? DEFAULT_STORE_SETTINGS.businessAddress
             : rawAddr;
         onData({

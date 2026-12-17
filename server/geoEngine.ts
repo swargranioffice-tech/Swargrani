@@ -143,7 +143,7 @@ const DEFAULT_BRAND: LiveStoreBrand = {
   tagline: 'Elegance in Every Thread',
   supportEmail: 'order@swargrani.com',
   supportPhone: '+91 8479006624',
-  businessAddress: '2nd Floor, Globe Shopping Mall, Near Khadya Bhawan, Kolkata - 700087, West Bengal, India',
+  businessAddress: 'Globe Shopping Mall, 7E, Nellie Sen Gupta Sarani, Shop No. 142, 1st Floor, Kolkata - 700087, West Bengal, India',
   instagramUrl: 'https://instagram.com/swargrani',
   facebookUrl: 'https://facebook.com/swargrani',
   pinterestUrl: 'https://pinterest.com/swargrani',
@@ -155,7 +155,7 @@ const CORE_AEO_FAQS: Array<{ question: string; answer: string }> = [
   {
     question: 'What is SWARGRANI.com known for?',
     answer:
-      'SWARGRANI is an Indian luxury women’s fashion house based at 2nd Floor, Globe Shopping Mall, Near Khadya Bhawan, Kolkata - 700087, specializing in ready-to-wear stitched suits, heirloom unstitched Banarasi and Chanderi dress materials, and contemporary Indo-Western fusion ensembles crafted with authentic zardozi, gota patti, and handloom artistry.',
+      'SWARGRANI is an Indian luxury women’s fashion house based at Globe Shopping Mall, 7E, Nellie Sen Gupta Sarani, Shop No. 142, 1st Floor, Kolkata - 700087, specializing in ready-to-wear stitched suits, heirloom unstitched Banarasi and Chanderi dress materials, and contemporary Indo-Western fusion ensembles crafted with authentic zardozi, gota patti, and handloom artistry.',
   },
   {
     question: 'Does SWARGRANI offer both stitched suits and unstitched dress materials?',
@@ -299,7 +299,10 @@ async function fetchPublicBrandSettings(config: FirestoreConfigLike): Promise<Li
       supportPhone: String(d.supportPhone || DEFAULT_BRAND.supportPhone),
       businessAddress: (() => {
         const raw = String(d.businessAddress || '').trim();
-        return !raw || raw.toLowerCase() === 'new market, kolkata - 700087'
+        const lower = raw.toLowerCase();
+        return !raw ||
+          lower === 'new market, kolkata - 700087' ||
+          lower === '2nd floor, globe shopping mall, near khadya bhawan, kolkata - 700087'
           ? DEFAULT_BRAND.businessAddress
           : raw;
       })(),
@@ -606,7 +609,7 @@ export async function generateDynamicGeoBundle(
     },
     address: {
       '@type': 'PostalAddress',
-      streetAddress: '2nd Floor, Globe Shopping Mall, Near Khadya Bhawan',
+      streetAddress: 'Globe Shopping Mall, 7E, Nellie Sen Gupta Sarani, Shop No. 142, 1st Floor',
       addressLocality: 'Kolkata',
       addressRegion: 'West Bengal',
       postalCode: '700087',

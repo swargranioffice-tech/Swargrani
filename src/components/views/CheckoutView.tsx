@@ -553,7 +553,7 @@ export const CheckoutView: React.FC = () => {
               stage: 'Order Placed',
               note: 'Cash on Delivery order confirmed. Payment pending collection upon delivery.',
               timestampMs: nowMs,
-              location: storeSettings.businessAddress || '2nd Floor, Globe Shopping Mall, Near Khadya Bhawan, Kolkata - 700087',
+              location: storeSettings.businessAddress || 'Globe Shopping Mall, 7E, Nellie Sen Gupta Sarani, Shop No. 142, 1st Floor, Kolkata - 700087',
             },
           ],
           activityLog: [
