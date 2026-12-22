@@ -25,6 +25,7 @@ import { useStore } from '../../context/StoreContext';
 import { adminService } from '../../services/adminService';
 import { firestoreService } from '../../services/firestoreService';
 import { downloadInvoicePdf } from '../../services/invoiceService';
+import { mediaUploadService } from '../../services/mediaUploadService';
 import { DashboardTab, Order, OrderStage } from '../../types/store';
 import { AddressManager } from '../common/AddressManager';
 import { ResilientImage } from '../ui/ResilientImage';
@@ -40,33 +41,6 @@ const TRACKING_STAGES: OrderStage[] = [
 ];
 
 const RETURN_WINDOW_DAYS = 7;
-
-async function compressReturnPhoto(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => {
-      const img = new Image();
-      img.onload = () => {
-        const maxWidth = 480;
-        const scale = img.width > maxWidth ? maxWidth / img.width : 1;
-        const canvas = document.createElement('canvas');
-        canvas.width = Math.round(img.width * scale);
-        canvas.height = Math.round(img.height * scale);
-        const ctx = canvas.getContext('2d');
-        if (!ctx) {
-          reject(new Error('Canvas unavailable'));
-          return;
-        }
-        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-        resolve(canvas.toDataURL('image/jpeg', 0.72));
-      };
-      img.onerror = () => reject(new Error('Invalid image file'));
-      img.src = String(reader.result);
-    };
-    reader.onerror = () => reject(new Error('File read failed'));
-    reader.readAsDataURL(file);
-  });
-}
 
 interface CustomerDashboardViewProps {
   initialTab?: DashboardTab;
@@ -130,6 +104,7 @@ export const CustomerDashboardView: React.FC<CustomerDashboardViewProps> = ({
   const [returnReason, setReturnReason] = useState('Size fit mismatch');
   const [returnComments, setReturnComments] = useState('');
   const [returnPhotos, setReturnPhotos] = useState<string[]>([]);
+  const [uploadingReturnPhotos, setUploadingReturnPhotos] = useState(false);
   const [returnSubmitting, setReturnSubmitting] = useState(false);
 
   const selectedTrackOrder = useMemo(() => {
@@ -260,18 +235,42 @@ export const CustomerDashboardView: React.FC<CustomerDashboardViewProps> = ({
   };
 
   const handleUploadReturnPhoto = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    if (!e.target.files?.length) return;
+    const rawFiles = Array.from(e.target.files || []);
+    e.target.value = '';
+    if (!rawFiles.length) return;
+    const remaining = Math.max(0, 4 - returnPhotos.length);
+    if (remaining === 0) {
+      showToast('Maximum 4 return photos allowed.', 'info');
+      return;
+    }
+    const files = rawFiles.slice(0, remaining);
+    setUploadingReturnPhotos(true);
     try {
-      const files = Array.from(e.target.files).slice(0, 4 - returnPhotos.length);
       const next: string[] = [];
+      let firstError = '';
       for (const f of files) {
-        next.push(await compressReturnPhoto(f));
+        const res = await mediaUploadService.uploadPersistentImage(f, {
+          maxWidth: 720,
+          maxHeight: 720,
+          maxDataUrlChars: 95_000,
+        });
+        if (res.ok && res.url) {
+          next.push(res.url);
+        } else if (!firstError) {
+          firstError = res.message || `Could not process "${f.name}".`;
+        }
       }
-      setReturnPhotos((prev) => [...prev, ...next].slice(0, 4));
+      if (next.length > 0) {
+        setReturnPhotos((prev) => [...prev, ...next].slice(0, 4));
+        showToast(`Attached ${next.length} photo(s).`, 'success');
+      }
+      if (firstError) {
+        showToast(firstError, 'error');
+      }
     } catch {
       showToast('Could not read one of the selected photos.', 'error');
     } finally {
-      e.target.value = '';
+      setUploadingReturnPhotos(false);
     }
   };
 
@@ -1073,13 +1072,30 @@ export const CustomerDashboardView: React.FC<CustomerDashboardViewProps> = ({
                           <label className="font-semibold text-[#1F1718]">
                             Upload Product Photos ({returnPhotos.length}/4)
                           </label>
-                          <label className="mt-1 flex items-center justify-center gap-2 min-h-[40px] px-3 bg-[#F3EDE2] border border-dashed border-[#C8A464] rounded-md cursor-pointer font-semibold text-[#5A1424]">
-                            <ImagePlus className="w-4 h-4" />
-                            <span>Attach Tag &amp; Outfit Photo</span>
+                          <label
+                            className={`mt-1 flex items-center justify-center gap-2 min-h-[40px] px-3 bg-[#F3EDE2] border border-dashed border-[#C8A464] rounded-md font-semibold text-[#5A1424] ${
+                              uploadingReturnPhotos || returnPhotos.length >= 4
+                                ? 'opacity-60 cursor-not-allowed'
+                                : 'cursor-pointer'
+                            }`}
+                          >
+                            {uploadingReturnPhotos ? (
+                              <Loader2 className="w-4 h-4 animate-spin" />
+                            ) : (
+                              <ImagePlus className="w-4 h-4" />
+                            )}
+                            <span>
+                              {uploadingReturnPhotos
+                                ? 'Optimizing...'
+                                : returnPhotos.length >= 4
+                                  ? 'Max 4 Photos Attached'
+                                  : 'Attach Tag & Outfit Photo'}
+                            </span>
                             <input
                               type="file"
                               accept="image/*"
                               multiple
+                              disabled={uploadingReturnPhotos || returnPhotos.length >= 4}
                               onChange={handleUploadReturnPhoto}
                               className="sr-only"
                             />

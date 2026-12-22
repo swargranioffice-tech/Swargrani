@@ -102,6 +102,16 @@ export const ProductDetailView: React.FC<ProductDetailViewProps> = ({ slug }) =>
     recordProductView(product.id);
   }, [product?.id]);
 
+  useEffect(() => {
+    if (!product) return;
+    setSelectedColor((prev) => {
+      const matched = product.colors.find((c) => c.name === prev.name);
+      return matched || product.colors[0] || { name: 'Assorted Set', hex: '#5A1424' };
+    });
+    setSelectedSize((prev) => (product.sizes.includes(prev) ? prev : product.sizes[0] || 'Full Set'));
+    setActiveImageIdx((prev) => (prev >= Math.max(1, product.images.length) ? 0 : prev));
+  }, [product?.colors, product?.sizes, product?.images]);
+
   if (!product) {
     return (
       <section className="py-16 bg-[#FAF7F2] text-center">

@@ -82,7 +82,7 @@ export function isSafeMediaUrl(url?: string): boolean {
   if (resolved.startsWith('/assets/')) return true;
   if (resolved.startsWith('/src/assets/')) return true;
   if (resolved.startsWith('/images/')) return true;
-  if (resolved.startsWith('data:image/')) return true;
+  if (/^data:image\/(jpeg|jpg|png|webp|gif|avif|bmp);base64,/i.test(resolved)) return true;
   if (resolved.startsWith('blob:')) return true;
   try {
     const parsed = new URL(resolved);

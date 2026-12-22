@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Calendar, Clock, Eye, Film, Heart, ImageOff, ShoppingBag, Star } from 'lucide-react';
 import { useLanguage } from '../../context/LanguageContext';
 import { useStore } from '../../context/StoreContext';
@@ -29,6 +29,13 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, compact = fal
   };
   const [selectedColor, setSelectedColor] = useState<ProductColor>(defaultColor);
   const [isHovered, setIsHovered] = useState(false);
+
+  useEffect(() => {
+    setSelectedColor((prev) => {
+      const matched = product.colors.find((c) => c.name === prev.name);
+      return matched || product.colors[0] || { name: 'Assorted Set', hex: '#5A1424' };
+    });
+  }, [product.id, product.colors]);
 
   const wishlisted = isWishlisted(product.id);
   const safeColorImage = isSafeMediaUrl(selectedColor?.image) ? selectedColor?.image : undefined;

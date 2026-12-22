@@ -40,38 +40,19 @@ import {
   ProductType,
   StockHistoryEntry,
 } from '../../types/store';
-import { formatShortDate, isSampleSeedProduct, isValidIsoDate } from '../../utils/wholesale';
+import {
+  formatShortDate,
+  isSafeMediaUrl,
+  isSampleSeedProduct,
+  isValidIsoDate,
+} from '../../utils/wholesale';
 import { ResilientImage } from '../ui/ResilientImage';
 
 const STITCHED_SIZE_PRESETS = ['XS', 'S', 'M', 'L', 'XL', 'XXL'];
 const PAGE_SIZE = 12;
-
-async function compressImageFile(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => {
-      const img = new Image();
-      img.onload = () => {
-        const maxWidth = 640;
-        const scale = img.width > maxWidth ? maxWidth / img.width : 1;
-        const canvas = document.createElement('canvas');
-        canvas.width = Math.round(img.width * scale);
-        canvas.height = Math.round(img.height * scale);
-        const ctx = canvas.getContext('2d');
-        if (!ctx) {
-          reject(new Error('Canvas context unavailable'));
-          return;
-        }
-        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-        resolve(canvas.toDataURL('image/jpeg', 0.78));
-      };
-      img.onerror = () => reject(new Error('Invalid image file'));
-      img.src = String(reader.result);
-    };
-    reader.onerror = () => reject(new Error('Unable to read image file'));
-    reader.readAsDataURL(file);
-  });
-}
+const MAX_PRODUCT_IMAGES = 8;
+const MAX_TOTAL_PRODUCT_IMAGES_CHARS = 740_000;
+const MAX_SINGLE_PRODUCT_IMAGE_CHARS = 95_000;
 
 function createBlankProduct(): Product {
   const randomCode = Math.floor(200 + Math.random() * 799);
@@ -266,10 +247,12 @@ export const AdminProductsInventoryPanel: React.FC<{
   const handleDuplicateProduct = (product: Product) => {
     const clone = JSON.parse(JSON.stringify(product)) as Product;
     const copySuffix = Math.floor(100 + Math.random() * 899);
+    const baseSku = (product.sku || 'SWG-WHL').replace(/[^A-Za-z0-9-]/g, '-').slice(0, 30);
+    const baseSlug = (product.slug || product.id).replace(/[^a-z0-9-]/gi, '-').toLowerCase().slice(0, 128);
     clone.id = `swg-${Date.now()}`;
-    clone.sku = `${product.sku}-COPY-${copySuffix}`.slice(0, 32);
-    clone.slug = `${product.slug}-copy-${copySuffix}`;
-    clone.name = `${product.name} (Copy)`;
+    clone.sku = `${baseSku}-COPY-${copySuffix}`.slice(0, 40);
+    clone.slug = `${baseSlug}-copy-${copySuffix}`.slice(0, 140);
+    clone.name = `${product.name} (Copy)`.slice(0, 140);
     clone.salesCount = 0;
     clone.soldQuantity = 0;
     clone.reservedQuantity = 0;
@@ -281,44 +264,75 @@ export const AdminProductsInventoryPanel: React.FC<{
   };
 
   const handleFilesUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const selectedFiles = Array.from(e.target.files || []).slice(0, 8);
+    const rawFiles = Array.from(e.target.files || []);
     e.target.value = '';
-    if (!editingProduct || selectedFiles.length === 0) return;
+    if (!editingProduct || rawFiles.length === 0) return;
+
+    const existingImages = editingProduct.images.filter((img) => Boolean(img && img.trim()));
+    const remainingSlots = Math.max(0, MAX_PRODUCT_IMAGES - existingImages.length);
+    if (remainingSlots === 0) {
+      setFormError(`Maximum ${MAX_PRODUCT_IMAGES} product photos reached. Remove one to upload another.`);
+      return;
+    }
+
+    const existingChars = existingImages.reduce((sum, img) => sum + img.length, 0);
+    let remainingBudget = MAX_TOTAL_PRODUCT_IMAGES_CHARS - existingChars;
+    if (remainingBudget < 35_000) {
+      setFormError('Storage limit for this product’s photos is full. Remove a photo before uploading more.');
+      return;
+    }
+
+    const selectedFiles = rawFiles.slice(0, remainingSlots);
+    const skippedForSlotLimit = rawFiles.length - selectedFiles.length;
+
     setUploadingImages(true);
     setFormError('');
     try {
       const uploadedUrls: string[] = [];
-      const failedNames: string[] = [];
-      for (const file of selectedFiles) {
+      const failureMessages: string[] = [];
+
+      for (let idx = 0; idx < selectedFiles.length; idx++) {
+        const file = selectedFiles[idx];
+        const filesLeft = selectedFiles.length - idx;
+        const perImageBudget = Math.max(
+          30_000,
+          Math.min(MAX_SINGLE_PRODUCT_IMAGE_CHARS, Math.floor(remainingBudget / filesLeft))
+        );
+        if (remainingBudget < 28_000) {
+          failureMessages.push(`${file.name}: product photo storage limit reached`);
+          continue;
+        }
         const res = await mediaUploadService.uploadPersistentImage(file, {
-          maxWidth: 960,
-          maxHeight: 1280,
-          maxDataUrlChars: 95_000,
+          maxWidth: 900,
+          maxHeight: 1200,
+          maxDataUrlChars: perImageBudget,
         });
         if (res.ok && res.url) {
           uploadedUrls.push(res.url);
+          remainingBudget -= res.url.length;
         } else {
-          try {
-            const fallbackCompressed = await compressImageFile(file);
-            uploadedUrls.push(fallbackCompressed);
-          } catch {
-            failedNames.push(file.name);
-          }
+          failureMessages.push(res.message || `Could not process "${file.name}".`);
         }
       }
+
       if (uploadedUrls.length > 0) {
         setEditingProduct((prev) =>
           prev
             ? {
                 ...prev,
-                images: [...prev.images, ...uploadedUrls].slice(0, 8),
+                images: [...prev.images, ...uploadedUrls].slice(0, MAX_PRODUCT_IMAGES),
               }
             : prev
         );
-        showToast(`Uploaded ${uploadedUrls.length} real product photo(s).`, 'success');
+        showToast(
+          `Uploaded ${uploadedUrls.length} product photo${uploadedUrls.length > 1 ? 's' : ''}${
+            skippedForSlotLimit > 0 ? ` (${skippedForSlotLimit} skipped — max ${MAX_PRODUCT_IMAGES} photos)` : ''
+          }.`,
+          'success'
+        );
       }
-      if (failedNames.length > 0) {
-        setFormError(`Could not process: ${failedNames.join(', ')}. Use JPG, PNG, or WebP.`);
+      if (failureMessages.length > 0) {
+        setFormError(failureMessages.slice(0, 2).join(' '));
       }
     } catch {
       setFormError('Could not process one or more selected image files.');
@@ -382,40 +396,95 @@ export const AdminProductsInventoryPanel: React.FC<{
     if (!editingProduct) return;
 
     const p = editingProduct;
-    if (!p.name.trim() || p.name.trim().length < 3) {
-      setFormError('Product name must be at least 3 characters.');
+    const trimmedName = p.name.trim();
+    const trimmedSku = p.sku.trim().toUpperCase();
+    const trimmedSubtitle = p.subtitle.trim();
+    const trimmedDescription = p.description.trim();
+    const trimmedFabric = p.fabric.trim();
+    const trimmedOccasion = p.occasion.trim();
+    const trimmedWorkType = p.workType.trim();
+    const trimmedVideo = p.videoUrl?.trim() || '';
+
+    if (trimmedName.length < 3 || trimmedName.length > 140) {
+      setFormError('Product name must be between 3 and 140 characters.');
       return;
     }
-    if (!/^[A-Za-z0-9-]+$/.test(p.sku.trim())) {
-      setFormError('SKU must contain only letters, numbers, and hyphens (e.g. SWG-WHL-201).');
+    if (!/^[A-Za-z0-9-]+$/.test(trimmedSku) || trimmedSku.length < 3 || trimmedSku.length > 40) {
+      setFormError('SKU must be 3–40 characters using only letters, numbers, and hyphens (e.g. SWG-WHL-201).');
       return;
     }
-    if (!p.subtitle.trim() || p.description.trim().length < 10) {
-      setFormError('Please provide a subtitle and description (at least 10 characters).');
+    if (trimmedSubtitle.length < 3 || trimmedSubtitle.length > 200) {
+      setFormError('Subtitle must be between 3 and 200 characters.');
       return;
     }
-    if (p.price <= 0 || p.discountPrice <= 0 || p.discountPrice > p.price) {
+    if (trimmedDescription.length < 10 || trimmedDescription.length > 2500) {
+      setFormError('Description must be between 10 and 2500 characters.');
+      return;
+    }
+    if (trimmedFabric.length < 2 || trimmedOccasion.length < 2 || trimmedWorkType.length < 2) {
+      setFormError('Fabric, Occasion, and Work Type must each be at least 2 characters.');
+      return;
+    }
+    if (
+      !Number.isFinite(p.price) ||
+      !Number.isFinite(p.discountPrice) ||
+      p.price <= 0 ||
+      p.price > 1_000_000 ||
+      p.discountPrice <= 0 ||
+      p.discountPrice > p.price
+    ) {
       setFormError('Wholesale rate must be greater than ₹0 and less than or equal to Retail MRP.');
       return;
     }
-    if (p.images.length === 0 && !p.videoUrl?.trim()) {
-      setFormError('Please upload at least 1 real product photo or 1 real product video.');
-      return;
-    }
-    const safeMoq = Math.max(2, Math.round(Number(p.minOrderQty || 4)));
-    const safePack = Math.max(2, Math.round(Number(p.packSize || safeMoq)));
-    if (p.sizes.length === 0 || p.colors.length === 0) {
-      setFormError('Please select at least 1 size/yardage option and 1 colour.');
+
+    const safeImages = p.images
+      .map((img) => img.trim())
+      .filter((img) => isSafeMediaUrl(img))
+      .slice(0, MAX_PRODUCT_IMAGES);
+    const totalImageChars = safeImages.reduce((sum, img) => sum + img.length, 0);
+    if (totalImageChars > 820_000) {
+      setFormError('Combined photo size is too large to save in one product. Remove a photo or re-upload smaller JPG/WebP files.');
       return;
     }
 
-    const discountPercent = Math.max(0, Math.round(((p.price - p.discountPrice) / p.price) * 100));
-    const cleanSlug =
+    if (trimmedVideo && (!isSafeMediaUrl(trimmedVideo) || trimmedVideo.length < 5 || trimmedVideo.length > 500)) {
+      setFormError('Video URL must be a valid link between 5 and 500 characters.');
+      return;
+    }
+
+    if (safeImages.length === 0 && !trimmedVideo) {
+      setFormError('Please upload at least 1 real product photo or 1 real product video.');
+      return;
+    }
+
+    const safeColors = p.colors
+      .map((c) => ({ ...c, name: c.name.trim().slice(0, 64) }))
+      .filter((c) => c.name.length >= 2)
+      .slice(0, 6);
+    const safeSizes = p.sizes.map((s) => s.trim()).filter(Boolean).slice(0, 8);
+    if (safeSizes.length === 0 || safeColors.length === 0) {
+      setFormError('Please select at least 1 size/yardage option and 1 colour (name 2+ characters).');
+      return;
+    }
+
+    const safeMoq = Math.max(2, Math.min(1000, Math.round(Number(p.minOrderQty || 4))));
+    const safePack = Math.max(2, Math.min(200, Math.round(Number(p.packSize || safeMoq))));
+    const discountPercent = Math.max(
+      0,
+      Math.min(95, Math.round(((p.price - p.discountPrice) / p.price) * 100))
+    );
+    const generatedSlug = (
       p.slug.trim() ||
-      p.name
+      trimmedName
         .toLowerCase()
         .replace(/[^a-z0-9]+/g, '-')
-        .replace(/^-+|-+$/g, '');
+        .replace(/^-+|-+$/g, '')
+    )
+      .toLowerCase()
+      .replace(/[^a-z0-9-]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 140);
+    const cleanSlug = generatedSlug.length >= 3 ? generatedSlug : p.id.toLowerCase().slice(0, 140);
 
     const categoryLabelMap: Record<Product['category'], string> = {
       'stitched-suits': 'Stitched Suits',
@@ -436,16 +505,25 @@ export const AdminProductsInventoryPanel: React.FC<{
 
     const payload: Product = {
       ...p,
-      sku: p.sku.trim().toUpperCase(),
+      sku: trimmedSku,
       slug: cleanSlug,
-      name: p.name.trim(),
-      subtitle: p.subtitle.trim(),
+      name: trimmedName,
+      subtitle: trimmedSubtitle,
+      description: trimmedDescription,
+      fabric: trimmedFabric,
+      occasion: trimmedOccasion,
+      workType: trimmedWorkType,
+      images: safeImages,
       categoryLabel: categoryLabelMap[p.category],
       discountPercent,
       minOrderQty: safeMoq,
       packSize: safePack,
-      videoUrl: p.videoUrl?.trim() || undefined,
-      costPrice: typeof p.costPrice === 'number' && p.costPrice > 0 ? p.costPrice : undefined,
+      sizes: safeSizes,
+      videoUrl: trimmedVideo || undefined,
+      costPrice:
+        typeof p.costPrice === 'number' && Number.isFinite(p.costPrice) && p.costPrice > 0
+          ? p.costPrice
+          : undefined,
       scheduledPublishAtMs:
         typeof p.scheduledPublishAtMs === 'number' && p.scheduledPublishAtMs > 0
           ? p.scheduledPublishAtMs
@@ -454,8 +532,8 @@ export const AdminProductsInventoryPanel: React.FC<{
       stockEndDate: safeStockEndDate,
       allowPreOrder: Boolean(p.allowPreOrder),
       preOrderNote: p.preOrderNote?.trim() ? p.preOrderNote.trim().slice(0, 160) : undefined,
-      colors: p.colors.map((c, idx) => {
-        const fallbackImg = p.images.length > 0 ? p.images[idx % p.images.length] || p.images[0] : undefined;
+      colors: safeColors.map((c, idx) => {
+        const fallbackImg = safeImages.length > 0 ? safeImages[idx % safeImages.length] || safeImages[0] : undefined;
         // Never duplicate large data:image/ strings across colors to stay well under Firestore's 1MB doc limit
         const existingImg = c.image && !c.image.startsWith('data:image/') ? c.image : undefined;
         const candidateImg = existingImg || (fallbackImg && !fallbackImg.startsWith('data:image/') ? fallbackImg : undefined);
@@ -1789,23 +1867,36 @@ export const AdminProductsInventoryPanel: React.FC<{
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <label className="font-semibold text-[#1F1718]">
-                      Real Product Photos ({editingProduct.images.length}/8)
+                      Real Product Photos ({editingProduct.images.length}/{MAX_PRODUCT_IMAGES})
                     </label>
                     <p className="text-[11px] text-[#6B5D5F]">
-                      Upload real showroom photos (JPG, PNG, WebP up to 10MB each).
+                      Upload real showroom photos (JPG, PNG, WebP up to 20MB each — auto-optimized for fast loading).
                     </p>
                   </div>
-                  <label className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md bg-[#5A1424] text-[#FAF7F2] font-semibold cursor-pointer">
+                  <label
+                    className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md bg-[#5A1424] text-[#FAF7F2] font-semibold transition-opacity ${
+                      uploadingImages || editingProduct.images.length >= MAX_PRODUCT_IMAGES
+                        ? 'opacity-60 cursor-not-allowed'
+                        : 'cursor-pointer hover:bg-[#440D19]'
+                    }`}
+                  >
                     {uploadingImages ? (
                       <Loader2 className="w-3.5 h-3.5 animate-spin" />
                     ) : (
                       <ImagePlus className="w-3.5 h-3.5" />
                     )}
-                    <span>{uploadingImages ? 'Uploading...' : 'Upload Real Photos'}</span>
+                    <span>
+                      {uploadingImages
+                        ? 'Optimizing...'
+                        : editingProduct.images.length >= MAX_PRODUCT_IMAGES
+                          ? 'Max 8 Photos'
+                          : 'Upload Real Photos'}
+                    </span>
                     <input
                       type="file"
                       multiple
-                      accept="image/*"
+                      accept="image/jpeg,image/png,image/webp,image/gif,image/avif,image/*"
+                      disabled={uploadingImages || editingProduct.images.length >= MAX_PRODUCT_IMAGES}
                       onChange={handleFilesUpload}
                       className="sr-only"
                     />
@@ -1816,14 +1907,39 @@ export const AdminProductsInventoryPanel: React.FC<{
                   <div className="flex flex-wrap gap-3">
                     {editingProduct.images.map((imgUrl, idx) => (
                       <div
-                        key={`${imgUrl}-${idx}`}
-                        className="relative w-20 h-24 rounded-md overflow-hidden border border-[#C8A464]/50 bg-white"
+                        key={`img-${idx}-${imgUrl.length}-${imgUrl.slice(-16)}`}
+                        className={`relative w-20 h-24 rounded-md overflow-hidden border bg-white ${
+                          idx === 0 ? 'border-[#5A1424] ring-1 ring-[#5A1424]/40' : 'border-[#C8A464]/50'
+                        }`}
                       >
                         <ResilientImage
                           src={imgUrl}
                           alt={`Product preview ${idx + 1}`}
                           className="w-full h-full object-cover"
                         />
+                        {idx === 0 ? (
+                          <span className="absolute bottom-0 inset-x-0 bg-[#5A1424]/90 text-[#FAF7F2] text-[9px] font-semibold text-center py-0.5 uppercase tracking-wider">
+                            Cover
+                          </span>
+                        ) : (
+                          <button
+                            type="button"
+                            title="Make cover photo"
+                            onClick={() =>
+                              setEditingProduct((prev) => {
+                                if (!prev) return prev;
+                                const next = [...prev.images];
+                                const [chosen] = next.splice(idx, 1);
+                                if (chosen) next.unshift(chosen);
+                                return { ...prev, images: next };
+                              })
+                            }
+                            className="absolute bottom-0 inset-x-0 bg-[#1F1718]/75 hover:bg-[#5A1424] text-[#FAF7F2] text-[9px] font-semibold py-0.5 flex items-center justify-center gap-0.5 transition-colors"
+                          >
+                            <Star className="w-2.5 h-2.5" />
+                            <span>Cover</span>
+                          </button>
+                        )}
                         <button
                           type="button"
                           aria-label="Remove image"
@@ -1857,10 +1973,28 @@ export const AdminProductsInventoryPanel: React.FC<{
                   <button
                     type="button"
                     onClick={() => {
-                      if (!newImageUrl.trim()) return;
+                      const trimmed = newImageUrl.trim();
+                      if (!trimmed) return;
+                      if (editingProduct.images.length >= MAX_PRODUCT_IMAGES) {
+                        setFormError(`Maximum ${MAX_PRODUCT_IMAGES} product photos allowed.`);
+                        return;
+                      }
+                      if (!isSafeMediaUrl(trimmed)) {
+                        setFormError('Please paste a valid https:// image URL or upload a photo file above.');
+                        return;
+                      }
+                      if (trimmed.startsWith('data:image/') && trimmed.length > 180_000) {
+                        setFormError('That pasted image data is too large. Please use Upload Real Photos instead.');
+                        return;
+                      }
+                      if (editingProduct.images.includes(trimmed)) {
+                        setFormError('That image is already added to this product.');
+                        return;
+                      }
+                      setFormError('');
                       setEditingProduct({
                         ...editingProduct,
-                        images: [...editingProduct.images, newImageUrl.trim()].slice(0, 8),
+                        images: [...editingProduct.images, trimmed].slice(0, MAX_PRODUCT_IMAGES),
                       });
                       setNewImageUrl('');
                     }}
@@ -1882,7 +2016,13 @@ export const AdminProductsInventoryPanel: React.FC<{
                         Upload a real garment video (up to 50MB) or paste a direct MP4/WebM link.
                       </p>
                     </div>
-                    <label className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md border border-[#5A1424] bg-white hover:bg-[#5A1424] text-[#5A1424] hover:text-[#FAF7F2] font-semibold cursor-pointer transition-colors">
+                    <label
+                      className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md border border-[#5A1424] bg-white text-[#5A1424] font-semibold transition-colors ${
+                        uploadingVideo
+                          ? 'opacity-60 cursor-not-allowed'
+                          : 'hover:bg-[#5A1424] hover:text-[#FAF7F2] cursor-pointer'
+                      }`}
+                    >
                       {uploadingVideo ? (
                         <Loader2 className="w-3.5 h-3.5 animate-spin" />
                       ) : (
@@ -1892,6 +2032,7 @@ export const AdminProductsInventoryPanel: React.FC<{
                       <input
                         type="file"
                         accept="video/mp4,video/webm,video/quicktime"
+                        disabled={uploadingVideo}
                         onChange={handleVideoFileUpload}
                         className="sr-only"
                       />
@@ -2011,15 +2152,31 @@ export const AdminProductsInventoryPanel: React.FC<{
                     <button
                       type="button"
                       onClick={() => {
-                        if (!newColorName.trim()) return;
+                        const cleanName = newColorName.trim().slice(0, 64);
+                        if (cleanName.length < 2) {
+                          setFormError('Colour name must be at least 2 characters.');
+                          return;
+                        }
+                        if (editingProduct.colors.length >= 6) {
+                          setFormError('Maximum 6 colours allowed per product.');
+                          return;
+                        }
+                        if (
+                          editingProduct.colors.some(
+                            (c) => c.name.toLowerCase() === cleanName.toLowerCase()
+                          )
+                        ) {
+                          setFormError(`Colour "${cleanName}" is already added.`);
+                          return;
+                        }
+                        setFormError('');
                         setEditingProduct({
                           ...editingProduct,
                           colors: [
                             ...editingProduct.colors,
                             {
-                              name: newColorName.trim(),
+                              name: cleanName,
                               hex: newColorHex,
-                              image: editingProduct.images[0],
                             },
                           ].slice(0, 6),
                         });
@@ -2193,44 +2350,50 @@ export const AdminProductsInventoryPanel: React.FC<{
                   </label>
                 )}
               </div>
+            </form>
 
+            <div className="px-6 py-4 border-t border-[#E5DACB] bg-[#F3EDE2]/70 space-y-3">
               {formError && (
                 <div
                   role="alert"
-                  className="flex items-center gap-2 p-3 rounded-md bg-[#F6EAEC] text-[#8B1E2B] font-medium"
+                  className="flex items-start gap-2 p-2.5 rounded-md bg-[#F6EAEC] border border-[#8B1E2B]/25 text-[#8B1E2B] text-xs font-medium"
                 >
-                  <AlertCircle className="w-4 h-4 shrink-0" />
+                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
                   <span>{formError}</span>
                 </div>
               )}
-            </form>
-
-            <div className="px-6 py-4 border-t border-[#E5DACB] bg-[#F3EDE2]/70 flex items-center justify-end gap-3">
-              <button
-                type="button"
-                onClick={() => setEditingProduct(null)}
-                className="min-h-[42px] px-5 py-2 border border-[#E5DACB] bg-white rounded-md text-xs font-semibold"
-              >
-                Cancel
-              </button>
-              <button
-                type="submit"
-                form="admin-product-form"
-                disabled={saving}
-                className="inline-flex items-center gap-2 min-h-[42px] px-6 py-2 bg-[#5A1424] hover:bg-[#440D19] text-[#FAF7F2] rounded-md text-xs font-semibold uppercase tracking-wider"
-              >
-                {saving ? (
-                  <>
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                    <span>Saving to Firestore</span>
-                  </>
-                ) : (
-                  <>
-                    <CheckCircle2 className="w-4 h-4" />
-                    <span>{isNewProduct ? 'Save Product' : 'Save Changes'}</span>
-                  </>
-                )}
-              </button>
+              <div className="flex items-center justify-end gap-3">
+                <button
+                  type="button"
+                  onClick={() => setEditingProduct(null)}
+                  className="min-h-[42px] px-5 py-2 border border-[#E5DACB] bg-white rounded-md text-xs font-semibold"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  form="admin-product-form"
+                  disabled={saving || uploadingImages || uploadingVideo}
+                  className="inline-flex items-center gap-2 min-h-[42px] px-6 py-2 bg-[#5A1424] hover:bg-[#440D19] disabled:opacity-60 text-[#FAF7F2] rounded-md text-xs font-semibold uppercase tracking-wider"
+                >
+                  {saving ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                      <span>Saving to Firestore</span>
+                    </>
+                  ) : uploadingImages || uploadingVideo ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                      <span>Uploading Media...</span>
+                    </>
+                  ) : (
+                    <>
+                      <CheckCircle2 className="w-4 h-4" />
+                      <span>{isNewProduct ? 'Save Product' : 'Save Changes'}</span>
+                    </>
+                  )}
+                </button>
+              </div>
             </div>
           </div>
         </div>

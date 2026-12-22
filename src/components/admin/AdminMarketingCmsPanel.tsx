@@ -24,6 +24,7 @@ import {
   CouponCustomerGroup,
   StoreSettings,
 } from '../../types/store';
+import { isSafeMediaUrl } from '../../utils/wholesale';
 import { ResilientImage } from '../ui/ResilientImage';
 
 const CAMPAIGN_TAGS = [
@@ -232,8 +233,17 @@ export const AdminMarketingCmsPanel: React.FC<{
   const handleSaveBanner = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingBanner || !editingBanner.title.trim()) return;
-    if (!editingBanner.imageUrl.trim()) {
+    const cleanUrl = editingBanner.imageUrl.trim();
+    if (!cleanUrl) {
       showToast('Please upload a real marketing image first.', 'error');
+      return;
+    }
+    if (!isSafeMediaUrl(cleanUrl)) {
+      showToast('Banner image must be a valid https:// URL or an uploaded JPG/PNG/WebP photo.', 'error');
+      return;
+    }
+    if (cleanUrl.length > 300_000) {
+      showToast('Banner image is too large. Please re-upload using Choose Image File.', 'error');
       return;
     }
     setSavingBanner(true);

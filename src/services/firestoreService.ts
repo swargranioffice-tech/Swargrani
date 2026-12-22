@@ -38,12 +38,23 @@ import {
   UserProfile,
 } from '../types/store';
 
-function toSlugId(value: string): string {
-  return value
+function toSlugId(value: string, fallback = 'item'): string {
+  const cleaned = value
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '_')
     .replace(/^_+|_+$/g, '')
     .slice(0, 48);
+  return cleaned || fallback;
+}
+
+function stripUndefinedFields(obj: Record<string, unknown>): Record<string, unknown> {
+  const result: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(obj)) {
+    if (v !== undefined) {
+      result[k] = v;
+    }
+  }
+  return result;
 }
 
 function toMs(val: unknown): number {
@@ -630,13 +641,100 @@ export const firestoreService = {
     try {
       const { id, createdAtMs: _ignore, ...rest } = product;
       const productRef = doc(db, 'products', id);
-      const cleanPayload: Record<string, unknown> = { ...rest };
-      if (typeof cleanPayload.costPrice !== 'number') delete cleanPayload.costPrice;
-      if (typeof cleanPayload.scheduledPublishAtMs !== 'number') delete cleanPayload.scheduledPublishAtMs;
+      const cleanImages = (Array.isArray(rest.images) ? rest.images : [])
+        .map((img) => String(img ?? '').trim())
+        .filter(Boolean)
+        .slice(0, 8);
+      const totalImageChars = cleanImages.reduce((sum, img) => sum + img.length, 0);
+      if (totalImageChars > 820_000) {
+        throw new Error(
+          'Total photo size is too large to save in one product (exceeds storage limit). Please remove or re-upload a few photos.'
+        );
+      }
+
+      const cleanColors = (Array.isArray(rest.colors) ? rest.colors : [])
+        .map((c) => {
+          const name = String(c?.name ?? '').trim().slice(0, 64);
+          const hex = String(c?.hex ?? '#5A1424').trim().slice(0, 16) || '#5A1424';
+          const img =
+            typeof c?.image === 'string' && c.image.trim() && !c.image.trim().startsWith('data:image/')
+              ? c.image.trim()
+              : undefined;
+          return img ? { name, hex, image: img } : { name, hex };
+        })
+        .filter((c) => c.name.length >= 2)
+        .slice(0, 6);
+      if (cleanColors.length === 0) {
+        throw new Error('Please add at least one colour (2+ characters).');
+      }
+
+      const cleanSizes = (Array.isArray(rest.sizes) ? rest.sizes : [])
+        .map((s) => String(s ?? '').trim().slice(0, 64))
+        .filter(Boolean)
+        .slice(0, 8);
+      if (cleanSizes.length === 0) {
+        throw new Error('Please select at least one size/yardage option.');
+      }
+
+      const rawSku = String(rest.sku ?? '').trim().toUpperCase().slice(0, 40);
+      const rawSlug = String(rest.slug ?? '')
+        .trim()
+        .toLowerCase()
+        .replace(/[^a-z0-9-]+/g, '-')
+        .replace(/^-+|-+$/g, '')
+        .slice(0, 140);
+      const safeSlug = rawSlug.length >= 3 ? rawSlug : id.toLowerCase().slice(0, 140);
+
+      const cleanSpecs = stripUndefinedFields(
+        (rest.specifications && typeof rest.specifications === 'object'
+          ? rest.specifications
+          : {}) as Record<string, unknown>
+      );
+
+      const cleanPayload: Record<string, unknown> = stripUndefinedFields({
+        ...rest,
+        sku: rawSku,
+        slug: safeSlug,
+        name: String(rest.name ?? '').trim().slice(0, 140),
+        subtitle: String(rest.subtitle ?? '').trim().slice(0, 200),
+        description: String(rest.description ?? '').trim().slice(0, 2500),
+        fabric: String(rest.fabric ?? '').trim().slice(0, 140),
+        occasion: String(rest.occasion ?? '').trim().slice(0, 80),
+        workType: String(rest.workType ?? '').trim().slice(0, 80),
+        subcategory: String(rest.subcategory ?? '').trim().slice(0, 80) || 'Wholesale Lot',
+        categoryLabel: String(rest.categoryLabel ?? '').trim().slice(0, 80) || 'Stitched Suits',
+        images: cleanImages,
+        colors: cleanColors,
+        sizes: cleanSizes,
+        specifications: cleanSpecs,
+        stockQuantity: Math.max(0, Math.min(100000, Math.round(Number(rest.stockQuantity || 0)))),
+      });
+
+      if (typeof cleanPayload.costPrice !== 'number' || !Number.isFinite(cleanPayload.costPrice)) {
+        if (isNew) {
+          delete cleanPayload.costPrice;
+        } else {
+          cleanPayload.costPrice = deleteField();
+        }
+      }
+      if (
+        typeof cleanPayload.scheduledPublishAtMs !== 'number' ||
+        !Number.isFinite(cleanPayload.scheduledPublishAtMs)
+      ) {
+        if (isNew) {
+          delete cleanPayload.scheduledPublishAtMs;
+        } else {
+          cleanPayload.scheduledPublishAtMs = deleteField();
+        }
+      }
       if (typeof cleanPayload.reservedQuantity !== 'number') delete cleanPayload.reservedQuantity;
       if (typeof cleanPayload.soldQuantity !== 'number') delete cleanPayload.soldQuantity;
       if (typeof cleanPayload.videoUrl !== 'string' || !cleanPayload.videoUrl.trim()) {
-        delete cleanPayload.videoUrl;
+        if (isNew) {
+          delete cleanPayload.videoUrl;
+        } else {
+          cleanPayload.videoUrl = deleteField();
+        }
       } else {
         cleanPayload.videoUrl = cleanPayload.videoUrl.trim().slice(0, 500);
       }
@@ -688,19 +786,23 @@ export const firestoreService = {
       }
 
       const invBatch = writeBatch(db);
+      const safeStockQty = Number(cleanPayload.stockQuantity || 0);
       const perVariantStock =
-        product.stockQuantity === 0
-          ? 0
-          : Math.max(1, Math.floor(product.stockQuantity / Math.max(1, product.sizes.length)));
+        safeStockQty === 0 ? 0 : Math.max(1, Math.floor(safeStockQty / Math.max(1, cleanSizes.length)));
 
-      for (const size of product.sizes) {
-        for (const color of product.colors) {
-          const variantId = `${product.id}_${toSlugId(size)}_${toSlugId(color.name)}`;
+      for (let sIdx = 0; sIdx < cleanSizes.length; sIdx++) {
+        const size = cleanSizes[sIdx];
+        const sizeSlug = toSlugId(size, `s${sIdx + 1}`);
+        for (let cIdx = 0; cIdx < cleanColors.length; cIdx++) {
+          const color = cleanColors[cIdx];
+          const colorSlug = toSlugId(color.name, `c${cIdx + 1}`);
+          const variantId = `${id}_${sizeSlug}_${colorSlug}`.slice(0, 128);
+          const variantSku = `${rawSku}-${sizeSlug.toUpperCase().slice(0, 6)}`.slice(0, 50);
           invBatch.set(
             doc(db, 'inventory', variantId),
             {
-              productId: product.id,
-              sku: `${product.sku}-${toSlugId(size).toUpperCase().slice(0, 6)}`,
+              productId: id,
+              sku: variantSku.length >= 3 ? variantSku : `${rawSku}-V1`,
               size,
               colorName: color.name,
               stockQuantity: perVariantStock,
@@ -835,17 +937,26 @@ export const firestoreService = {
     try {
       const safeMoq = Math.max(2, Number(item.minOrderQty || item.packSize || 4));
       const safePack = Math.max(2, Number(item.packSize || item.minOrderQty || 4));
+      const rawImage = String(item.productImage || '').trim();
+      const safeProductImage = rawImage.length <= 200_000 ? rawImage : '';
+      const safeColors = item.availableColors.slice(0, 6).map((c) => {
+        const img =
+          typeof c.image === 'string' && c.image.trim() && !c.image.trim().startsWith('data:image/')
+            ? c.image.trim()
+            : undefined;
+        return img ? { name: c.name, hex: c.hex, image: img } : { name: c.name, hex: c.hex };
+      });
       await setDoc(doc(db, 'users', uid, 'cart', item.cartItemId), {
         uid,
         productId: item.productId,
         sku: item.sku,
-        productName: item.productName,
-        productSlug: item.productSlug,
-        productImage: item.productImage || '',
+        productName: item.productName.slice(0, 140),
+        productSlug: item.productSlug.slice(0, 140),
+        productImage: safeProductImage,
         productType: item.productType,
-        selectedSize: item.selectedSize,
-        selectedColorName: item.selectedColorName,
-        selectedColorHex: item.selectedColorHex,
+        selectedSize: item.selectedSize.slice(0, 64),
+        selectedColorName: item.selectedColorName.slice(0, 64),
+        selectedColorHex: item.selectedColorHex.slice(0, 16),
         unitPrice: item.unitPrice,
         originalPrice: item.originalPrice,
         quantity: Math.max(safeMoq, Math.min(1000, item.quantity)),
@@ -853,7 +964,7 @@ export const firestoreService = {
         packSize: safePack,
         isPreOrder: Boolean(item.isPreOrder),
         availableSizes: item.availableSizes.slice(0, 8),
-        availableColors: item.availableColors.slice(0, 6),
+        availableColors: safeColors,
         updatedAt: serverTimestamp(),
       });
     } catch (error) {
@@ -1693,12 +1804,23 @@ export const firestoreService = {
   async upsertBlogPost(post: BlogPost, isNew: boolean): Promise<void> {
     const path = `blogs/${post.id}`;
     try {
+      const cleanCover = post.coverImage.trim();
+      if (cleanCover.length > 300_000) {
+        throw new Error('Blog cover image is too large. Please re-upload using Upload Cover Photo.');
+      }
+      const rawSlug = post.slug
+        .trim()
+        .toLowerCase()
+        .replace(/[^a-z0-9-]+/g, '-')
+        .replace(/^-+|-+$/g, '')
+        .slice(0, 140);
+      const safeSlug = rawSlug.length >= 3 ? rawSlug : post.id.toLowerCase().slice(0, 140);
       const payload: Record<string, unknown> = {
-        slug: post.slug.trim().toLowerCase().slice(0, 140),
+        slug: safeSlug,
         title: post.title.trim().slice(0, 160),
         excerpt: post.excerpt.trim().slice(0, 360),
         content: post.content.trim().slice(0, 8000),
-        coverImage: post.coverImage.trim(),
+        coverImage: cleanCover,
         category: post.category.trim().slice(0, 60) || 'Editorial',
         author: post.author.trim().slice(0, 100) || 'SWARGRANI Atelier',
         readTimeMinutes: Math.max(1, Math.min(60, Math.round(post.readTimeMinutes || 3))),
