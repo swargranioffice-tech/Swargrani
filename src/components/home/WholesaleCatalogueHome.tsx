@@ -20,6 +20,7 @@ export const WholesaleCatalogueHome: React.FC = () => {
   const {
     publishedProducts,
     productsLoading,
+    storeSettings,
     navigateToWholesaleInfo,
   } = useStore();
   const { t } = useLanguage();
@@ -30,6 +31,26 @@ export const WholesaleCatalogueHome: React.FC = () => {
   const [preOrderOnly, setPreOrderOnly] = useState(false);
   const [withVideoOnly, setWithVideoOnly] = useState(false);
   const [sortBy, setSortBy] = useState<SortOption>('newest');
+
+  const pricingSummaryLine = useMemo(() => {
+    const priced = publishedProducts
+      .map((p) => Number(p.discountPrice))
+      .filter((n) => Number.isFinite(n) && n > 0);
+    const freeThreshold = (storeSettings.freeShippingThresholdInr || 4999).toLocaleString('en-IN');
+    const flatFee = (storeSettings.flatShippingFeeInr || 250).toLocaleString('en-IN');
+    const codMax = (storeSettings.codMaxOrderInr || 50000).toLocaleString('en-IN');
+    if (priced.length > 0) {
+      const minP = Math.min(...priced).toLocaleString('en-IN');
+      const maxP = Math.max(...priced).toLocaleString('en-IN');
+      return `Wholesale sets ₹${minP} – ₹${maxP} (INR GST-incl.) · Free insured shipping above ₹${freeThreshold} · Flat ₹${flatFee} below · COD up to ₹${codMax}`;
+    }
+    return `INR GST-inclusive wholesale sets · Free insured shipping above ₹${freeThreshold} · Flat ₹${flatFee} below · COD up to ₹${codMax}`;
+  }, [
+    publishedProducts,
+    storeSettings.freeShippingThresholdInr,
+    storeSettings.flatShippingFeeInr,
+    storeSettings.codMaxOrderInr,
+  ]);
 
   const categoryTabs: Array<{ id: 'all' | CategorySlug; label: string }> = [
     { id: 'all', label: t('allCategories') },
@@ -114,6 +135,19 @@ export const WholesaleCatalogueHome: React.FC = () => {
 
       {/* Main Live Catalogue Workspace */}
       <div className="max-w-[1440px] mx-auto px-3 sm:px-6 lg:px-10 py-4 sm:py-7 lg:py-8 space-y-4 sm:space-y-5">
+        {/* Semantic Homepage H1 & Reachable INR Wholesale Pricing Summary */}
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-1.5 sm:gap-4 border-b border-[#E5DACB]/70 pb-3">
+          <h1
+            data-speakable="true"
+            className="font-serif text-xl sm:text-2xl lg:text-[26px] font-semibold text-[#1F1718] leading-tight"
+          >
+            SWARGRANI Wholesale Suits &amp; Indo-Western Collection
+          </h1>
+          <p data-speakable="true" className="text-[11px] sm:text-xs text-[#554749] tabular-nums">
+            {pricingSummaryLine}
+          </p>
+        </div>
+
         {/* Search, Toggles & Sort Bar */}
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
           {/* Search Input */}

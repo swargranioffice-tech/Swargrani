@@ -14,7 +14,9 @@ import {
   SitemapBundle,
 } from './server/sitemapEngine.ts';
 import {
+  buildCrawlerNoscriptHtml,
   buildGeoSeoAudit,
+  buildMarkdownForRoute,
   clearGeoCache,
   generateDynamicGeoBundle,
 } from './server/geoEngine.ts';
@@ -584,12 +586,45 @@ async function startServer() {
     next();
   });
 
+  const CONTENT_SIGNAL_HEADER = 'search=yes, ai-input=yes, ai-train=yes';
+  const DISCOVERY_LINK_HEADER = [
+    '</llms.txt>; rel="alternate"; type="text/markdown"; title="LLMs.txt"',
+    '</llms-full.txt>; rel="alternate"; type="text/plain"; title="LLMs Full Corpus"',
+    '</sitemap.xml>; rel="sitemap"; type="application/xml"',
+    '</sitemap_index.xml>; rel="sitemap"; type="application/xml"',
+    '</.well-known/brand-profile.json>; rel="describedby"; type="application/json"',
+  ].join(', ');
+
+  function applyDiscoveryHeaders(res: Response): void {
+    res.setHeader('Link', DISCOVERY_LINK_HEADER);
+    res.setHeader('Content-Signal', CONTENT_SIGNAL_HEADER);
+    res.vary('Accept');
+  }
+
+  function prefersMarkdown(acceptHeader?: string): boolean {
+    if (!acceptHeader) return false;
+    const raw = acceptHeader.toLowerCase();
+    if (!raw.includes('text/markdown') && !raw.includes('text/x-markdown')) {
+      return false;
+    }
+    const getQ = (mime: string): number => {
+      const m = raw.match(new RegExp(`${mime.replace('/', '\\/')}\\s*(?:;[^,]*)?`));
+      if (!m) return 0;
+      const qMatch = m[0].match(/q\s*=\s*([0-9.]+)/);
+      return qMatch ? Number(qMatch[1]) : 1;
+    };
+    const mdQ = Math.max(getQ('text/markdown'), getQ('text/x-markdown'));
+    const htmlQ = getQ('text/html');
+    return mdQ > 0 && mdQ >= htmlQ;
+  }
+
   // --- Generative Engine Optimization (GEO) AI Discovery Endpoints ---
   app.get('/llms.txt', async (req: Request, res: Response) => {
     try {
       const origin = resolveSiteOrigin(req.headers, req.protocol, req.get('host'));
       const geo = await generateDynamicGeoBundle(firebaseAppletConfig, origin);
-      res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+      applyDiscoveryHeaders(res);
+      res.setHeader('Content-Type', 'text/markdown; charset=utf-8');
       res.setHeader('Cache-Control', 'public, max-age=300, must-revalidate');
       res.status(200).send(geo.llmsTxt);
     } catch (error) {
@@ -601,6 +636,7 @@ async function startServer() {
     try {
       const origin = resolveSiteOrigin(req.headers, req.protocol, req.get('host'));
       const geo = await generateDynamicGeoBundle(firebaseAppletConfig, origin);
+      applyDiscoveryHeaders(res);
       res.setHeader('Content-Type', 'text/plain; charset=utf-8');
       res.setHeader('Cache-Control', 'public, max-age=300, must-revalidate');
       res.status(200).send(geo.llmsFullTxt);
@@ -613,6 +649,7 @@ async function startServer() {
     try {
       const origin = resolveSiteOrigin(req.headers, req.protocol, req.get('host'));
       const geo = await generateDynamicGeoBundle(firebaseAppletConfig, origin);
+      applyDiscoveryHeaders(res);
       res.setHeader('Content-Type', 'application/json; charset=utf-8');
       res.setHeader('Cache-Control', 'public, max-age=300, must-revalidate');
       res.status(200).json(geo.brandProfileJson);
@@ -627,14 +664,28 @@ async function startServer() {
       const origin = resolveSiteOrigin(req.headers, req.protocol, req.get('host'));
       const bundle = await generateDynamicSitemapBundle(firebaseAppletConfig, origin);
       res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+      res.setHeader('Content-Signal', CONTENT_SIGNAL_HEADER);
       res.setHeader('Cache-Control', 'public, max-age=300, must-revalidate');
       res.status(200).send(bundle.robotsTxt);
     } catch {
       const fallbackOrigin = resolveSiteOrigin(req.headers, req.protocol, req.get('host'));
       res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+      res.setHeader('Content-Signal', CONTENT_SIGNAL_HEADER);
       res.status(200).send(
-        `User-agent: *\nAllow: /\nDisallow: /admin\nDisallow: /auth\nDisallow: /login\nDisallow: /cart\nDisallow: /checkout\nDisallow: /dashboard\nSitemap: ${fallbackOrigin}/sitemap_index.xml\n`
+        `User-agent: *\nContent-Signal: ${CONTENT_SIGNAL_HEADER}\nAllow: /\nDisallow: /admin\nDisallow: /auth\nDisallow: /login\nDisallow: /cart\nDisallow: /checkout\nDisallow: /dashboard\nDisallow: /api/\nSitemap: ${fallbackOrigin}/sitemap.xml\nSitemap: ${fallbackOrigin}/sitemap_index.xml\n`
       );
+    }
+  });
+
+  app.get('/sitemap.xml', async (req: Request, res: Response) => {
+    try {
+      const origin = resolveSiteOrigin(req.headers, req.protocol, req.get('host'));
+      const bundle = await generateDynamicSitemapBundle(firebaseAppletConfig, origin);
+      res.setHeader('Content-Type', 'application/xml; charset=utf-8');
+      res.setHeader('Cache-Control', 'public, max-age=60, must-revalidate');
+      res.status(200).send(bundle.indexXml);
+    } catch (error) {
+      res.status(500).type('text/plain').send(error instanceof Error ? error.message : 'Sitemap error');
     }
   });
 
@@ -1444,6 +1495,69 @@ async function startServer() {
     });
   });
 
+  function isPublicDocumentPath(pathname: string): boolean {
+    if (pathname.startsWith('/api/') || pathname.startsWith('/uploads/') || pathname.startsWith('/assets/')) return false;
+    if (pathname.startsWith('/@') || pathname.startsWith('/src/') || pathname.startsWith('/node_modules/')) return false;
+    if (pathname.startsWith('/.well-known/')) return false;
+    if (/\.[a-z0-9]{2,12}$/i.test(pathname)) return false;
+    return !isExcludedRoutePath(pathname);
+  }
+
+  function injectSeoHtmlMeta(html: string, origin: string, pathname: string, noscriptHtml: string, priceRangeText?: string): string {
+    const cleanPath = (pathname.split('?')[0].split('#')[0] || '/').replace(/\/+$/, '') || '/';
+    const canonicalUrl = `${origin}${cleanPath}`;
+    let out = html.replace(
+      /<link\s+rel="canonical"\s+href="[^"]*"\s*\/?>/i,
+      `<link rel="canonical" href="${canonicalUrl}" />`
+    );
+    if (!/rel="canonical"/i.test(out)) {
+      out = out.replace('</head>', `    <link rel="canonical" href="${canonicalUrl}" />\n  </head>`);
+    }
+    if (/property="og:url"/i.test(out)) {
+      out = out.replace(
+        /<meta\s+property="og:url"\s+content="[^"]*"\s*\/?>/i,
+        `<meta property="og:url" content="${canonicalUrl}" />`
+      );
+    } else {
+      out = out.replace('</head>', `    <meta property="og:url" content="${canonicalUrl}" />\n  </head>`);
+    }
+    if (priceRangeText) {
+      out = out.replace(/"priceRange":\s*"[^"]*"/g, `"priceRange": ${JSON.stringify(priceRangeText)}`);
+    }
+    out = out.replace('<div id="root"></div>', `<div id="root"></div>\n    ${noscriptHtml}`);
+    return out;
+  }
+
+  // Markdown Negotiation & Discovery Link Header Middleware (Dev + Prod)
+  app.use(async (req: Request, res: Response, next: NextFunction) => {
+    if (req.method !== 'GET' && req.method !== 'HEAD') {
+      next();
+      return;
+    }
+    if (!isPublicDocumentPath(req.path)) {
+      next();
+      return;
+    }
+    applyDiscoveryHeaders(res);
+    if (prefersMarkdown(req.header('accept'))) {
+      try {
+        const origin = resolveSiteOrigin(req.headers, req.protocol, req.get('host'));
+        const geo = await generateDynamicGeoBundle(firebaseAppletConfig, origin);
+        const markdown = buildMarkdownForRoute(geo, req.path);
+        const approxTokens = Math.max(1, Math.ceil(markdown.length / 4));
+        res.setHeader('Content-Type', 'text/markdown; charset=utf-8');
+        res.setHeader('X-Markdown-Tokens', String(approxTokens));
+        res.setHeader('Cache-Control', 'public, max-age=120, must-revalidate');
+        res.status(200).send(req.method === 'HEAD' ? undefined : markdown);
+        return;
+      } catch (err) {
+        next(err);
+        return;
+      }
+    }
+    next();
+  });
+
   // Vite Dev Middleware or Static Production Build
   if (process.env.NODE_ENV !== 'production') {
     const { createServer: createViteServer } = await import('vite');
@@ -1451,12 +1565,67 @@ async function startServer() {
       server: { middlewareMode: true },
       appType: 'spa',
     });
+    app.get('*', async (req: Request, res: Response, next: NextFunction) => {
+      const accept = (req.header('accept') || '').toLowerCase();
+      const wantsHtml = !accept || accept.includes('text/html') || accept.includes('*/*');
+      if (!isPublicDocumentPath(req.path) || !wantsHtml) {
+        next();
+        return;
+      }
+      try {
+        const origin = resolveSiteOrigin(req.headers, req.protocol, req.get('host'));
+        const templatePath = path.join(__dirname, 'index.html');
+        const rawHtml = await fs.promises.readFile(templatePath, 'utf-8');
+        const geo = await generateDynamicGeoBundle(firebaseAppletConfig, origin);
+        const priceRangeText =
+          geo.priceSummary.minPriceInr !== null && geo.priceSummary.maxPriceInr !== null
+            ? `₹${Math.round(geo.priceSummary.minPriceInr).toLocaleString('en-IN')} - ₹${Math.round(geo.priceSummary.maxPriceInr).toLocaleString('en-IN')}`
+            : undefined;
+        const injected = injectSeoHtmlMeta(
+          rawHtml,
+          origin,
+          req.path,
+          buildCrawlerNoscriptHtml(geo),
+          priceRangeText
+        );
+        const transformed = await vite.transformIndexHtml(req.originalUrl, injected);
+        applyDiscoveryHeaders(res);
+        res.status(200).set({ 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' }).send(transformed);
+      } catch (err) {
+        next(err);
+      }
+    });
     app.use(vite.middlewares);
   } else {
     const distDir = path.join(__dirname, 'dist');
-    app.use(express.static(distDir));
-    app.get('*', (_req: Request, res: Response) => {
-      res.sendFile(path.join(distDir, 'index.html'));
+    app.use(express.static(distDir, { index: false }));
+    app.get('*', async (req: Request, res: Response) => {
+      const indexHtmlPath = path.join(distDir, 'index.html');
+      if (!isPublicDocumentPath(req.path)) {
+        res.sendFile(indexHtmlPath);
+        return;
+      }
+      try {
+        const origin = resolveSiteOrigin(req.headers, req.protocol, req.get('host'));
+        const rawHtml = await fs.promises.readFile(indexHtmlPath, 'utf-8');
+        const geo = await generateDynamicGeoBundle(firebaseAppletConfig, origin);
+        const priceRangeText =
+          geo.priceSummary.minPriceInr !== null && geo.priceSummary.maxPriceInr !== null
+            ? `₹${Math.round(geo.priceSummary.minPriceInr).toLocaleString('en-IN')} - ₹${Math.round(geo.priceSummary.maxPriceInr).toLocaleString('en-IN')}`
+            : undefined;
+        const injected = injectSeoHtmlMeta(
+          rawHtml,
+          origin,
+          req.path,
+          buildCrawlerNoscriptHtml(geo),
+          priceRangeText
+        );
+        applyDiscoveryHeaders(res);
+        res.status(200).set({ 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' }).send(injected);
+      } catch {
+        applyDiscoveryHeaders(res);
+        res.sendFile(indexHtmlPath);
+      }
     });
   }
 

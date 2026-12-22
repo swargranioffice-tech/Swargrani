@@ -808,6 +808,7 @@ export type ActiveView =
   | { type: 'wholesaleInfo' }
   | { type: 'about' }
   | { type: 'contact' }
+  | { type: 'policy'; topic: PolicyTopic }
   | { type: 'auth'; initialTab?: 'login' | 'register' }
   | { type: 'checkout' }
   | { type: 'dashboard'; tab?: DashboardTab; focusOrderId?: string }

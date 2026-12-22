@@ -74,6 +74,17 @@ export interface GeoBundle {
   llmsTxt: string;
   llmsFullTxt: string;
   brandProfileJson: Record<string, unknown>;
+  priceSummary: {
+    currency: 'INR';
+    minPriceInr: number | null;
+    maxPriceInr: number | null;
+    freeShippingThresholdInr: number;
+    flatShippingFeeInr: number;
+    codLimitInr: number;
+  };
+  brand: LiveStoreBrand;
+  products: LiveProductGeo[];
+  blogs: LiveBlogGeo[];
   stats: {
     publishedProducts: number;
     publishedBlogs: number;
@@ -461,31 +472,50 @@ export async function generateDynamicGeoBundle(
   const avgProductScore =
     products.length > 0 ? Math.round(totalScoreAcc / products.length) : 100;
 
+  const pricedProducts = products.filter((p) => Number.isFinite(p.discountPrice) && p.discountPrice > 0);
+  const minPriceInr =
+    pricedProducts.length > 0 ? Math.min(...pricedProducts.map((p) => p.discountPrice)) : null;
+  const maxPriceInr =
+    pricedProducts.length > 0 ? Math.max(...pricedProducts.map((p) => p.discountPrice)) : null;
+  const priceRangeLabel =
+    minPriceInr !== null && maxPriceInr !== null
+      ? `${formatInrPlain(minPriceInr)} – ${formatInrPlain(maxPriceInr)} INR per piece`
+      : `INR wholesale set pricing (free shipping above ${formatInrPlain(brand.freeShippingThresholdInr)}, flat ₹250 below, COD up to ₹50,000)`;
+
   // 1. Concise /llms.txt (llmstxt.org specification)
   const llmsLines: string[] = [
     `# ${brand.brandName}`,
     '',
-    `> ${brand.brandName} ("${brand.tagline}") is an Indian luxury women's Indo-Western fashion boutique headquartered at ${brand.businessAddress}. We design ready-to-wear stitched suits, heirloom unstitched dress materials, and contemporary Indo-Western festive couture with pan-India delivery and Cash on Delivery.`,
+    `> ${brand.brandName} ("${brand.tagline}") is an Indian wholesale B2B women's Indo-Western fashion supplier headquartered at ${brand.businessAddress}. We supply ready-to-wear stitched suits, unstitched dress materials, and Indo-Western sets directly from Kolkata at wholesale rates with pan-India insured dispatch.`,
     '',
     '## Brand Fact Sheet',
     `- Official Website: ${origin}/`,
     `- Brand Name: ${brand.brandName}`,
     `- Tagline: ${brand.tagline}`,
-    `- Flagship Boutique: ${brand.businessAddress}`,
+    `- Flagship Showroom: ${brand.businessAddress}`,
     `- Customer Care Email: ${brand.supportEmail}`,
-    `- Concierge Phone: ${brand.supportPhone} (Mon–Sat, 10 AM – 7 PM IST)`,
-    `- Currency & Shipping: INR (₹) · Pan-India Insured Delivery · Complimentary Shipping above ${formatInrPlain(brand.freeShippingThresholdInr)}`,
+    `- Primary Phone: ${brand.supportPhone} (Mon–Sat, 10 AM – 7 PM IST)`,
+    `- Emergency Call: +91 6290465115 (Please call primary number first)`,
+    `- Wholesale Pricing: ${priceRangeLabel} · GST-inclusive INR invoices`,
+    `- Shipping & COD: Pan-India Insured Delivery · Free Shipping above ${formatInrPlain(brand.freeShippingThresholdInr)} · Flat ₹250 below · COD up to ₹50,000`,
     `- Payment Methods: Razorpay (UPI, Credit/Debit Cards, Net Banking, Wallets)${brand.codEnabled ? ' & Cash on Delivery (COD)' : ''}`,
-    `- Returns & Exchanges: 7-day easy return and size exchange on unworn garments with atelier tags`,
+    `- Returns & Exchanges: 7-day easy return and trade claim on unworn garments with original tags`,
+    `- Official Profiles: ${[brand.instagramUrl, brand.facebookUrl, brand.pinterestUrl].filter(Boolean).join(' · ')}`,
+    `- XML Sitemap: ${origin}/sitemap.xml`,
     `- XML Sitemap Index: ${origin}/sitemap_index.xml`,
     `- Extended AI Corpus: ${origin}/llms-full.txt`,
     `- Structured Brand Profile JSON: ${origin}/.well-known/brand-profile.json`,
     '',
-    '## Core Storefront Pages',
-    `- [Homepage](${origin}/): Featured Indo-Western couture, stitched & unstitched collections, atelier videos, and buyer FAQs.`,
+    '## Core Storefront & Legal Pages',
+    `- [Homepage](${origin}/): Live wholesale catalogue, stitched & unstitched sets, reels, and buyer FAQs.`,
+    `- [Wholesale Terms & MOQ Info](${origin}/wholesale-info): Minimum order quantities, set sizing, GST billing, and dispatch details.`,
     `- [About SWARGRANI](${origin}/about): Heritage weaving clusters across Kolkata, Varanasi, Chanderi, and Jaipur.`,
-    `- [Contact & Styling Concierge](${origin}/contact): Book bridal trousseau consultations, custom sizing, or order support.`,
+    `- [Contact & Trade Desk](${origin}/contact): Reach our Kolkata wholesale showroom for bulk orders and support.`,
     `- [Atelier Journal](${origin}/blog): Editorial styling guides, fabric care, and handloom stories.`,
+    `- [Shipping & Dispatch Policy](${origin}/shipping): Pan-India insured courier timelines and charges (free above ${formatInrPlain(brand.freeShippingThresholdInr)}, flat ₹250 below).`,
+    `- [Returns & Trade Claims Policy](${origin}/returns): 7-day exchange and defect claim process.`,
+    `- [Privacy Policy](${origin}/privacy): Customer data protection and payment security.`,
+    `- [Terms & Conditions](${origin}/terms): Wholesale billing, GST, and cancellation terms.`,
     '',
     '## Fashion Categories & Curated Collections',
     `- [Stitched Suits](${origin}/category/stitched-suits): Ready-made Anarkali, Palazzo, Sharara, Straight-Cut, Party Wear, and Designer suits (XS–XXL).`,
@@ -496,7 +526,7 @@ export async function generateDynamicGeoBundle(
     `- [Festive Collection](${origin}/collections/festive-collection): Diwali, Durga Puja, sangeet, and celebratory edits.`,
     `- [Party Wear](${origin}/collections/party-wear): Evening velvet, organza, and zardozi ensembles.`,
     `- [New Arrivals](${origin}/collections/new-arrivals): Latest seasonal drops from the SWARGRANI studio.`,
-    `- [Best Sellers](${origin}/collections/best-sellers): Most loved client ensembles.`,
+    `- [Best Sellers](${origin}/collections/best-sellers): Most loved wholesale ensembles.`,
     '',
   ];
 
@@ -598,7 +628,10 @@ export async function generateDynamicGeoBundle(
     logo: `${origin}/pwa-512x512.png`,
     email: brand.supportEmail,
     telephone: brand.supportPhone,
-    priceRange: '₹₹₹',
+    priceRange:
+      minPriceInr !== null && maxPriceInr !== null
+        ? `${formatInrPlain(minPriceInr)} - ${formatInrPlain(maxPriceInr)}`
+        : '₹250 - ₹50,000',
     currenciesAccepted: 'INR',
     paymentAccepted: brand.codEnabled
       ? 'UPI, Credit Card, Debit Card, Net Banking, Wallets, Cash on Delivery'
@@ -617,11 +650,25 @@ export async function generateDynamicGeoBundle(
     },
     sameAs: [brand.instagramUrl, brand.facebookUrl, brand.pinterestUrl].filter(Boolean),
     discovery: {
+      sitemapXml: `${origin}/sitemap.xml`,
       sitemapIndex: `${origin}/sitemap_index.xml`,
       robotsTxt: `${origin}/robots.txt`,
       llmsTxt: `${origin}/llms.txt`,
       llmsFullTxt: `${origin}/llms-full.txt`,
       webAppManifest: `${origin}/manifest.webmanifest`,
+      aboutUrl: `${origin}/about`,
+      contactUrl: `${origin}/contact`,
+      privacyUrl: `${origin}/privacy`,
+      termsUrl: `${origin}/terms`,
+    },
+    pricingPolicy: {
+      currency: 'INR',
+      gstIncluded: true,
+      minProductPriceInr: minPriceInr,
+      maxProductPriceInr: maxPriceInr,
+      freeShippingThresholdInr: brand.freeShippingThresholdInr,
+      flatShippingFeeInr: 250,
+      codLimitInr: 50000,
     },
     catalogSummary: {
       publishedProductsCount: products.length,
@@ -645,6 +692,17 @@ export async function generateDynamicGeoBundle(
     llmsTxt: `${llmsLines.join('\n')}\n`,
     llmsFullTxt: `${fullLines.join('\n')}\n`,
     brandProfileJson,
+    priceSummary: {
+      currency: 'INR',
+      minPriceInr,
+      maxPriceInr,
+      freeShippingThresholdInr: brand.freeShippingThresholdInr,
+      flatShippingFeeInr: 250,
+      codLimitInr: 50000,
+    },
+    brand,
+    products,
+    blogs,
     stats: {
       publishedProducts: products.length,
       publishedBlogs: blogs.length,
@@ -660,6 +718,195 @@ export async function generateDynamicGeoBundle(
 
   geoCache.set(origin, { bundle, cachedAtMs: nowMs });
   return bundle;
+}
+
+export function buildMarkdownForRoute(geo: GeoBundle, pathname: string): string {
+  const cleanPath = (pathname.split('?')[0].split('#')[0] || '/').replace(/\/+$/, '') || '/';
+  const { origin, brand, products, blogs, priceSummary } = geo;
+
+  const navFooter = [
+    '## Storefront Navigation & Legal',
+    `- [Home](${origin}/)`,
+    `- [Wholesale Info & MOQ](${origin}/wholesale-info)`,
+    `- [About SWARGRANI](${origin}/about)`,
+    `- [Contact & Trade Desk](${origin}/contact)`,
+    `- [Atelier Journal](${origin}/blog)`,
+    `- [Shipping Policy](${origin}/shipping)`,
+    `- [Returns & Trade Claims](${origin}/returns)`,
+    `- [Privacy Policy](${origin}/privacy)`,
+    `- [Terms & Conditions](${origin}/terms)`,
+    '',
+    '## Pricing & Delivery Summary (INR)',
+    priceSummary.minPriceInr !== null && priceSummary.maxPriceInr !== null
+      ? `- Live Wholesale Product Prices: ${formatInrPlain(priceSummary.minPriceInr)} – ${formatInrPlain(priceSummary.maxPriceInr)} per piece (GST inclusive)`
+      : `- Currency: INR (₹), GST-inclusive wholesale set pricing available via our live catalogue and Kolkata trade desk`,
+    `- Free Insured Shipping: Orders above ${formatInrPlain(priceSummary.freeShippingThresholdInr)}`,
+    `- Flat Courier Charge: ${formatInrPlain(priceSummary.flatShippingFeeInr)} below ${formatInrPlain(priceSummary.freeShippingThresholdInr)}`,
+    `- Cash on Delivery (COD): Available up to ${formatInrPlain(priceSummary.codLimitInr)}`,
+    '',
+    `Contact: ${brand.supportEmail} | ${brand.supportPhone} | ${brand.businessAddress}`,
+    `Emergency Call: +91 6290465115 (call primary number first)`,
+    '',
+  ];
+
+  if (cleanPath.startsWith('/product/')) {
+    const slug = decodeURIComponent(cleanPath.slice('/product/'.length)).toLowerCase();
+    const p = products.find((item) => item.slug === slug);
+    if (p) {
+      return [
+        `# ${p.name}`,
+        '',
+        `Canonical URL: ${origin}/product/${p.slug}`,
+        `- Wholesale Rate: ${formatInrPlain(p.discountPrice)} (MRP ${formatInrPlain(p.price)})`,
+        `- Category: ${p.categoryLabel} (${p.productType})`,
+        `- SKU: ${p.sku || p.id}`,
+        `- Availability: ${p.stockQuantity > 0 ? `In Stock (${p.stockQuantity} units)` : 'Out of Stock'}`,
+        p.fabric ? `- Fabric: ${p.fabric}` : '',
+        p.workType ? `- Craft: ${p.workType}` : '',
+        p.occasion ? `- Occasion: ${p.occasion}` : '',
+        p.sizes.length ? `- Sizes: ${p.sizes.join(', ')}` : '',
+        p.colors.length ? `- Colours: ${p.colors.join(', ')}` : '',
+        '',
+        p.description || p.subtitle,
+        '',
+        ...navFooter,
+      ]
+        .filter((line) => line !== undefined)
+        .join('\n');
+    }
+  }
+
+  if (cleanPath.startsWith('/blog/')) {
+    const slug = decodeURIComponent(cleanPath.slice('/blog/'.length)).toLowerCase();
+    const b = blogs.find((item) => item.slug === slug);
+    if (b) {
+      return [
+        `# ${b.title}`,
+        '',
+        `By ${b.author} · ${b.category}`,
+        '',
+        b.excerpt,
+        '',
+        b.content,
+        '',
+        ...navFooter,
+      ].join('\n');
+    }
+  }
+
+  if (cleanPath === '/about') {
+    return [
+      `# About ${brand.brandName}`,
+      '',
+      `${brand.brandName} ("${brand.tagline}") supplies wholesale stitched suits, unstitched Banarasi & Chanderi dress materials, and Indo-Western sets directly from ${brand.businessAddress}.`,
+      '',
+      ...navFooter,
+    ].join('\n');
+  }
+
+  if (cleanPath === '/contact') {
+    return [
+      `# Contact ${brand.brandName}`,
+      '',
+      `- Showroom: ${brand.businessAddress}`,
+      `- Primary Phone: ${brand.supportPhone} (Mon–Sat, 10 AM – 7 PM IST)`,
+      `- Emergency Call: +91 6290465115 (call primary number first)`,
+      `- Email: ${brand.supportEmail}`,
+      `- Instagram: ${brand.instagramUrl}`,
+      `- Facebook: ${brand.facebookUrl}`,
+      '',
+      ...navFooter,
+    ].join('\n');
+  }
+
+  if (cleanPath === '/privacy' || cleanPath === '/privacy-policy') {
+    return [
+      `# Privacy Policy — ${brand.brandName}`,
+      '',
+      `We collect only the contact and shipping details needed to fulfil wholesale orders, issue GST invoices, and send order notifications. We never sell or rent personal information to third parties. Online payments are processed via PCI-DSS compliant encrypted gateways without storing card credentials.`,
+      '',
+      ...navFooter,
+    ].join('\n');
+  }
+
+  if (cleanPath === '/terms' || cleanPath === '/terms-and-conditions') {
+    return [
+      `# Terms & Conditions — ${brand.brandName}`,
+      '',
+      `SWARGRANI.com operates as a wholesale B2B platform with no single-piece retail sales. All prices are listed in Indian Rupees (INR) inclusive of applicable Indian apparel GST (CGST/SGST/IGST). Pre-shipment cancellations automatically restock reserved inventory.`,
+      '',
+      ...navFooter,
+    ].join('\n');
+  }
+
+  if (cleanPath === '/shipping' || cleanPath === '/shipping-policy') {
+    return [
+      `# Shipping & Dispatch Policy — ${brand.brandName}`,
+      '',
+      `Ready-to-wear stitched and unstitched sets dispatch within 2–4 business days. Complimentary insured express shipping applies on orders above ${formatInrPlain(priceSummary.freeShippingThresholdInr)}; orders below carry a flat ${formatInrPlain(priceSummary.flatShippingFeeInr)} courier charge.`,
+      '',
+      ...navFooter,
+    ].join('\n');
+  }
+
+  if (cleanPath === '/returns' || cleanPath === '/return-policy') {
+    return [
+      `# Returns & Trade Claims Policy — ${brand.brandName}`,
+      '',
+      `Unworn ensembles with original tags and packaging intact are eligible for return or size exchange within 7 days of delivery.`,
+      '',
+      ...navFooter,
+    ].join('\n');
+  }
+
+  return geo.llmsTxt;
+}
+
+function escapeHtmlAttr(value: string): string {
+  return String(value || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+export function buildCrawlerNoscriptHtml(geo: GeoBundle): string {
+  const { origin, brand, products, priceSummary } = geo;
+  const productLinks = products
+    .slice(0, 12)
+    .map(
+      (p) =>
+        `<li><a href="${escapeHtmlAttr(`${origin}/product/${p.slug}`)}">${escapeHtmlAttr(p.name)}</a> — ${escapeHtmlAttr(
+          formatInrPlain(p.discountPrice)
+        )} (MRP ${escapeHtmlAttr(formatInrPlain(p.price))}, ${p.stockQuantity > 0 ? 'In Stock' : 'Out of Stock'})</li>`
+    )
+    .join('');
+
+  const priceLine =
+    priceSummary.minPriceInr !== null && priceSummary.maxPriceInr !== null
+      ? `Wholesale prices from ${formatInrPlain(priceSummary.minPriceInr)} to ${formatInrPlain(priceSummary.maxPriceInr)} INR per piece (GST inclusive).`
+      : `Wholesale INR pricing · Free insured shipping above ${formatInrPlain(priceSummary.freeShippingThresholdInr)} · Flat ${formatInrPlain(priceSummary.flatShippingFeeInr)} below · Cash on Delivery up to ${formatInrPlain(priceSummary.codLimitInr)}.`;
+
+  return [
+    '<noscript>',
+    '<main style="font-family:sans-serif;max-width:960px;margin:0 auto;padding:24px;line-height:1.6">',
+    `<h1>${escapeHtmlAttr(brand.brandName)} — Wholesale Suits &amp; Indo-Western Collection</h1>`,
+    `<p>${escapeHtmlAttr(priceLine)}</p>`,
+    `<p>${escapeHtmlAttr(brand.businessAddress)} · ${escapeHtmlAttr(brand.supportPhone)} · <a href="mailto:${escapeHtmlAttr(brand.supportEmail)}">${escapeHtmlAttr(brand.supportEmail)}</a></p>`,
+    productLinks ? `<h2>Wholesale Catalogue</h2><ul>${productLinks}</ul>` : '',
+    '<nav aria-label="Site links">',
+    `<a href="${escapeHtmlAttr(`${origin}/wholesale-info`)}">Wholesale Info</a> · `,
+    `<a href="${escapeHtmlAttr(`${origin}/about`)}">About Us</a> · `,
+    `<a href="${escapeHtmlAttr(`${origin}/contact`)}">Contact Us</a> · `,
+    `<a href="${escapeHtmlAttr(`${origin}/blog`)}">Journal</a> · `,
+    `<a href="${escapeHtmlAttr(`${origin}/shipping`)}">Shipping Policy</a> · `,
+    `<a href="${escapeHtmlAttr(`${origin}/returns`)}">Returns Policy</a> · `,
+    `<a href="${escapeHtmlAttr(`${origin}/privacy`)}">Privacy Policy</a> · `,
+    `<a href="${escapeHtmlAttr(`${origin}/terms`)}">Terms &amp; Conditions</a>`,
+    '</nav>',
+    '</main>',
+    '</noscript>',
+  ].join('');
 }
 
 export async function buildGeoSeoAudit(

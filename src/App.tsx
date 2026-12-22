@@ -19,6 +19,7 @@ import { ProductDetailView } from './components/views/ProductDetailView';
 import { WholesaleInfoView } from './components/views/WholesaleInfoView';
 import { AboutPageView } from './components/views/AboutPageView';
 import { ContactPageView } from './components/views/ContactPageView';
+import { PolicyPageView } from './components/views/PolicyPageView';
 import { AuthView } from './components/views/AuthView';
 import { CheckoutView } from './components/views/CheckoutView';
 import { CustomerDashboardView } from './components/views/CustomerDashboardView';
@@ -34,6 +35,7 @@ import { AccountModal } from './components/overlays/AccountModal';
 import { PolicyModal } from './components/overlays/PolicyModal';
 import { ToastBanner } from './components/overlays/ToastBanner';
 import { ErrorBoundary } from './components/ui/ErrorBoundary';
+import { WebMCPRegistrar } from './utils/webmcp';
 
 const StorefrontRouter: React.FC = () => {
   const { activeView, isStockUpdateMode } = useStore();
@@ -99,6 +101,7 @@ const StorefrontRouter: React.FC = () => {
         {activeView.type === 'blogDetail' && <BlogView slug={activeView.slug} />}
         {activeView.type === 'about' && <AboutPageView />}
         {activeView.type === 'contact' && <ContactPageView />}
+        {activeView.type === 'policy' && <PolicyPageView topic={activeView.topic} />}
         {activeView.type === 'auth' && <AuthView initialTab={activeView.initialTab} />}
         {activeView.type === 'checkout' && <CheckoutView />}
         {activeView.type === 'dashboard' && (
@@ -130,6 +133,7 @@ export default function App() {
       <LanguageProvider>
         <PWAProvider>
           <StoreProvider>
+            <WebMCPRegistrar />
             <StorefrontRouter />
             <PWAStatusOverlays />
           </StoreProvider>

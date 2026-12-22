@@ -471,6 +471,12 @@ export async function generateDynamicSitemapBundle(
       priority: '1.0',
     },
     {
+      loc: normalizeCanonicalUrl(origin, '/wholesale-info')!,
+      lastmod: toW3cIso(maxContentChangeMs),
+      changefreq: 'monthly',
+      priority: '0.8',
+    },
+    {
       loc: normalizeCanonicalUrl(origin, '/about')!,
       lastmod: toW3cIso(maxContentChangeMs),
       changefreq: 'monthly',
@@ -487,6 +493,30 @@ export async function generateDynamicSitemapBundle(
       lastmod: toW3cIso(maxBlogUpdateMs || nowMs),
       changefreq: 'weekly',
       priority: '0.8',
+    },
+    {
+      loc: normalizeCanonicalUrl(origin, '/privacy')!,
+      lastmod: toW3cIso(maxContentChangeMs),
+      changefreq: 'yearly' as 'monthly',
+      priority: '0.4',
+    },
+    {
+      loc: normalizeCanonicalUrl(origin, '/terms')!,
+      lastmod: toW3cIso(maxContentChangeMs),
+      changefreq: 'yearly' as 'monthly',
+      priority: '0.4',
+    },
+    {
+      loc: normalizeCanonicalUrl(origin, '/shipping')!,
+      lastmod: toW3cIso(maxContentChangeMs),
+      changefreq: 'monthly',
+      priority: '0.5',
+    },
+    {
+      loc: normalizeCanonicalUrl(origin, '/returns')!,
+      lastmod: toW3cIso(maxContentChangeMs),
+      changefreq: 'monthly',
+      priority: '0.5',
     },
   ];
   const pagesBuilt = buildStandardUrlsetXml(pageEntries);
@@ -719,6 +749,7 @@ export async function generateDynamicSitemapBundle(
   const indexValid = validateSitemapXml(indexXml, 'index');
 
   const sharedDisallowRules =
+    `Content-Signal: search=yes, ai-input=yes, ai-train=yes\n` +
     `Allow: /\n` +
     `Disallow: /admin\n` +
     `Disallow: /admin/\n` +
@@ -730,9 +761,10 @@ export async function generateDynamicSitemapBundle(
     `Disallow: /api/\n`;
 
   const robotsTxt =
-    `# SWARGRANI.com Robots Exclusion, Sitemap & AI Discovery Policy\n` +
+    `# SWARGRANI.com Robots Exclusion, Content-Signal, Sitemap & AI Discovery Policy\n` +
     `# AI & LLM Knowledge Index: ${origin}/llms.txt\n` +
-    `# Full AI Catalog Corpus: ${origin}/llms-full.txt\n\n` +
+    `# Full AI Catalog Corpus: ${origin}/llms-full.txt\n` +
+    `# Brand Entity Profile: ${origin}/.well-known/brand-profile.json\n\n` +
     `User-agent: *\n` +
     `${sharedDisallowRules}\n` +
     `User-agent: Googlebot\n` +
@@ -749,6 +781,7 @@ export async function generateDynamicSitemapBundle(
     `${sharedDisallowRules}\n` +
     `User-agent: Applebot\n` +
     `${sharedDisallowRules}\n` +
+    `Sitemap: ${origin}/sitemap.xml\n` +
     `Sitemap: ${origin}/sitemap_index.xml\n`;
 
   const duplicateUrlsRemoved =

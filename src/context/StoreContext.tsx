@@ -115,6 +115,7 @@ interface StoreContextValue {
   navigateToWholesaleInfo: () => void;
   navigateToAbout: () => void;
   navigateToContact: () => void;
+  navigateToPolicy: (topic: PolicyTopic) => void;
   navigateToAuth: (initialTab?: 'login' | 'register') => void;
   navigateToCheckout: () => void;
   navigateToDashboard: (tab?: DashboardTab, focusOrderId?: string) => void;
@@ -385,6 +386,8 @@ function getCanonicalPathForView(view: ActiveView): string {
       return '/about';
     case 'contact':
       return '/contact';
+    case 'policy':
+      return `/${view.topic}`;
     case 'blogs':
       return '/blog';
     case 'blogDetail':
@@ -417,6 +420,10 @@ function getInitialViewFromLocation(): ActiveView {
   if (p === '/wholesale-info' || p === '/wholesale') return { type: 'wholesaleInfo' };
   if (p === '/about') return { type: 'about' };
   if (p === '/contact') return { type: 'contact' };
+  if (p === '/privacy' || p === '/privacy-policy') return { type: 'policy', topic: 'privacy' };
+  if (p === '/terms' || p === '/terms-and-conditions') return { type: 'policy', topic: 'terms' };
+  if (p === '/shipping' || p === '/shipping-policy') return { type: 'policy', topic: 'shipping' };
+  if (p === '/returns' || p === '/return-policy') return { type: 'policy', topic: 'returns' };
   if (p === '/auth' || p === '/login') return { type: 'auth' };
   if (p === '/checkout') return { type: 'checkout' };
   if (p === '/dashboard') return { type: 'dashboard' };
@@ -1030,6 +1037,14 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   const navigateToContact = useCallback(() => {
     const next: ActiveView = { type: 'contact' };
+    setActiveView(next);
+    syncBrowserPath(getCanonicalPathForView(next));
+    closeOverlays();
+    scrollToTop();
+  }, []);
+
+  const navigateToPolicy = useCallback((topic: PolicyTopic) => {
+    const next: ActiveView = { type: 'policy', topic };
     setActiveView(next);
     syncBrowserPath(getCanonicalPathForView(next));
     closeOverlays();
@@ -1794,6 +1809,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     navigateToWholesaleInfo,
     navigateToAbout,
     navigateToContact,
+    navigateToPolicy,
     navigateToAuth,
     navigateToCheckout,
     navigateToDashboard,

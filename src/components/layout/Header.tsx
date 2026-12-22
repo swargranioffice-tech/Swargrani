@@ -34,40 +34,53 @@ export const Header: React.FC = () => {
   const navItems: Array<{
     id: string;
     label: string;
+    href: string;
     active: boolean;
     onClick: () => void;
   }> = [
     {
       id: 'products',
       label: t('navProducts'),
+      href: '/',
       active: activeView.type === 'home' || activeView.type === 'category',
       onClick: navigateToHome,
     },
     {
       id: 'wholesale-info',
       label: t('navWholesaleInfo'),
+      href: '/wholesale-info',
       active: activeView.type === 'wholesaleInfo',
       onClick: navigateToWholesaleInfo,
     },
     {
       id: 'about',
       label: t('navAbout'),
+      href: '/about',
       active: activeView.type === 'about',
       onClick: navigateToAbout,
     },
     {
       id: 'journal',
       label: t('navJournal'),
+      href: '/blog',
       active: activeView.type === 'blogs' || activeView.type === 'blogDetail',
       onClick: navigateToBlogs,
     },
     {
       id: 'contact',
       label: t('navContact'),
+      href: '/contact',
       active: activeView.type === 'contact',
       onClick: navigateToContact,
     },
   ];
+
+  const handleSpaLinkClick = (e: React.MouseEvent<HTMLAnchorElement>, action: () => void) => {
+    if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey && e.button === 0) {
+      e.preventDefault();
+      action();
+    }
+  };
 
   return (
     <header className="sticky top-0 z-40 w-full max-w-full overflow-x-clip bg-[#FAF7F2]/95 backdrop-blur-md border-b border-[#E5DACB]">
@@ -110,9 +123,9 @@ export const Header: React.FC = () => {
             <Menu className="w-5 h-5" />
           </button>
 
-          <button
-            type="button"
-            onClick={navigateToHome}
+          <a
+            href="/"
+            onClick={(e) => handleSpaLinkClick(e, navigateToHome)}
             aria-label={`${lang === 'en' ? storeSettings.brandName || t('brandName') : t('brandName')}.com Home`}
             className="inline-flex items-center whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5A1424] rounded-sm"
           >
@@ -122,7 +135,7 @@ export const Header: React.FC = () => {
               theme="light"
               size="md"
             />
-          </button>
+          </a>
 
           {/* Compact Mobile Language Pill (opens full native picker) / Full Select on Tablet+ */}
           <label className="relative inline-flex items-center gap-1 h-8 sm:h-9 px-1.5 sm:px-2.5 rounded-md border border-[#E5DACB] bg-white text-[#1F1718] hover:border-[#5A1424] transition-colors shrink-0 cursor-pointer">
@@ -156,10 +169,11 @@ export const Header: React.FC = () => {
           className="hidden lg:flex items-center justify-center gap-6 xl:gap-8"
         >
           {navItems.map((item) => (
-            <button
+            <a
               key={item.id}
-              type="button"
-              onClick={item.onClick}
+              href={item.href}
+              onClick={(e) => handleSpaLinkClick(e, item.onClick)}
+              aria-current={item.active ? 'page' : undefined}
               className={`relative py-1.5 text-[13px] font-medium tracking-[0.02em] whitespace-nowrap shrink-0 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5A1424] rounded-sm ${
                 item.active ? 'text-[#5A1424]' : 'text-[#3B2E30] hover:text-[#5A1424]'
               }`}
@@ -171,7 +185,7 @@ export const Header: React.FC = () => {
                   item.active ? 'scale-x-100' : 'scale-x-0 hover:scale-x-100'
                 }`}
               />
-            </button>
+            </a>
           ))}
         </nav>
 

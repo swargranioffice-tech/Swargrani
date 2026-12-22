@@ -106,10 +106,22 @@ export function buildRouteSeoPayload(params: {
 
   const brandName = storeSettings.brandName || 'SWARGRANI';
   const defaultOgImage = `${origin}/pwa-512x512.png`;
-  const sameAsLinks = [
-    storeSettings.instagramUrl,
-    storeSettings.facebookUrl,
-  ].filter(Boolean);
+  const sameAsLinks = Array.from(
+    new Set(
+      [
+        storeSettings.instagramUrl || 'https://instagram.com/swargrani',
+        storeSettings.facebookUrl || 'https://facebook.com/swargrani',
+        'https://pinterest.com/swargrani',
+      ].filter(Boolean)
+    )
+  );
+  const pricedValues = publishedProducts
+    .map((p) => Number(p.discountPrice))
+    .filter((n) => Number.isFinite(n) && n > 0);
+  const livePriceRange =
+    pricedValues.length > 0
+      ? `₹${Math.min(...pricedValues).toLocaleString('en-IN')} - ₹${Math.max(...pricedValues).toLocaleString('en-IN')}`
+      : '₹250 - ₹50,000';
 
   // Core global entities shared across every indexable route
   const organizationNode: Record<string, unknown> = {
@@ -150,7 +162,7 @@ export function buildRouteSeoPayload(params: {
     image: defaultOgImage,
     telephone: storeSettings.supportPhone || '+91 8479006624',
     email: storeSettings.supportEmail || 'order@swargrani.com',
-    priceRange: '₹₹₹',
+    priceRange: livePriceRange,
     currenciesAccepted: 'INR',
     paymentAccepted:
       storeSettings.codEnabled !== false
@@ -172,6 +184,7 @@ export function buildRouteSeoPayload(params: {
         closes: '19:00',
       },
     ],
+    sameAs: sameAsLinks,
     parentOrganization: { '@id': `${origin}/#organization` },
   };
 
@@ -243,6 +256,21 @@ export function buildRouteSeoPayload(params: {
           position: idx + 1,
           url: `${origin}/product/${p.slug}`,
           name: p.name,
+          item: {
+            '@type': 'Product',
+            name: p.name,
+            sku: p.sku,
+            url: `${origin}/product/${p.slug}`,
+            offers: {
+              '@type': 'Offer',
+              priceCurrency: 'INR',
+              price: p.discountPrice,
+              availability:
+                p.stockQuantity > 0
+                  ? 'https://schema.org/InStock'
+                  : 'https://schema.org/OutOfStock',
+            },
+          },
         })),
       });
     }
@@ -503,6 +531,44 @@ export function buildRouteSeoPayload(params: {
       buildBreadcrumbSchema(`${canonicalUrl}#breadcrumb`, [
         { name: 'Home', url: `${origin}/` },
         { name: 'Contact Us', url: canonicalUrl },
+      ])
+    );
+  } else if (activeView.type === 'policy') {
+    const policyTitles: Record<string, { title: string; description: string }> = {
+      privacy: {
+        title: `Privacy Policy — ${brandName}`,
+        description: `How ${brandName} protects wholesale buyer contact records, GST details, and payment security.`,
+      },
+      terms: {
+        title: `Wholesale Terms & Conditions — ${brandName}`,
+        description: `B2B wholesale ordering terms, INR GST-inclusive pricing, MOQ guidelines, and cancellations for ${brandName}.`,
+      },
+      shipping: {
+        title: `Shipping & Dispatch Policy — ${brandName}`,
+        description: `Pan-India insured wholesale shipping rates (Free above ₹${storeSettings.freeShippingThresholdInr || 4999}, flat ₹${storeSettings.flatShippingFeeInr || 250} below) and dispatch timelines.`,
+      },
+      returns: {
+        title: `Returns & Trade Claims Policy — ${brandName}`,
+        description: `7-day exchange and quality claim policy for unworn wholesale lots with original tags and invoice copy.`,
+      },
+    };
+    const meta = policyTitles[activeView.topic] || policyTitles.terms;
+    title = meta.title;
+    description = meta.description;
+    graph.push({
+      '@type': 'WebPage',
+      '@id': `${canonicalUrl}#policy`,
+      url: canonicalUrl,
+      name: title,
+      description,
+      isPartOf: { '@id': `${origin}/#website` },
+      about: { '@id': `${origin}/#organization` },
+      inLanguage: 'en-IN',
+    });
+    graph.push(
+      buildBreadcrumbSchema(`${canonicalUrl}#breadcrumb`, [
+        { name: 'Home', url: `${origin}/` },
+        { name: title.replace(` — ${brandName}`, ''), url: canonicalUrl },
       ])
     );
   }
