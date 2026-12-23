@@ -37,6 +37,7 @@ import {
 import {
   auth,
   authPopupRedirectResolver,
+  formatFirestoreErrorMessage,
   googleProvider,
   testFirestoreConnection,
 } from '../lib/firebase';
@@ -91,6 +92,7 @@ interface AuthActionResult {
 interface StoreContextValue {
   authReady: boolean;
   productsLoading: boolean;
+  productsError: string | null;
   isUsingSeedFallback: boolean;
   products: Product[];
   publishedProducts: Product[];
@@ -464,6 +466,7 @@ function syncBrowserPath(path: string) {
 export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [authReady, setAuthReady] = useState(false);
   const [productsLoading, setProductsLoading] = useState(true);
+  const [productsError, setProductsError] = useState<string | null>(null);
   const [isUsingSeedFallback, setIsUsingSeedFallback] = useState(false);
   const [products, setProducts] = useState<Product[]>([]);
   const [blogs, setBlogs] = useState<BlogPost[]>(SEED_BLOGS);
@@ -668,6 +671,8 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   // Real-time Products & Inventory Subscriptions (strictly live Firestore — no fake seed fallback)
   useEffect(() => {
     if (!authReady) return;
+    setProductsLoading(true);
+    setProductsError(null);
 
     let unsubProducts: () => void;
     if (userProfile.isAdmin) {
@@ -675,18 +680,30 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         (items) => {
           setProducts(items);
           setIsUsingSeedFallback(false);
+          setProductsError(null);
           setProductsLoading(false);
         },
-        () => setProductsLoading(false)
+        (err) => {
+          setProductsError(
+            formatFirestoreErrorMessage(err, 'Unable to load products from Firestore.')
+          );
+          setProductsLoading(false);
+        }
       );
     } else {
       unsubProducts = firestoreService.subscribePublishedProducts(
         (items) => {
           setProducts(items);
           setIsUsingSeedFallback(false);
+          setProductsError(null);
           setProductsLoading(false);
         },
-        () => setProductsLoading(false)
+        (err) => {
+          setProductsError(
+            formatFirestoreErrorMessage(err, 'Unable to load products right now.')
+          );
+          setProductsLoading(false);
+        }
       );
     }
 
@@ -1790,6 +1807,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const value: StoreContextValue = {
     authReady,
     productsLoading,
+    productsError,
     isUsingSeedFallback,
     products,
     publishedProducts,

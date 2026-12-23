@@ -142,31 +142,39 @@ export async function parseBulkProductFile(file: File): Promise<{
 
   rawRows.forEach((row, index) => {
     const rowNum = index + 2;
-    const sku = String(readSafeCell(row, 'SKU', 'sku') ?? '').trim().toUpperCase();
-    const name = String(readSafeCell(row, 'Name', 'name') ?? '').trim();
-    const subtitle = String(readSafeCell(row, 'Subtitle', 'subtitle') ?? '').trim() || `${name} Heritage Ensemble`;
+    const sku = String(readSafeCell(row, 'SKU', 'sku') ?? '').trim().toUpperCase().slice(0, 40);
+    const name = String(readSafeCell(row, 'Name', 'name') ?? '').trim().slice(0, 140);
+    const rawSubtitle = String(readSafeCell(row, 'Subtitle', 'subtitle') ?? '').trim();
+    const subtitle = (rawSubtitle.length >= 3 ? rawSubtitle : `${name} Heritage Ensemble`).slice(0, 200);
     const categoryRaw = String(readSafeCell(row, 'Category', 'category') ?? 'stitched-suits').trim().toLowerCase();
-    const subcategory = String(readSafeCell(row, 'Subcategory', 'subcategory') ?? 'Designer suits').trim();
+    const rawSubcategory = String(readSafeCell(row, 'Subcategory', 'subcategory') ?? '').trim();
+    const subcategory = (rawSubcategory.length >= 2 ? rawSubcategory : 'Designer suits').slice(0, 80);
     const productTypeRaw = String(readSafeCell(row, 'ProductType', 'productType') ?? 'Stitched').trim();
     const mrp = Number(readSafeCell(row, 'MRP_INR', 'MRP', 'price') ?? 0);
     const selling = Number(readSafeCell(row, 'SellingPrice_INR', 'SellingPrice', 'discountPrice') ?? mrp);
     const costRaw = readSafeCell(row, 'CostPrice_INR', 'CostPrice', 'costPrice') ?? '';
-    const costPrice = costRaw !== '' && !Number.isNaN(Number(costRaw)) ? Number(costRaw) : undefined;
-    const stockQuantity = Math.max(0, Math.round(Number(readSafeCell(row, 'StockQty', 'stockQuantity') ?? 0)));
-    const fabric = String(readSafeCell(row, 'Fabric', 'fabric') ?? 'Chanderi Silk').trim();
-    const occasion = String(readSafeCell(row, 'Occasion', 'occasion') ?? 'Festive').trim();
-    const workType = String(readSafeCell(row, 'WorkType', 'workType') ?? 'Zari').trim();
+    const costPrice = costRaw !== '' && Number.isFinite(Number(costRaw)) && Number(costRaw) >= 0 ? Number(costRaw) : undefined;
+    const stockQuantity = Math.max(0, Math.min(100000, Math.round(Number(readSafeCell(row, 'StockQty', 'stockQuantity') ?? 0) || 0)));
+    const rawFabric = String(readSafeCell(row, 'Fabric', 'fabric') ?? '').trim();
+    const fabric = (rawFabric.length >= 2 ? rawFabric : 'Chanderi Silk').slice(0, 140);
+    const rawOccasion = String(readSafeCell(row, 'Occasion', 'occasion') ?? '').trim();
+    const occasion = (rawOccasion.length >= 2 ? rawOccasion : 'Festive').slice(0, 80);
+    const rawWorkType = String(readSafeCell(row, 'WorkType', 'workType') ?? '').trim();
+    const workType = (rawWorkType.length >= 2 ? rawWorkType : 'Zari').slice(0, 80);
     const sizesRaw = String(readSafeCell(row, 'Sizes', 'sizes') ?? '').trim();
     const colorsRaw = String(readSafeCell(row, 'Colors', 'colors') ?? '').trim();
-    const description =
-      String(readSafeCell(row, 'Description', 'description') ?? '').trim() ||
-      `${name} crafted by SWARGRANI New Market, Kolkata atelier in ${fabric} with ${workType} detailing.`;
+    const rawDescription = String(readSafeCell(row, 'Description', 'description') ?? '').trim();
+    const description = (
+      rawDescription.length >= 10
+        ? rawDescription
+        : `${name} crafted by SWARGRANI New Market, Kolkata atelier in ${fabric} with ${workType} detailing.`
+    ).slice(0, 2500);
     const candidateImageUrl = String(readSafeCell(row, 'ImageURL', 'imageUrl') ?? '').trim();
     const imageUrl =
       candidateImageUrl && isSafeMediaUrl(candidateImageUrl) ? candidateImageUrl : IMAGES.stitchedBlush;
 
-    if (!sku || !/^[A-Z0-9-]+$/.test(sku)) {
-      errors.push(`Row ${rowNum}: Invalid SKU "${sku || '(empty)'}". Use alphanumeric & hyphens.`);
+    if (!sku || sku.length < 3 || !/^[A-Z0-9-]+$/.test(sku)) {
+      errors.push(`Row ${rowNum}: Invalid SKU "${sku || '(empty)'}". Use 3–40 letters, numbers, or hyphens.`);
       return;
     }
     if (name.length < 3) {
@@ -177,7 +185,7 @@ export async function parseBulkProductFile(file: File): Promise<{
       errors.push(`Row ${rowNum} (${sku}): Invalid Category "${categoryRaw}".`);
       return;
     }
-    if (!Number.isFinite(mrp) || mrp <= 0 || !Number.isFinite(selling) || selling <= 0 || selling > mrp) {
+    if (!Number.isFinite(mrp) || mrp <= 0 || mrp > 1_000_000 || !Number.isFinite(selling) || selling <= 0 || selling > mrp) {
       errors.push(`Row ${rowNum} (${sku}): Selling price (${selling}) must be > 0 and <= MRP (${mrp}).`);
       return;
     }
@@ -186,29 +194,36 @@ export async function parseBulkProductFile(file: File): Promise<{
       productTypeRaw === 'Unstitched' || productTypeRaw === 'Indo-Western' ? productTypeRaw : 'Stitched';
 
     const sizes = sizesRaw
-      ? sizesRaw.split(/[|,]/).map((s) => s.trim()).filter(Boolean)
+      ? sizesRaw.split(/[|,]/).map((s) => s.trim().slice(0, 64)).filter(Boolean)
       : productType === 'Unstitched'
         ? ['Unstitched (Free Size)']
         : ['XS', 'S', 'M', 'L', 'XL'];
 
-    const colors = colorsRaw
+    const parsedColors = colorsRaw
       ? colorsRaw
           .split(/[|,]/)
           .map((token) => {
             const [cName, cHex] = token.split(':').map((s) => s.trim());
+            const cleanColor = (cName || '').slice(0, 64);
             return {
-              name: cName || 'Signature Maroon',
+              name: cleanColor.length >= 2 ? cleanColor : 'Signature Maroon',
               hex: cHex && /^#[0-9A-Fa-f]{6}$/.test(cHex) ? cHex : '#5A1424',
               image: imageUrl,
             };
           })
           .slice(0, 6)
-      : [{ name: 'Deep Maroon', hex: '#5A1424', image: imageUrl }];
+      : [];
+    const colors =
+      parsedColors.length > 0 ? parsedColors : [{ name: 'Deep Maroon', hex: '#5A1424', image: imageUrl }];
 
     const category = categoryRaw as Product['category'];
-    const discountPercent = Math.max(0, Math.round(((mrp - selling) / mrp) * 100));
-    const slug = `${name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '')}-${sku.toLowerCase()}`;
-    const id = `swg-${sku.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;
+    const discountPercent = Math.max(0, Math.min(95, Math.round(((mrp - selling) / mrp) * 100)));
+    const slugBase = `${name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '')}-${sku.toLowerCase()}`
+      .replace(/[^a-z0-9-]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 140);
+    const slug = slugBase.length >= 3 ? slugBase : `lot-${sku.toLowerCase().slice(0, 120)}`;
+    const id = `swg-${sku.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '')}`.slice(0, 120);
 
     const featuredStr = String(row.Featured ?? '').trim().toLowerCase();
     const bestSellerStr = String(row.BestSeller ?? '').trim().toLowerCase();
@@ -218,14 +233,16 @@ export async function parseBulkProductFile(file: File): Promise<{
       id,
       sku,
       slug,
-      name: name.slice(0, 140),
-      subtitle: subtitle.slice(0, 200),
+      name,
+      subtitle,
       category,
-      subcategory: subcategory || 'Designer suits',
+      subcategory,
       categoryLabel: CATEGORY_LABEL_MAP[category],
       productType,
-      description: description.slice(0, 2500),
+      description,
       images: [imageUrl],
+      minOrderQty: 4,
+      packSize: 4,
       price: mrp,
       discountPrice: selling,
       discountPercent,

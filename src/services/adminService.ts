@@ -906,17 +906,18 @@ export const adminService = {
       activeStatus: boolean;
     }>,
     actorEmail: string,
-    canEditLaunchAndActive: boolean
+    canEditLaunchAndActive: boolean,
+    existingVariants: InventoryVariant[] = []
   ): Promise<number> {
     if (!updates.length) return 0;
     const path = 'products';
     try {
-      const batch = writeBatch(db);
+      const ops: Array<(batch: ReturnType<typeof writeBatch>) => void> = [];
       let count = 0;
       const dateRegex = /^\d{4}-\d{2}-\d{2}$/;
 
       for (const item of updates) {
-        const cleanQty = Math.max(0, Math.min(100000, Math.round(item.stockQuantity)));
+        const cleanQty = Math.max(0, Math.min(100000, Math.round(Number(item.stockQuantity) || 0)));
         const prodPatch: Record<string, unknown> = {
           stockQuantity: cleanQty,
           allowPreOrder: Boolean(item.allowPreOrder),
@@ -935,29 +936,52 @@ export const adminService = {
             prodPatch.launchDate = deleteField();
           }
         }
-        batch.update(doc(db, 'products', item.product.id), prodPatch);
+        ops.push((batch) => batch.update(doc(db, 'products', item.product.id), prodPatch));
 
         if (cleanQty !== item.product.stockQuantity) {
+          // Keep variant inventory docs in sync so Product Detail Page never shows stale 0 stock
+          const prodVariants = existingVariants.filter((v) => v.productId === item.product.id);
+          if (prodVariants.length > 0) {
+            const baseQty = Math.floor(cleanQty / prodVariants.length);
+            const remainder = cleanQty % prodVariants.length;
+            prodVariants.forEach((v, idx) => {
+              const allocated = cleanQty === 0 ? 0 : baseQty + (idx < remainder ? 1 : 0);
+              ops.push((batch) =>
+                batch.update(doc(db, 'inventory', v.id), {
+                  stockQuantity: allocated,
+                  updatedAt: serverTimestamp(),
+                })
+              );
+            });
+          }
+
           const histId = `stk_${Date.now()}_${count}_${Math.random().toString(36).slice(2, 6)}`;
-          batch.set(doc(db, 'stockHistory', histId), {
-            productId: item.product.id,
-            sku: item.product.sku,
-            productName: item.product.name.slice(0, 140),
-            size: item.product.sizes[0] || 'Standard',
-            colorName: item.product.colors[0]?.name || 'Default',
-            previousQty: item.product.stockQuantity,
-            newQty: cleanQty,
-            delta: cleanQty - item.product.stockQuantity,
-            changeType: 'Manual Adjustment',
-            reason: 'Admin Stock Update Page quick update',
-            actorEmail: actorEmail.slice(0, 160),
-            createdAt: serverTimestamp(),
-          });
+          ops.push((batch) =>
+            batch.set(doc(db, 'stockHistory', histId), {
+              productId: item.product.id,
+              sku: item.product.sku,
+              productName: item.product.name.slice(0, 140),
+              size: item.product.sizes[0] || 'Standard',
+              colorName: item.product.colors[0]?.name || 'Default',
+              previousQty: Math.max(0, Number(item.product.stockQuantity) || 0),
+              newQty: cleanQty,
+              delta: cleanQty - (Number(item.product.stockQuantity) || 0),
+              changeType: 'Manual Adjustment',
+              reason: 'Admin Stock Update Page quick update',
+              actorEmail: (actorEmail || 'admin').slice(0, 160),
+              createdAt: serverTimestamp(),
+            })
+          );
         }
         count += 1;
       }
 
-      await batch.commit();
+      const CHUNK_SIZE = 400;
+      for (let i = 0; i < ops.length; i += CHUNK_SIZE) {
+        const batch = writeBatch(db);
+        ops.slice(i, i + CHUNK_SIZE).forEach((apply) => apply(batch));
+        await batch.commit();
+      }
       return count;
     } catch (error) {
       handleFirestoreError(error, OperationType.UPDATE, path);
@@ -1242,66 +1266,122 @@ export const adminService = {
     }
   },
 
-  // --- Bulk Product Import Helper ---
+  // --- Bulk Product Import Helper (commits products first so inventory rules' exists() check succeeds) ---
   async bulkImportProducts(productsToImport: Product[], actorEmail: string): Promise<number> {
     if (!productsToImport.length) return 0;
-    const batch = writeBatch(db);
+    const productOps: Array<(batch: ReturnType<typeof writeBatch>) => void> = [];
+    const secondaryOps: Array<(batch: ReturnType<typeof writeBatch>) => void> = [];
     let count = 0;
 
     for (const p of productsToImport) {
-      const { id, createdAtMs: _ignore, ...rest } = p;
-      const cleanPayload: Record<string, unknown> = { ...rest };
-      if (typeof cleanPayload.costPrice !== 'number') delete cleanPayload.costPrice;
-      if (typeof cleanPayload.scheduledPublishAtMs !== 'number') delete cleanPayload.scheduledPublishAtMs;
-      if (typeof cleanPayload.reservedQuantity !== 'number') delete cleanPayload.reservedQuantity;
-      if (typeof cleanPayload.soldQuantity !== 'number') delete cleanPayload.soldQuantity;
+      const safeId = p.id
+        .trim()
+        .replace(/[^a-zA-Z0-9_-]/g, '-')
+        .replace(/^-+|-+$/g, '')
+        .slice(0, 128);
+      if (safeId.length < 2) continue;
 
-      batch.set(doc(db, 'products', id), {
-        ...cleanPayload,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
+      const cleanPayload: Record<string, unknown> = {
+        sku: p.sku.trim().toUpperCase().slice(0, 40),
+        slug: p.slug.trim().toLowerCase().slice(0, 140),
+        name: p.name.trim().slice(0, 140),
+        subtitle: p.subtitle.trim().slice(0, 200),
+        category: p.category,
+        subcategory: p.subcategory.trim().slice(0, 80),
+        categoryLabel: p.categoryLabel.trim().slice(0, 80),
+        productType: p.productType,
+        description: p.description.trim().slice(0, 2500),
+        images: p.images.slice(0, 8),
+        minOrderQty: Math.max(2, Math.min(1000, Math.round(p.minOrderQty || 4))),
+        packSize: Math.max(2, Math.min(200, Math.round(p.packSize || 4))),
+        price: p.price,
+        discountPrice: p.discountPrice,
+        discountPercent: Math.max(0, Math.min(95, p.discountPercent)),
+        fabric: p.fabric.trim().slice(0, 140),
+        occasion: p.occasion.trim().slice(0, 80),
+        workType: p.workType.trim().slice(0, 80),
+        colors: p.colors.slice(0, 6),
+        sizes: p.sizes.slice(0, 8),
+        stockQuantity: Math.max(0, Math.min(100000, Math.round(p.stockQuantity || 0))),
+        specifications: p.specifications || {},
+        rating: p.rating ?? 4.8,
+        reviewCount: p.reviewCount ?? 0,
+        salesCount: p.salesCount ?? 0,
+        featuredStatus: Boolean(p.featuredStatus),
+        bestSeller: Boolean(p.bestSeller),
+        isNewArrival: Boolean(p.isNewArrival),
+        activeStatus: Boolean(p.activeStatus),
+      };
+      if (typeof p.costPrice === 'number' && Number.isFinite(p.costPrice) && p.costPrice >= 0) {
+        cleanPayload.costPrice = p.costPrice;
+      }
 
-      const perVariantStock =
-        p.stockQuantity === 0
-          ? 0
-          : Math.max(1, Math.floor(p.stockQuantity / Math.max(1, p.sizes.length)));
-      for (const size of p.sizes) {
-        for (const color of p.colors) {
-          const slugSize = size.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 48);
-          const slugColor = color.name.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 48);
-          const variantId = `${id}_${slugSize}_${slugColor}`;
-          batch.set(doc(db, 'inventory', variantId), {
-            productId: id,
-            sku: `${p.sku}-${slugSize.toUpperCase().slice(0, 6)}`,
-            size,
-            colorName: color.name,
-            stockQuantity: perVariantStock,
-            updatedAt: serverTimestamp(),
-          });
+      productOps.push((batch) =>
+        batch.set(doc(db, 'products', safeId), {
+          ...cleanPayload,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        })
+      );
+
+      const safeStock = Number(cleanPayload.stockQuantity || 0);
+      const totalVariants = p.sizes.length * p.colors.length;
+      const baseQty = totalVariants > 0 ? Math.floor(safeStock / totalVariants) : 0;
+      const remainder = totalVariants > 0 ? safeStock % totalVariants : 0;
+      let vIdx = 0;
+
+      for (const size of p.sizes.slice(0, 8)) {
+        for (const color of p.colors.slice(0, 6)) {
+          const slugSize = size.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 48) || 'std';
+          const slugColor = color.name.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 48) || 'col';
+          const variantId = `${safeId}_${slugSize}_${slugColor}`.slice(0, 128);
+          const allocated = safeStock === 0 ? 0 : baseQty + (vIdx < remainder ? 1 : 0);
+          vIdx += 1;
+          secondaryOps.push((batch) =>
+            batch.set(doc(db, 'inventory', variantId), {
+              productId: safeId,
+              sku: `${String(cleanPayload.sku)}-${slugSize.toUpperCase().slice(0, 6)}`.slice(0, 50),
+              size,
+              colorName: color.name.slice(0, 64),
+              stockQuantity: allocated,
+              updatedAt: serverTimestamp(),
+            })
+          );
         }
       }
 
       const histId = `stk_${Date.now()}_${count}_${Math.random().toString(36).slice(2, 5)}`;
-      batch.set(doc(db, 'stockHistory', histId), {
-        productId: id,
-        sku: p.sku,
-        productName: p.name.slice(0, 140),
-        size: p.sizes[0] || 'Standard',
-        colorName: p.colors[0]?.name || 'Default',
-        previousQty: 0,
-        newQty: p.stockQuantity,
-        delta: p.stockQuantity,
-        changeType: 'Bulk Upload',
-        reason: 'Bulk spreadsheet import',
-        actorEmail: actorEmail.slice(0, 160),
-        createdAt: serverTimestamp(),
-      });
+      secondaryOps.push((batch) =>
+        batch.set(doc(db, 'stockHistory', histId), {
+          productId: safeId,
+          sku: String(cleanPayload.sku),
+          productName: String(cleanPayload.name).slice(0, 140),
+          size: p.sizes[0] || 'Standard',
+          colorName: p.colors[0]?.name || 'Default',
+          previousQty: 0,
+          newQty: safeStock,
+          delta: safeStock,
+          changeType: 'Bulk Upload',
+          reason: 'Bulk spreadsheet import',
+          actorEmail: (actorEmail || 'admin').slice(0, 160),
+          createdAt: serverTimestamp(),
+        })
+      );
 
       count += 1;
     }
 
-    await batch.commit();
+    const CHUNK_SIZE = 400;
+    for (let i = 0; i < productOps.length; i += CHUNK_SIZE) {
+      const batch = writeBatch(db);
+      productOps.slice(i, i + CHUNK_SIZE).forEach((apply) => apply(batch));
+      await batch.commit();
+    }
+    for (let i = 0; i < secondaryOps.length; i += CHUNK_SIZE) {
+      const batch = writeBatch(db);
+      secondaryOps.slice(i, i + CHUNK_SIZE).forEach((apply) => apply(batch));
+      await batch.commit();
+    }
     return count;
   },
 

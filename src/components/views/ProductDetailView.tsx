@@ -46,6 +46,7 @@ interface ProductDetailViewProps {
 
 export const ProductDetailView: React.FC<ProductDetailViewProps> = ({ slug }) => {
   const {
+    products,
     publishedProducts,
     navigateToHome,
     navigateToCategory,
@@ -62,7 +63,14 @@ export const ProductDetailView: React.FC<ProductDetailViewProps> = ({ slug }) =>
   } = useStore();
 
   const { t } = useLanguage();
-  const product = publishedProducts.find((p) => p.slug === slug) ?? publishedProducts[0];
+  const catalogPool = userProfile.isAdmin ? products : publishedProducts;
+  const product = catalogPool.find((p) => p.slug === slug);
+  const isDraftPreview = Boolean(
+    product &&
+      (!product.activeStatus ||
+        (typeof product.scheduledPublishAtMs === 'number' &&
+          product.scheduledPublishAtMs > Date.now()))
+  );
 
   const [selectedColor, setSelectedColor] = useState<ProductColor>(
     product?.colors[0] || { name: 'Assorted Set', hex: '#5A1424' }
@@ -202,6 +210,19 @@ export const ProductDetailView: React.FC<ProductDetailViewProps> = ({ slug }) =>
   return (
     <section className="py-5 sm:py-10 lg:py-12 bg-[#FAF7F2] pb-24 lg:pb-16">
       <div className="max-w-[1440px] mx-auto px-3 sm:px-6 lg:px-10">
+        {isDraftPreview && (
+          <div className="mb-4 p-3 rounded-lg bg-amber-50 border border-amber-300 text-xs text-amber-950 flex items-center gap-2">
+            <ShieldAlert className="w-4 h-4 shrink-0 text-amber-700" />
+            <span>
+              <strong>Admin Preview:</strong>{' '}
+              {!product.activeStatus
+                ? 'This product is currently saved as a Draft and is hidden from public buyers.'
+                : `This product is scheduled to go live on ${new Date(
+                    product.scheduledPublishAtMs!
+                  ).toLocaleDateString('en-IN')}.`}
+            </span>
+          </div>
+        )}
         {/* Breadcrumb */}
         <div className="flex items-center gap-2 text-xs text-[#6B5D5F] pb-4 sm:pb-6 border-b border-[#E5DACB] overflow-x-auto no-scrollbar whitespace-nowrap">
           <button

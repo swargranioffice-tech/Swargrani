@@ -71,6 +71,40 @@ export function handleFirestoreError(
   throw new Error(JSON.stringify(errInfo));
 }
 
+export function formatFirestoreErrorMessage(
+  error: unknown,
+  fallback = 'Unable to save changes right now. Please try again.'
+): string {
+  const raw = error instanceof Error ? error.message : String(error ?? '');
+  let message = raw;
+  try {
+    const parsed = JSON.parse(raw) as { error?: string; operationType?: string; path?: string | null };
+    if (parsed && typeof parsed.error === 'string' && parsed.error.trim()) {
+      message = parsed.error.trim();
+    }
+  } catch {
+    // Plain error message
+  }
+
+  const lower = message.toLowerCase();
+  if (lower.includes('missing or insufficient permissions') || lower.includes('permission-denied')) {
+    return 'Permission denied by Firestore security rules. Please confirm you are signed in with a verified Super Admin or Product Manager account and that all product fields are valid.';
+  }
+  if (lower.includes('maximum size') || lower.includes('exceeds the maximum') || lower.includes('1,048,576') || lower.includes('1048576')) {
+    return 'This product is too large to save in one document. Please remove a photo or re-upload smaller JPG/WebP images.';
+  }
+  if (lower.includes('offline') || lower.includes('unavailable') || lower.includes('network')) {
+    return 'Network connection interrupted while reaching Firestore. Please check your connection and try again.';
+  }
+  if (lower.includes('resource-exhausted') || lower.includes('quota')) {
+    return 'Storage quota or write rate limit reached. Please wait a moment and try again.';
+  }
+  if (lower.includes('invalid argument') || lower.includes('invalid-argument')) {
+    return 'One or more product fields contain invalid data. Please review prices, dates, photos, and SKU.';
+  }
+  return message.trim() || fallback;
+}
+
 export async function testFirestoreConnection(): Promise<boolean> {
   try {
     await getDocFromServer(doc(db, 'coupons', 'SWARGRANI10'));

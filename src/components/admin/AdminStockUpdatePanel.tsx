@@ -13,6 +13,7 @@ import {
   Unlock,
 } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
+import { formatFirestoreErrorMessage } from '../../lib/firebase';
 import { adminService } from '../../services/adminService';
 import { Product } from '../../types/store';
 import { ResilientImage } from '../ui/ResilientImage';
@@ -30,6 +31,8 @@ type StockFilterMode = 'all' | 'out' | 'low' | 'preorder' | 'draft';
 export const AdminStockUpdatePanel: React.FC = () => {
   const {
     products,
+    productsError,
+    inventoryVariants,
     storeSettings,
     userProfile,
     logAdminActivity,
@@ -65,6 +68,7 @@ export const AdminStockUpdatePanel: React.FC = () => {
   const [filterMode, setFilterMode] = useState<StockFilterMode>('all');
   const [drafts, setDrafts] = useState<Record<string, StockDraftRow>>({});
   const [savingStock, setSavingStock] = useState(false);
+  const [stockError, setStockError] = useState('');
 
   const getRowValues = (p: Product): StockDraftRow => {
     if (drafts[p.id]) return drafts[p.id];
@@ -157,7 +161,7 @@ export const AdminStockUpdatePanel: React.FC = () => {
       );
     } catch (err) {
       showToast(
-        err instanceof Error ? err.message : 'Failed to toggle Stock Update Mode.',
+        formatFirestoreErrorMessage(err, 'Failed to toggle Stock Update Mode.'),
         'error'
       );
     } finally {
@@ -187,7 +191,7 @@ export const AdminStockUpdatePanel: React.FC = () => {
       showToast('Stock Update Page notice details saved.', 'success');
     } catch (err) {
       showToast(
-        err instanceof Error ? err.message : 'Failed to save Stock Update notice.',
+        formatFirestoreErrorMessage(err, 'Failed to save Stock Update notice.'),
         'error'
       );
     } finally {
@@ -197,6 +201,16 @@ export const AdminStockUpdatePanel: React.FC = () => {
 
   const handleSaveAllStockChanges = async () => {
     if (dirtyProducts.length === 0) return;
+    setStockError('');
+    for (const product of dirtyProducts) {
+      const d = getRowValues(product);
+      if (d.launchDate && d.stockEndDate && d.stockEndDate < d.launchDate) {
+        const msg = `${product.sku}: Stock Ending Date must be on or after the Launching Date.`;
+        setStockError(msg);
+        showToast(msg, 'error');
+        return;
+      }
+    }
     setSavingStock(true);
     try {
       const updates = dirtyProducts.map((product) => {
@@ -213,7 +227,8 @@ export const AdminStockUpdatePanel: React.FC = () => {
       const updatedCount = await adminService.quickUpdateProductsStock(
         updates,
         userProfile.email || 'admin',
-        canEditLaunchAndActive
+        canEditLaunchAndActive,
+        inventoryVariants
       );
       setDrafts({});
       await logAdminActivity({
@@ -224,10 +239,9 @@ export const AdminStockUpdatePanel: React.FC = () => {
       await triggerSitemapRefresh(`Stock update saved for ${updatedCount} product(s)`).catch(() => {});
       showToast(`Saved live stock & schedule updates for ${updatedCount} product(s).`, 'success');
     } catch (err) {
-      showToast(
-        err instanceof Error ? err.message : 'Failed to save stock updates.',
-        'error'
-      );
+      const msg = formatFirestoreErrorMessage(err, 'Failed to save stock updates.');
+      setStockError(msg);
+      showToast(msg, 'error');
     } finally {
       setSavingStock(false);
     }
@@ -361,6 +375,7 @@ export const AdminStockUpdatePanel: React.FC = () => {
 
       {/* Customize Public Stock Update Page Notice */}
       <form
+        noValidate
         onSubmit={handleSaveNoticeOnly}
         className="bg-white rounded-2xl border border-[#E5DACB] p-5 sm:p-6 space-y-4"
       >
@@ -520,6 +535,16 @@ export const AdminStockUpdatePanel: React.FC = () => {
               ))}
             </div>
           </div>
+
+          {(stockError || productsError) && (
+            <div
+              role="alert"
+              className="p-3 rounded-lg bg-[#F6EAEC] border border-[#8B1E2B]/30 text-xs text-[#8B1E2B] flex items-start gap-2"
+            >
+              <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+              <span>{stockError || productsError}</span>
+            </div>
+          )}
         </div>
 
         {filteredProducts.length === 0 ? (

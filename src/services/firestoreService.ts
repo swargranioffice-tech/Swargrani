@@ -502,8 +502,8 @@ export const firestoreService = {
         onData(items, false);
       },
       (error) => {
+        console.error('Firestore Error (subscribePublishedProducts):', error);
         if (onError) onError(error);
-        handleFirestoreError(error, OperationType.LIST, path);
       }
     );
   },
@@ -522,8 +522,8 @@ export const firestoreService = {
         onData(items);
       },
       (error) => {
+        console.error('Firestore Error (subscribeAllProductsAdmin):', error);
         if (onError) onError(error);
-        handleFirestoreError(error, OperationType.LIST, path);
       }
     );
   },
@@ -551,7 +551,7 @@ export const firestoreService = {
         onData(items);
       },
       (error) => {
-        handleFirestoreError(error, OperationType.LIST, path);
+        console.error('Firestore Error (subscribeInventory):', error);
       }
     );
   },
@@ -636,12 +636,19 @@ export const firestoreService = {
     }
   },
 
-  async upsertProduct(product: Product, isNew: boolean): Promise<void> {
-    const path = `products/${product.id}`;
+  async upsertProduct(product: Product, isNew: boolean): Promise<{ inventoryWarning?: string }> {
+    const safeId = String(product.id ?? '')
+      .trim()
+      .replace(/[^a-zA-Z0-9_-]/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 128);
+    if (safeId.length < 2) {
+      throw new Error('Invalid product ID. Please close and reopen the product form.');
+    }
+    const path = `products/${safeId}`;
     try {
-      const { id, createdAtMs: _ignore, ...rest } = product;
-      const productRef = doc(db, 'products', id);
-      const cleanImages = (Array.isArray(rest.images) ? rest.images : [])
+      const productRef = doc(db, 'products', safeId);
+      const cleanImages = (Array.isArray(product.images) ? product.images : [])
         .map((img) => String(img ?? '').trim())
         .filter(Boolean)
         .slice(0, 8);
@@ -652,7 +659,7 @@ export const firestoreService = {
         );
       }
 
-      const cleanColors = (Array.isArray(rest.colors) ? rest.colors : [])
+      const cleanColors = (Array.isArray(product.colors) ? product.colors : [])
         .map((c) => {
           const name = String(c?.name ?? '').trim().slice(0, 64);
           const hex = String(c?.hex ?? '#5A1424').trim().slice(0, 16) || '#5A1424';
@@ -668,7 +675,7 @@ export const firestoreService = {
         throw new Error('Please add at least one colour (2+ characters).');
       }
 
-      const cleanSizes = (Array.isArray(rest.sizes) ? rest.sizes : [])
+      const cleanSizes = (Array.isArray(product.sizes) ? product.sizes : [])
         .map((s) => String(s ?? '').trim().slice(0, 64))
         .filter(Boolean)
         .slice(0, 8);
@@ -676,100 +683,158 @@ export const firestoreService = {
         throw new Error('Please select at least one size/yardage option.');
       }
 
-      const rawSku = String(rest.sku ?? '').trim().toUpperCase().slice(0, 40);
-      const rawSlug = String(rest.slug ?? '')
+      const rawSku = String(product.sku ?? '').trim().toUpperCase().slice(0, 40);
+      if (rawSku.length < 3) {
+        throw new Error('SKU must be at least 3 characters.');
+      }
+      const rawSlug = String(product.slug ?? '')
         .trim()
         .toLowerCase()
         .replace(/[^a-z0-9-]+/g, '-')
         .replace(/^-+|-+$/g, '')
         .slice(0, 140);
-      const safeSlug = rawSlug.length >= 3 ? rawSlug : id.toLowerCase().slice(0, 140);
+      const safeSlug = rawSlug.length >= 3 ? rawSlug : safeId.toLowerCase().slice(0, 140);
+
+      const safePrice = Number.isFinite(Number(product.price)) ? Math.round(Number(product.price)) : 0;
+      const safeDiscountPrice = Number.isFinite(Number(product.discountPrice))
+        ? Math.round(Number(product.discountPrice))
+        : 0;
+      if (safePrice <= 0 || safePrice > 1_000_000 || safeDiscountPrice <= 0 || safeDiscountPrice > safePrice) {
+        throw new Error('Wholesale rate must be greater than ₹0 and less than or equal to Retail MRP.');
+      }
+      const safeDiscountPercent = Math.max(
+        0,
+        Math.min(95, Math.round(((safePrice - safeDiscountPrice) / safePrice) * 100))
+      );
 
       const cleanSpecs = stripUndefinedFields(
-        (rest.specifications && typeof rest.specifications === 'object'
-          ? rest.specifications
+        (product.specifications && typeof product.specifications === 'object'
+          ? product.specifications
           : {}) as Record<string, unknown>
       );
 
-      const cleanPayload: Record<string, unknown> = stripUndefinedFields({
-        ...rest,
+      const validCategories: Product['category'][] = [
+        'stitched-suits',
+        'unstitched-suits',
+        'indo-western',
+        'designer-suits',
+        'party-wear',
+        'festive-collection',
+        'casual-wear',
+      ];
+      const safeCategory = validCategories.includes(product.category)
+        ? product.category
+        : 'stitched-suits';
+      const validTypes: Product['productType'][] = ['Stitched', 'Unstitched', 'Indo-Western'];
+      const safeType = validTypes.includes(product.productType) ? product.productType : 'Stitched';
+
+      const safeMoq =
+        typeof product.minOrderQty === 'number' && Number.isFinite(product.minOrderQty)
+          ? Math.max(2, Math.min(1000, Math.round(product.minOrderQty)))
+          : 4;
+      const safePackSize =
+        typeof product.packSize === 'number' && Number.isFinite(product.packSize)
+          ? Math.max(2, Math.min(200, Math.round(product.packSize)))
+          : Math.min(200, safeMoq);
+      const safeStockQty = Math.max(
+        0,
+        Math.min(100000, Math.round(Number.isFinite(Number(product.stockQuantity)) ? Number(product.stockQuantity) : 0))
+      );
+      const safeRating = Math.max(
+        0,
+        Math.min(5, Number.isFinite(Number(product.rating)) ? Number(product.rating) : 4.8)
+      );
+      const safeReviewCount = Math.max(
+        0,
+        Math.min(1_000_000, Math.round(Number.isFinite(Number(product.reviewCount)) ? Number(product.reviewCount) : 0))
+      );
+      const safeSalesCount = Math.max(
+        0,
+        Math.min(1_000_000, Math.round(Number.isFinite(Number(product.salesCount)) ? Number(product.salesCount) : 0))
+      );
+
+      // Strictly whitelist only fields allowed by firestore.rules isValidProduct
+      const cleanPayload: Record<string, unknown> = {
         sku: rawSku,
         slug: safeSlug,
-        name: String(rest.name ?? '').trim().slice(0, 140),
-        subtitle: String(rest.subtitle ?? '').trim().slice(0, 200),
-        description: String(rest.description ?? '').trim().slice(0, 2500),
-        fabric: String(rest.fabric ?? '').trim().slice(0, 140),
-        occasion: String(rest.occasion ?? '').trim().slice(0, 80),
-        workType: String(rest.workType ?? '').trim().slice(0, 80),
-        subcategory: String(rest.subcategory ?? '').trim().slice(0, 80) || 'Wholesale Lot',
-        categoryLabel: String(rest.categoryLabel ?? '').trim().slice(0, 80) || 'Stitched Suits',
+        name: String(product.name ?? '').trim().slice(0, 140),
+        subtitle: String(product.subtitle ?? '').trim().slice(0, 200),
+        category: safeCategory,
+        subcategory: String(product.subcategory ?? '').trim().slice(0, 80) || 'Wholesale Lot',
+        categoryLabel: String(product.categoryLabel ?? '').trim().slice(0, 80) || 'Stitched Suits',
+        productType: safeType,
+        description: String(product.description ?? '').trim().slice(0, 2500),
         images: cleanImages,
+        minOrderQty: safeMoq,
+        packSize: safePackSize,
+        price: safePrice,
+        discountPrice: safeDiscountPrice,
+        discountPercent: safeDiscountPercent,
+        fabric: String(product.fabric ?? '').trim().slice(0, 140),
+        occasion: String(product.occasion ?? '').trim().slice(0, 80),
+        workType: String(product.workType ?? '').trim().slice(0, 80),
         colors: cleanColors,
         sizes: cleanSizes,
+        stockQuantity: safeStockQty,
         specifications: cleanSpecs,
-        stockQuantity: Math.max(0, Math.min(100000, Math.round(Number(rest.stockQuantity || 0)))),
-      });
+        rating: safeRating,
+        reviewCount: safeReviewCount,
+        salesCount: safeSalesCount,
+        featuredStatus: Boolean(product.featuredStatus),
+        bestSeller: Boolean(product.bestSeller),
+        isNewArrival: Boolean(product.isNewArrival),
+        activeStatus: Boolean(product.activeStatus),
+        allowPreOrder: Boolean(product.allowPreOrder),
+      };
 
-      if (typeof cleanPayload.costPrice !== 'number' || !Number.isFinite(cleanPayload.costPrice)) {
-        if (isNew) {
-          delete cleanPayload.costPrice;
-        } else {
-          cleanPayload.costPrice = deleteField();
-        }
+      if (typeof product.costPrice === 'number' && Number.isFinite(product.costPrice) && product.costPrice >= 0 && product.costPrice <= 1_000_000) {
+        cleanPayload.costPrice = Math.round(product.costPrice);
+      } else if (!isNew) {
+        cleanPayload.costPrice = deleteField();
       }
-      if (
-        typeof cleanPayload.scheduledPublishAtMs !== 'number' ||
-        !Number.isFinite(cleanPayload.scheduledPublishAtMs)
-      ) {
-        if (isNew) {
-          delete cleanPayload.scheduledPublishAtMs;
-        } else {
-          cleanPayload.scheduledPublishAtMs = deleteField();
-        }
+      if (typeof product.scheduledPublishAtMs === 'number' && Number.isFinite(product.scheduledPublishAtMs) && product.scheduledPublishAtMs > 0) {
+        cleanPayload.scheduledPublishAtMs = Math.round(product.scheduledPublishAtMs);
+      } else if (!isNew) {
+        cleanPayload.scheduledPublishAtMs = deleteField();
       }
-      if (typeof cleanPayload.reservedQuantity !== 'number') delete cleanPayload.reservedQuantity;
-      if (typeof cleanPayload.soldQuantity !== 'number') delete cleanPayload.soldQuantity;
-      if (typeof cleanPayload.videoUrl !== 'string' || !cleanPayload.videoUrl.trim()) {
-        if (isNew) {
-          delete cleanPayload.videoUrl;
-        } else {
-          cleanPayload.videoUrl = deleteField();
-        }
-      } else {
-        cleanPayload.videoUrl = cleanPayload.videoUrl.trim().slice(0, 500);
+      if (typeof product.reservedQuantity === 'number' && Number.isFinite(product.reservedQuantity) && product.reservedQuantity >= 0) {
+        cleanPayload.reservedQuantity = Math.round(product.reservedQuantity);
       }
-      if (typeof cleanPayload.minOrderQty !== 'number' || cleanPayload.minOrderQty < 2) {
-        cleanPayload.minOrderQty = 4;
+      if (typeof product.soldQuantity === 'number' && Number.isFinite(product.soldQuantity) && product.soldQuantity >= 0) {
+        cleanPayload.soldQuantity = Math.round(product.soldQuantity);
       }
-      if (typeof cleanPayload.packSize !== 'number' || cleanPayload.packSize < 2) {
-        cleanPayload.packSize = Number(cleanPayload.minOrderQty) || 4;
+      if (typeof product.videoUrl === 'string' && product.videoUrl.trim().length >= 5) {
+        cleanPayload.videoUrl = product.videoUrl.trim().slice(0, 500);
+      } else if (!isNew) {
+        cleanPayload.videoUrl = deleteField();
       }
 
       const isoPattern = /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/;
-      if (typeof cleanPayload.launchDate === 'string' && isoPattern.test(cleanPayload.launchDate.trim())) {
-        cleanPayload.launchDate = cleanPayload.launchDate.trim();
-      } else if (isNew) {
-        delete cleanPayload.launchDate;
-      } else {
+      if (typeof product.launchDate === 'string' && isoPattern.test(product.launchDate.trim())) {
+        cleanPayload.launchDate = product.launchDate.trim();
+      } else if (!isNew) {
         cleanPayload.launchDate = deleteField();
       }
-
-      if (typeof cleanPayload.stockEndDate === 'string' && isoPattern.test(cleanPayload.stockEndDate.trim())) {
-        cleanPayload.stockEndDate = cleanPayload.stockEndDate.trim();
-      } else if (isNew) {
-        delete cleanPayload.stockEndDate;
-      } else {
+      if (typeof product.stockEndDate === 'string' && isoPattern.test(product.stockEndDate.trim())) {
+        cleanPayload.stockEndDate = product.stockEndDate.trim();
+      } else if (!isNew) {
         cleanPayload.stockEndDate = deleteField();
       }
-
-      cleanPayload.allowPreOrder = Boolean(cleanPayload.allowPreOrder);
-
-      if (typeof cleanPayload.preOrderNote === 'string' && cleanPayload.preOrderNote.trim()) {
-        cleanPayload.preOrderNote = cleanPayload.preOrderNote.trim().slice(0, 160);
-      } else if (isNew) {
-        delete cleanPayload.preOrderNote;
-      } else {
+      if (typeof product.preOrderNote === 'string' && product.preOrderNote.trim()) {
+        cleanPayload.preOrderNote = product.preOrderNote.trim().slice(0, 160);
+      } else if (!isNew) {
         cleanPayload.preOrderNote = deleteField();
+      }
+
+      if (cleanImages.length === 0 && typeof cleanPayload.videoUrl !== 'string') {
+        throw new Error('Please upload at least 1 real product photo or 1 real product video.');
+      }
+
+      const approxBytes = new TextEncoder().encode(JSON.stringify(cleanPayload)).length;
+      if (approxBytes > 950_000) {
+        throw new Error(
+          'This product exceeds Firestore’s 1 MB document limit. Please remove a photo or re-upload smaller JPG/WebP files.'
+        );
       }
 
       if (isNew) {
@@ -785,34 +850,50 @@ export const firestoreService = {
         });
       }
 
-      const invBatch = writeBatch(db);
-      const safeStockQty = Number(cleanPayload.stockQuantity || 0);
-      const perVariantStock =
-        safeStockQty === 0 ? 0 : Math.max(1, Math.floor(safeStockQty / Math.max(1, cleanSizes.length)));
+      // Sync variant inventory rows accurately (non-fatal if product document already succeeded)
+      try {
+        const invBatch = writeBatch(db);
+        const totalVariants = cleanSizes.length * cleanColors.length;
+        const baseQty = totalVariants > 0 ? Math.floor(safeStockQty / totalVariants) : 0;
+        const remainder = totalVariants > 0 ? safeStockQty % totalVariants : 0;
+        let variantIdx = 0;
 
-      for (let sIdx = 0; sIdx < cleanSizes.length; sIdx++) {
-        const size = cleanSizes[sIdx];
-        const sizeSlug = toSlugId(size, `s${sIdx + 1}`);
-        for (let cIdx = 0; cIdx < cleanColors.length; cIdx++) {
-          const color = cleanColors[cIdx];
-          const colorSlug = toSlugId(color.name, `c${cIdx + 1}`);
-          const variantId = `${id}_${sizeSlug}_${colorSlug}`.slice(0, 128);
-          const variantSku = `${rawSku}-${sizeSlug.toUpperCase().slice(0, 6)}`.slice(0, 50);
-          invBatch.set(
-            doc(db, 'inventory', variantId),
-            {
-              productId: id,
-              sku: variantSku.length >= 3 ? variantSku : `${rawSku}-V1`,
-              size,
-              colorName: color.name,
-              stockQuantity: perVariantStock,
-              updatedAt: serverTimestamp(),
-            },
-            { merge: true }
-          );
+        for (let sIdx = 0; sIdx < cleanSizes.length; sIdx++) {
+          const size = cleanSizes[sIdx];
+          const sizeSlug = toSlugId(size, `s${sIdx + 1}`);
+          for (let cIdx = 0; cIdx < cleanColors.length; cIdx++) {
+            const color = cleanColors[cIdx];
+            const colorSlug = toSlugId(color.name, `c${cIdx + 1}`);
+            const variantId = `${safeId}_${sizeSlug}_${colorSlug}`.slice(0, 128);
+            if (!/^[a-zA-Z0-9_-]{2,128}$/.test(variantId)) continue;
+            const variantSku = `${rawSku}-${sizeSlug.toUpperCase().slice(0, 6)}`.slice(0, 50);
+            const allocatedQty = safeStockQty === 0 ? 0 : baseQty + (variantIdx < remainder ? 1 : 0);
+            variantIdx += 1;
+            invBatch.set(
+              doc(db, 'inventory', variantId),
+              {
+                productId: safeId,
+                sku: variantSku.length >= 3 ? variantSku : `${rawSku}-V1`,
+                size,
+                colorName: color.name,
+                stockQuantity: allocatedQty,
+                updatedAt: serverTimestamp(),
+              },
+              { merge: true }
+            );
+          }
         }
+        if (variantIdx > 0) {
+          await invBatch.commit();
+        }
+        return {};
+      } catch (invErr) {
+        console.warn('Product saved, variant inventory sync partial:', invErr);
+        return {
+          inventoryWarning:
+            'Product details saved, but variant inventory counts could not finish syncing. You can adjust them in Inventory & Ledger.',
+        };
       }
-      await invBatch.commit();
     } catch (error) {
       handleFirestoreError(error, isNew ? OperationType.CREATE : OperationType.UPDATE, path);
     }
@@ -826,10 +907,14 @@ export const firestoreService = {
   ): Promise<void> {
     const path = `products/${productId}`;
     try {
-      await updateDoc(doc(db, 'products', productId), {
-        ...patch,
-        updatedAt: serverTimestamp(),
-      });
+      const safePatch: Record<string, unknown> = { updatedAt: serverTimestamp() };
+      if (typeof patch.activeStatus === 'boolean') safePatch.activeStatus = patch.activeStatus;
+      if (typeof patch.bestSeller === 'boolean') safePatch.bestSeller = patch.bestSeller;
+      if (typeof patch.featuredStatus === 'boolean') safePatch.featuredStatus = patch.featuredStatus;
+      if (typeof patch.stockQuantity === 'number' && Number.isFinite(patch.stockQuantity)) {
+        safePatch.stockQuantity = Math.max(0, Math.min(100000, Math.round(patch.stockQuantity)));
+      }
+      await updateDoc(doc(db, 'products', productId), safePatch);
     } catch (error) {
       handleFirestoreError(error, OperationType.UPDATE, path);
     }

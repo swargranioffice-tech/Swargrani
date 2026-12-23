@@ -26,6 +26,7 @@ import {
 } from 'lucide-react';
 import { CATEGORY_TAXONOMY, formatInr } from '../../data/seedCatalog';
 import { useStore } from '../../context/StoreContext';
+import { formatFirestoreErrorMessage } from '../../lib/firebase';
 import { adminService } from '../../services/adminService';
 import { firestoreService } from '../../services/firestoreService';
 import { mediaUploadService } from '../../services/mediaUploadService';
@@ -120,9 +121,10 @@ export const AdminProductsInventoryPanel: React.FC<{
   const {
     userProfile,
     products,
+    productsLoading,
+    productsError,
     inventoryVariants,
-    isUsingSeedFallback,
-    seedDatabaseNow,
+    storeSettings,
     navigateToProduct,
     logAdminActivity,
     triggerSitemapRefresh,
@@ -239,8 +241,41 @@ export const AdminProductsInventoryPanel: React.FC<{
   const openEditModal = (product: Product) => {
     setIsNewProduct(false);
     const clone = JSON.parse(JSON.stringify(product)) as Product;
+    // Normalize optional/legacy fields so editing older records never fails validation
+    clone.subtitle = clone.subtitle ?? '';
+    clone.description = clone.description ?? '';
+    clone.fabric = clone.fabric ?? '';
+    clone.occasion = clone.occasion ?? 'Festive';
+    clone.workType = clone.workType ?? 'Zari';
+    clone.images = Array.isArray(clone.images) ? clone.images : [];
+    clone.colors =
+      Array.isArray(clone.colors) && clone.colors.length > 0
+        ? clone.colors
+        : [{ name: 'Assorted Set', hex: '#5A1424' }];
+    clone.sizes =
+      Array.isArray(clone.sizes) && clone.sizes.length > 0
+        ? clone.sizes
+        : clone.productType === 'Unstitched'
+          ? ['Unstitched (Free Size)']
+          : ['M', 'L', 'XL'];
+    clone.specifications =
+      clone.specifications && typeof clone.specifications === 'object'
+        ? clone.specifications
+        : {
+            craftsmanship: 'Wholesale factory-direct finished set',
+            care: 'Dry Clean Only',
+            deliveryEstimate: 'Pan-India wholesale dispatch in 2–4 business days',
+          };
+    clone.minOrderQty = Math.max(2, Number(clone.minOrderQty || 4));
+    clone.packSize = Math.max(2, Number(clone.packSize || clone.minOrderQty || 4));
+    clone.rating = Number.isFinite(Number(clone.rating)) ? Number(clone.rating) : 4.8;
+    clone.reviewCount = Number.isFinite(Number(clone.reviewCount)) ? Number(clone.reviewCount) : 0;
+    clone.salesCount = Number.isFinite(Number(clone.salesCount)) ? Number(clone.salesCount) : 0;
+    clone.activeStatus = clone.activeStatus !== false;
     setOriginalProductSnapshot(product);
     setEditingProduct(clone);
+    setNewImageUrl('');
+    setNewColorName('');
     setFormError('');
   };
 
@@ -544,7 +579,7 @@ export const AdminProductsInventoryPanel: React.FC<{
     setSaving(true);
     setFormError('');
     try {
-      await firestoreService.upsertProduct(payload, isNewProduct);
+      const saveResult = await firestoreService.upsertProduct(payload, isNewProduct);
       await logAdminActivity({
         action: isNewProduct ? 'Created Product' : 'Updated Product',
         module: 'Products',
@@ -558,15 +593,27 @@ export const AdminProductsInventoryPanel: React.FC<{
       void triggerSitemapRefresh(
         `${isNewProduct ? 'Product Created' : 'Product Updated'}: ${payload.sku}`
       );
-      showToast(
-        isNewProduct
-          ? `${payload.name} saved to SWARGRANI catalogue.`
-          : `${payload.name} updated in Firestore.`,
-        'success'
-      );
+      const isFutureScheduled =
+        typeof payload.scheduledPublishAtMs === 'number' &&
+        payload.scheduledPublishAtMs > Date.now();
+      const visibilityNote = !payload.activeStatus
+        ? ' (Saved as Draft — hidden from storefront)'
+        : isFutureScheduled
+          ? ` (Scheduled to go live on ${new Date(payload.scheduledPublishAtMs!).toLocaleDateString('en-IN')})`
+          : ' (Live on storefront)';
+      if (saveResult?.inventoryWarning) {
+        showToast(`${payload.name} saved${visibilityNote}. ${saveResult.inventoryWarning}`, 'info');
+      } else {
+        showToast(
+          isNewProduct
+            ? `${payload.name} created${visibilityNote}.`
+            : `${payload.name} updated${visibilityNote}.`,
+          'success'
+        );
+      }
       setEditingProduct(null);
     } catch (err) {
-      setFormError(err instanceof Error ? err.message : 'Unable to save product to Firestore.');
+      setFormError(formatFirestoreErrorMessage(err, 'Unable to save product to Firestore.'));
     } finally {
       setSaving(false);
     }
@@ -583,8 +630,8 @@ export const AdminProductsInventoryPanel: React.FC<{
       });
       void triggerSitemapRefresh(`Product Deleted: ${product.sku}`);
       showToast(`Deleted ${product.name} from Firestore.`, 'info');
-    } catch {
-      showToast('Failed to delete product. Check role permissions.', 'error');
+    } catch (err) {
+      showToast(formatFirestoreErrorMessage(err, 'Failed to delete product. Check role permissions.'), 'error');
     }
   };
 
@@ -608,8 +655,8 @@ export const AdminProductsInventoryPanel: React.FC<{
           : `${product.name} unpublished from storefront.`,
         'success'
       );
-    } catch {
-      showToast('Failed to update publish status.', 'error');
+    } catch (err) {
+      showToast(formatFirestoreErrorMessage(err, 'Failed to update publish status.'), 'error');
     }
   };
 
@@ -618,8 +665,8 @@ export const AdminProductsInventoryPanel: React.FC<{
       await firestoreService.patchProduct(product.id, { bestSeller: !product.bestSeller });
       void triggerSitemapRefresh(`Updated Best Seller Collection: ${product.sku}`);
       showToast('Best seller flag updated.', 'info');
-    } catch {
-      showToast('Failed to update best seller status.', 'error');
+    } catch (err) {
+      showToast(formatFirestoreErrorMessage(err, 'Failed to update best seller status.'), 'error');
     }
   };
 
@@ -656,8 +703,11 @@ export const AdminProductsInventoryPanel: React.FC<{
       setBulkValidProducts([]);
       setBulkErrors([]);
       setBulkOpen(false);
-    } catch {
-      showToast('Bulk import failed. Ensure all SKUs are unique and valid.', 'error');
+    } catch (err) {
+      showToast(
+        formatFirestoreErrorMessage(err, 'Bulk import failed. Ensure all SKUs are unique and valid.'),
+        'error'
+      );
     } finally {
       setBulkCommitting(false);
     }
@@ -707,8 +757,8 @@ export const AdminProductsInventoryPanel: React.FC<{
 
       showToast(`Updated stock for ${adjustingVariant.sku} to ${adjustQty} unit(s).`, 'success');
       setAdjustingVariant(null);
-    } catch {
-      showToast('Failed to update variant stock.', 'error');
+    } catch (err) {
+      showToast(formatFirestoreErrorMessage(err, 'Failed to update variant stock.'), 'error');
     } finally {
       setSavingAdjust(false);
     }
@@ -1136,6 +1186,29 @@ export const AdminProductsInventoryPanel: React.FC<{
         </div>
       )}
 
+      {storeSettings.stockUpdateMode && (
+        <div className="p-3.5 rounded-lg bg-amber-50 border border-amber-300 text-xs text-amber-950 flex items-start gap-2.5">
+          <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-amber-700" />
+          <span>
+            <strong>Stock Update Mode is ON:</strong> Product updates save normally here, but public
+            visitors currently see the <strong>Stock Update Page</strong> instead of the storefront
+            until you turn Stock Update Mode OFF.
+          </span>
+        </div>
+      )}
+
+      {productsError && (
+        <div
+          role="alert"
+          className="p-3.5 rounded-lg bg-[#F6EAEC] border border-[#8B1E2B]/30 text-xs text-[#8B1E2B] flex items-start gap-2.5"
+        >
+          <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+          <span>
+            <strong>Could not load products:</strong> {productsError}
+          </span>
+        </div>
+      )}
+
       {/* Products Table */}
       <div className="bg-white border border-[#E5DACB] rounded-xl overflow-hidden shadow-xs">
         <div className="overflow-x-auto">
@@ -1152,6 +1225,32 @@ export const AdminProductsInventoryPanel: React.FC<{
               </tr>
             </thead>
             <tbody className="divide-y divide-[#E9DFD0]">
+              {productsLoading ? (
+                <tr>
+                  <td colSpan={7} className="py-10 text-center text-[#6B5D5F]">
+                    <span className="inline-flex items-center gap-2">
+                      <Loader2 className="w-4 h-4 animate-spin text-[#5A1424]" />
+                      <span>Loading products from Firestore...</span>
+                    </span>
+                  </td>
+                </tr>
+              ) : paginatedProducts.length === 0 ? (
+                <tr>
+                  <td colSpan={7} className="py-12 px-4 text-center space-y-2.5">
+                    <Database className="w-7 h-7 text-[#C8A464] mx-auto" />
+                    <p className="font-semibold text-[#1F1718]">
+                      {products.length === 0
+                        ? 'No products uploaded yet'
+                        : 'No products match your search or filters'}
+                    </p>
+                    <p className="text-[11px] text-[#6B5D5F]">
+                      {products.length === 0
+                        ? 'Click “Add Wholesale Product” or “Bulk Import” above to publish your first lot.'
+                        : 'Clear your search query or change the category/stock filter.'}
+                    </p>
+                  </td>
+                </tr>
+              ) : null}
               {paginatedProducts.map((product) => {
                 const isScheduledFuture =
                   typeof product.scheduledPublishAtMs === 'number' &&
@@ -1507,6 +1606,7 @@ export const AdminProductsInventoryPanel: React.FC<{
 
             <form
               id="admin-product-form"
+              noValidate
               onSubmit={handleSaveProduct}
               className="flex-1 overflow-y-auto p-6 space-y-6 text-xs"
             >
@@ -1964,7 +2064,8 @@ export const AdminProductsInventoryPanel: React.FC<{
 
                 <div className="flex items-center gap-1.5">
                   <input
-                    type="url"
+                    type="text"
+                    inputMode="url"
                     value={newImageUrl}
                     onChange={(e) => setNewImageUrl(e.target.value)}
                     placeholder="Or paste hosted real image https:// URL..."
