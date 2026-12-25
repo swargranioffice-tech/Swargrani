@@ -2,7 +2,10 @@ import React, { useEffect, useState } from 'react';
 import { AppLanguage } from '../../data/translations';
 import { isSafeMediaUrl } from '../../utils/wholesale';
 
-export const DEFAULT_BRAND_LOGO_URL = '/assets/aistudio/swargrani_logo_c8986537.png';
+export const DEFAULT_BRAND_LOGO_LIGHT_URL =
+  '/assets/aistudio/swargrani_logo_transparent_light.png';
+export const DEFAULT_BRAND_LOGO_DARK_URL =
+  '/assets/aistudio/swargrani_logo_transparent_dark.png';
 
 interface BrandLogoProps {
   brandName: string;
@@ -14,10 +17,10 @@ interface BrandLogoProps {
 }
 
 /**
- * Official SWARGRANI brand logo featuring the embossed gold wordmark and
- * Devanagari / Bengali script ("स्वर्गरानी | স্বর্গরানী") on deep maroon.
- * Uses the exact 554:148 aspect ratio so the emblem renders cleanly across
- * mobile, tablet, and desktop viewports with zero clipping or overflow.
+ * Transparent-background SWARGRANI logo tuned to the website palette:
+ * - Light backgrounds (#FAF7F2 ivory): signature royal maroon (#5A1424)
+ * - Dark backgrounds (#230B12 / #1F1718): luminous champagne gold (#C8A464–#F7E5B9)
+ * No background box or border — blends seamlessly across every viewport.
  */
 export const BrandLogo: React.FC<BrandLogoProps> = ({
   brandName,
@@ -27,15 +30,15 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({
   className = '',
 }) => {
   const cleanName = (brandName || 'SWARGRANI').trim().replace(/\.com$/i, '');
+  const isDark = theme === 'dark';
+  const defaultSrc = isDark ? DEFAULT_BRAND_LOGO_DARK_URL : DEFAULT_BRAND_LOGO_LIGHT_URL;
   const resolvedOverride = logoUrl && isSafeMediaUrl(logoUrl) ? logoUrl.trim() : '';
-  const initialSrc = resolvedOverride || DEFAULT_BRAND_LOGO_URL;
+  const initialSrc = resolvedOverride || defaultSrc;
   const [imgSrc, setImgSrc] = useState(initialSrc);
 
   useEffect(() => {
-    setImgSrc(resolvedOverride || DEFAULT_BRAND_LOGO_URL);
-  }, [resolvedOverride]);
-
-  const isDark = theme === 'dark';
+    setImgSrc(resolvedOverride || defaultSrc);
+  }, [resolvedOverride, defaultSrc]);
 
   const heightClass =
     size === 'lg'
@@ -44,23 +47,19 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({
       ? 'h-8 sm:h-9'
       : 'h-7 min-[375px]:h-8 min-[420px]:h-9 sm:h-11';
 
-  const frameClass = isDark
-    ? 'border-[#C8A464]/35 bg-[#33080F]'
-    : 'border-[#C8A464]/60 bg-[#33080F] shadow-xs group-hover:border-[#5A1424]';
-
   return (
     <span
-      className={`group inline-flex items-center shrink-0 select-none overflow-hidden rounded-md border transition-colors duration-200 aspect-[554/148] ${heightClass} ${frameClass} ${className}`}
+      className={`group inline-flex items-center shrink-0 select-none bg-transparent aspect-[519/157] ${heightClass} ${className}`}
     >
       <img
         src={imgSrc}
         alt={`${cleanName} — स्वर्गरानी | স্বর্গরানী`}
-        width={554}
-        height={148}
+        width={519}
+        height={157}
         decoding="async"
         onError={() => {
-          if (imgSrc !== DEFAULT_BRAND_LOGO_URL) {
-            setImgSrc(DEFAULT_BRAND_LOGO_URL);
+          if (imgSrc !== defaultSrc) {
+            setImgSrc(defaultSrc);
           }
         }}
         className="w-full h-full object-contain block"
