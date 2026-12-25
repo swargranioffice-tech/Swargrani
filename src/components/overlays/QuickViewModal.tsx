@@ -3,12 +3,14 @@ import { AnimatePresence, motion } from 'motion/react';
 import {
   ArrowUpRight,
   Calendar,
+  Check,
   Clock,
   Film,
   Heart,
   ImageOff,
   Minus,
   Plus,
+  Share2,
   ShieldAlert,
   ShoppingBag,
   Star,
@@ -25,6 +27,7 @@ import {
   getWholesaleSetCount,
   isSafeMediaUrl,
 } from '../../utils/wholesale';
+import { shareOrCopyProduct } from '../../utils/shareProduct';
 import { ResilientImage } from '../ui/ResilientImage';
 
 export const QuickViewModal: React.FC = () => {
@@ -35,6 +38,7 @@ export const QuickViewModal: React.FC = () => {
     isWishlisted,
     toggleWishlist,
     navigateToProduct,
+    showToast,
   } = useStore();
   const { t } = useLanguage();
 
@@ -42,6 +46,7 @@ export const QuickViewModal: React.FC = () => {
   const [selectedSize, setSelectedSize] = useState<string>('');
   const [quantity, setQuantity] = useState<number>(4);
   const [showVideo, setShowVideo] = useState<boolean>(false);
+  const [copiedShare, setCopiedShare] = useState<boolean>(false);
 
   useEffect(() => {
     if (!quickViewProduct) return;
@@ -51,6 +56,7 @@ export const QuickViewModal: React.FC = () => {
     setQuantity(moq);
     const hasImages = quickViewProduct.images.some((img) => isSafeMediaUrl(img));
     setShowVideo(!hasImages && isSafeMediaUrl(quickViewProduct.videoUrl));
+    setCopiedShare(false);
   }, [quickViewProduct]);
 
   if (!quickViewProduct) return null;
@@ -367,6 +373,28 @@ export const QuickViewModal: React.FC = () => {
                   }`}
                 >
                   <Heart className={`w-4 h-4 ${wishlisted ? 'fill-current' : ''}`} />
+                </button>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const res = await shareOrCopyProduct(quickViewProduct);
+                    if (res === 'copied') {
+                      setCopiedShare(true);
+                      showToast('Shareable product link copied!', 'success');
+                      window.setTimeout(() => setCopiedShare(false), 1800);
+                    } else if (res === 'failed') {
+                      showToast('Could not copy product link.', 'error');
+                    }
+                  }}
+                  aria-label={`Share ${quickViewProduct.name}`}
+                  title="Copy or share product link"
+                  className={`w-11 h-11 rounded-md border flex items-center justify-center ${
+                    copiedShare
+                      ? 'border-[#1F5132] bg-[#EAF4EE] text-[#1F5132]'
+                      : 'border-[#E5DACB] text-[#1F1718] hover:border-[#5A1424]'
+                  }`}
+                >
+                  {copiedShare ? <Check className="w-4 h-4" /> : <Share2 className="w-4 h-4" />}
                 </button>
               </div>
 

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Calendar, Clock, Eye, Film, Heart, ImageOff, ShoppingBag, Star } from 'lucide-react';
+import { Calendar, Check, Clock, Eye, Film, Heart, ImageOff, Share2, ShoppingBag, Star } from 'lucide-react';
 import { useLanguage } from '../../context/LanguageContext';
 import { useStore } from '../../context/StoreContext';
 import { formatInr } from '../../data/seedCatalog';
@@ -10,6 +10,7 @@ import {
   getProductPackSize,
   isSafeMediaUrl,
 } from '../../utils/wholesale';
+import { shareOrCopyProduct } from '../../utils/shareProduct';
 import { ResilientImage } from '../ui/ResilientImage';
 import { TiltCard3D } from '../ui/TiltCard3D';
 
@@ -19,7 +20,7 @@ interface ProductCardProps {
 }
 
 export const ProductCard: React.FC<ProductCardProps> = ({ product, compact = false }) => {
-  const { isWishlisted, toggleWishlist, setQuickViewProduct, navigateToProduct, addToBag } =
+  const { isWishlisted, toggleWishlist, setQuickViewProduct, navigateToProduct, addToBag, showToast } =
     useStore();
   const { t } = useLanguage();
 
@@ -29,6 +30,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, compact = fal
   };
   const [selectedColor, setSelectedColor] = useState<ProductColor>(defaultColor);
   const [isHovered, setIsHovered] = useState(false);
+  const [copiedShare, setCopiedShare] = useState(false);
 
   useEffect(() => {
     setSelectedColor((prev) => {
@@ -126,26 +128,51 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, compact = fal
             )}
           </div>
 
-          {/* Wishlist button (40px touch target on mobile/tablet) */}
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              toggleWishlist(product);
-            }}
-            aria-label={
-              wishlisted
-                ? `Remove ${product.name} from wishlist`
-                : `Add ${product.name} to wishlist`
-            }
-            className={`absolute top-2 right-2 sm:top-2.5 sm:right-2.5 w-10 h-10 rounded-full flex items-center justify-center active:scale-95 transition-all duration-200 backdrop-blur-sm border ${
-              wishlisted
-                ? 'bg-[#5A1424] text-[#FAF7F2] border-[#5A1424]'
-                : 'bg-[#FAF7F2]/92 text-[#1F1718] border-[#E5DACB] hover:bg-[#5A1424] hover:text-[#FAF7F2] hover:border-[#5A1424]'
-            }`}
-          >
-            <Heart className={`w-4 h-4 ${wishlisted ? 'fill-current' : ''}`} />
-          </button>
+          {/* Wishlist & Share buttons (40px touch target on mobile/tablet) */}
+          <div className="absolute top-2 right-2 sm:top-2.5 sm:right-2.5 flex flex-col gap-1.5">
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                toggleWishlist(product);
+              }}
+              aria-label={
+                wishlisted
+                  ? `Remove ${product.name} from wishlist`
+                  : `Add ${product.name} to wishlist`
+              }
+              className={`w-10 h-10 rounded-full flex items-center justify-center active:scale-95 transition-all duration-200 backdrop-blur-sm border ${
+                wishlisted
+                  ? 'bg-[#5A1424] text-[#FAF7F2] border-[#5A1424]'
+                  : 'bg-[#FAF7F2]/92 text-[#1F1718] border-[#E5DACB] hover:bg-[#5A1424] hover:text-[#FAF7F2] hover:border-[#5A1424]'
+              }`}
+            >
+              <Heart className={`w-4 h-4 ${wishlisted ? 'fill-current' : ''}`} />
+            </button>
+            <button
+              type="button"
+              onClick={async (e) => {
+                e.stopPropagation();
+                const res = await shareOrCopyProduct(product);
+                if (res === 'copied') {
+                  setCopiedShare(true);
+                  showToast('Shareable product link copied!', 'success');
+                  window.setTimeout(() => setCopiedShare(false), 1800);
+                } else if (res === 'failed') {
+                  showToast('Could not copy product link.', 'error');
+                }
+              }}
+              aria-label={`Share ${product.name}`}
+              title="Copy or share product link"
+              className={`w-10 h-10 rounded-full flex items-center justify-center active:scale-95 transition-all duration-200 backdrop-blur-sm border ${
+                copiedShare
+                  ? 'bg-[#1F5132] text-[#FAF7F2] border-[#1F5132]'
+                  : 'bg-[#FAF7F2]/92 text-[#1F1718] border-[#E5DACB] hover:bg-[#5A1424] hover:text-[#FAF7F2] hover:border-[#5A1424]'
+              }`}
+            >
+              {copiedShare ? <Check className="w-4 h-4" /> : <Share2 className="w-4 h-4" />}
+            </button>
+          </div>
 
           {/* Quick View overlay button */}
           <div className="absolute inset-x-2 sm:inset-x-2.5 bottom-2 sm:bottom-2.5 flex items-center gap-1.5 opacity-100 lg:opacity-0 lg:translate-y-1.5 transition-all duration-200 group-hover:opacity-100 group-hover:translate-y-0">

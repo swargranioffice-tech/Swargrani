@@ -5,14 +5,18 @@ import {
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
+  Copy,
   Film,
   Heart,
   ImageOff,
+  Link2,
   Loader2,
   MapPin,
+  MessageCircle,
   Minus,
   Plus,
   Ruler,
+  Share2,
   ShieldAlert,
   ShieldCheck,
   ShoppingBag,
@@ -35,6 +39,12 @@ import {
   getWholesaleSetCount,
   isSafeMediaUrl,
 } from '../../utils/wholesale';
+import {
+  buildProductShareUrl,
+  buildWhatsAppShareUrl,
+  copyTextToClipboard,
+  shareOrCopyProduct,
+} from '../../utils/shareProduct';
 import { RecommendationsSection } from '../product/RecommendationsSection';
 import { ResilientImage } from '../ui/ResilientImage';
 import { AeoFaqSection } from '../seo/AeoFaqSection';
@@ -82,6 +92,8 @@ export const ProductDetailView: React.FC<ProductDetailViewProps> = ({ slug }) =>
   const [isZoomOpen, setIsZoomOpen] = useState(false);
   const [zoomOrigin, setZoomOrigin] = useState({ x: 50, y: 50, active: false });
   const [showSizeGuide, setShowSizeGuide] = useState(false);
+  const [shareMenuOpen, setShareMenuOpen] = useState(false);
+  const [copiedShare, setCopiedShare] = useState(false);
 
   // PIN code delivery check
   const [pincode, setPincode] = useState('');
@@ -105,6 +117,8 @@ export const ProductDetailView: React.FC<ProductDetailViewProps> = ({ slug }) =>
     const hasImages = product.images.some((img) => isSafeMediaUrl(img));
     setShowVideo(!hasImages && isSafeMediaUrl(product.videoUrl));
     setShowSizeGuide(false);
+    setShareMenuOpen(false);
+    setCopiedShare(false);
     setShowCustomForm(false);
     setCustomSubmitted(false);
     recordProductView(product.id);
@@ -176,6 +190,33 @@ export const ProductDetailView: React.FC<ProductDetailViewProps> = ({ slug }) =>
     if (isBlockedOutOfStock) return;
     addToBag(product, selectedSize, selectedColor, quantity, false);
     navigateToCheckout();
+  };
+
+  const shareUrl = buildProductShareUrl(product.slug);
+  const whatsappShareUrl = buildWhatsAppShareUrl(product);
+  const canNativeShare =
+    typeof navigator !== 'undefined' && typeof navigator.share === 'function';
+
+  const handleCopyShareLink = async () => {
+    const ok = await copyTextToClipboard(shareUrl);
+    if (ok) {
+      setCopiedShare(true);
+      showToast('Shareable product link copied!', 'success');
+      window.setTimeout(() => setCopiedShare(false), 2000);
+    } else {
+      showToast('Unable to copy link. Select and copy the URL manually.', 'error');
+    }
+  };
+
+  const handleNativeShare = async () => {
+    const result = await shareOrCopyProduct(product);
+    if (result === 'copied') {
+      setCopiedShare(true);
+      showToast('Shareable product link copied!', 'success');
+      window.setTimeout(() => setCopiedShare(false), 2000);
+    } else if (result === 'shared') {
+      setShareMenuOpen(false);
+    }
   };
 
   const handleCustomEnquirySubmit = async (e: React.FormEvent) => {
@@ -411,7 +452,27 @@ export const ProductDetailView: React.FC<ProductDetailViewProps> = ({ slug }) =>
                 <span className="tracking-[0.12em] uppercase text-[#5A1424] font-medium">
                   {product.categoryLabel} · {product.subcategory}
                 </span>
-                <span className="font-medium tabular-nums">SKU: {product.sku}</span>
+                <div className="flex items-center gap-3">
+                  <span className="font-medium tabular-nums">SKU: {product.sku}</span>
+                  <button
+                    type="button"
+                    onClick={handleCopyShareLink}
+                    className="inline-flex items-center gap-1 text-[#5A1424] hover:text-[#440D19] font-semibold"
+                    aria-label="Copy shareable product link"
+                  >
+                    {copiedShare ? (
+                      <>
+                        <Check className="w-3.5 h-3.5 text-[#1F5132]" />
+                        <span className="text-[#1F5132]">Copied</span>
+                      </>
+                    ) : (
+                      <>
+                        <Link2 className="w-3.5 h-3.5" />
+                        <span>Copy Link</span>
+                      </>
+                    )}
+                  </button>
+                </div>
               </div>
 
               <h1 className="font-serif text-3xl sm:text-4xl font-semibold text-[#1F1718] leading-tight">
@@ -864,7 +925,91 @@ export const ProductDetailView: React.FC<ProductDetailViewProps> = ({ slug }) =>
                 >
                   <Heart className={`w-4 h-4 ${wishlisted ? 'fill-current' : ''}`} />
                 </button>
+
+                <button
+                  type="button"
+                  onClick={() => setShareMenuOpen((open) => !open)}
+                  aria-label="Share product"
+                  aria-expanded={shareMenuOpen}
+                  className={`inline-flex items-center justify-center gap-1.5 min-h-[48px] px-4 py-3 rounded-md border text-xs font-semibold transition-colors ${
+                    shareMenuOpen
+                      ? 'bg-[#5A1424] border-[#5A1424] text-[#FAF7F2]'
+                      : 'bg-[#FAF7F2] border-[#E5DACB] hover:border-[#5A1424] text-[#1F1718]'
+                  }`}
+                >
+                  <Share2 className="w-4 h-4" />
+                  <span className="hidden sm:inline">Share</span>
+                </button>
               </div>
+
+              {shareMenuOpen && (
+                <div className="p-3.5 rounded-lg bg-white border border-[#C8A464]/60 shadow-sm space-y-2.5 text-xs">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-semibold text-[#1F1718] flex items-center gap-1.5">
+                      <Link2 className="w-3.5 h-3.5 text-[#5A1424]" />
+                      <span>Shareable Product Link</span>
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setShareMenuOpen(false)}
+                      aria-label="Close share options"
+                      className="text-[#6B5D5F] hover:text-[#1F1718]"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="text"
+                      readOnly
+                      value={shareUrl}
+                      onFocus={(e) => e.currentTarget.select()}
+                      aria-label="Product share URL"
+                      className="flex-1 min-h-[36px] px-2.5 py-1.5 bg-[#FAF7F2] border border-[#E5DACB] rounded-md text-[11px] text-[#3B2E30] truncate"
+                    />
+                    <button
+                      type="button"
+                      onClick={handleCopyShareLink}
+                      className="inline-flex items-center gap-1.5 min-h-[36px] px-3 py-1.5 rounded-md bg-[#5A1424] hover:bg-[#440D19] text-[#FAF7F2] text-[11px] font-semibold shrink-0"
+                    >
+                      {copiedShare ? (
+                        <>
+                          <Check className="w-3.5 h-3.5" />
+                          <span>Copied</span>
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="w-3.5 h-3.5" />
+                          <span>Copy</span>
+                        </>
+                      )}
+                    </button>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    <a
+                      href={whatsappShareUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 min-h-[36px] px-3 py-1.5 rounded-md bg-[#1F5132] hover:bg-[#173F26] text-[#FAF7F2] text-[11px] font-semibold"
+                    >
+                      <MessageCircle className="w-3.5 h-3.5" />
+                      <span>Share on WhatsApp</span>
+                    </a>
+                    {canNativeShare && (
+                      <button
+                        type="button"
+                        onClick={handleNativeShare}
+                        className="inline-flex items-center gap-1.5 min-h-[36px] px-3 py-1.5 rounded-md border border-[#E5DACB] hover:border-[#5A1424] text-[#1F1718] text-[11px] font-semibold"
+                      >
+                        <Share2 className="w-3.5 h-3.5" />
+                        <span>More Apps</span>
+                      </button>
+                    )}
+                  </div>
+                </div>
+              )}
             </div>
 
             {/* PIN Code Delivery Check */}

@@ -1551,29 +1551,129 @@ async function startServer() {
     return !isExcludedRoutePath(pathname);
   }
 
-  function injectSeoHtmlMeta(html: string, origin: string, pathname: string, noscriptHtml: string, priceRangeText?: string): string {
+  function escapeHtmlAttr(value: string): string {
+    return value
+      .replace(/&/g, '&amp;')
+      .replace(/"/g, '&quot;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;');
+  }
+
+  function injectSeoHtmlMeta(
+    html: string,
+    origin: string,
+    pathname: string,
+    noscriptHtml: string,
+    priceRangeText?: string,
+    productMeta?: {
+      name: string;
+      description: string;
+      imageUrl?: string;
+    }
+  ): string {
     const cleanPath = (pathname.split('?')[0].split('#')[0] || '/').replace(/\/+$/, '') || '/';
     const canonicalUrl = `${origin}${cleanPath}`;
     let out = html.replace(
       /<link\s+rel="canonical"\s+href="[^"]*"\s*\/?>/i,
-      `<link rel="canonical" href="${canonicalUrl}" />`
+      `<link rel="canonical" href="${escapeHtmlAttr(canonicalUrl)}" />`
     );
     if (!/rel="canonical"/i.test(out)) {
-      out = out.replace('</head>', `    <link rel="canonical" href="${canonicalUrl}" />\n  </head>`);
+      out = out.replace('</head>', `    <link rel="canonical" href="${escapeHtmlAttr(canonicalUrl)}" />\n  </head>`);
     }
     if (/property="og:url"/i.test(out)) {
       out = out.replace(
         /<meta\s+property="og:url"\s+content="[^"]*"\s*\/?>/i,
-        `<meta property="og:url" content="${canonicalUrl}" />`
+        `<meta property="og:url" content="${escapeHtmlAttr(canonicalUrl)}" />`
       );
     } else {
-      out = out.replace('</head>', `    <meta property="og:url" content="${canonicalUrl}" />\n  </head>`);
+      out = out.replace('</head>', `    <meta property="og:url" content="${escapeHtmlAttr(canonicalUrl)}" />\n  </head>`);
+    }
+    if (productMeta) {
+      const safeTitle = escapeHtmlAttr(`${productMeta.name} | SWARGRANI Wholesale`);
+      const safeDesc = escapeHtmlAttr(productMeta.description.slice(0, 200));
+      out = out.replace(/<title>[\s\S]*?<\/title>/i, `<title>${safeTitle}</title>`);
+      out = out.replace(
+        /<meta\s+name="description"\s+content="[^"]*"\s*\/?>/i,
+        `<meta name="description" content="${safeDesc}" />`
+      );
+      out = out.replace(
+        /<meta\s+property="og:type"\s+content="[^"]*"\s*\/?>/i,
+        `<meta property="og:type" content="product" />`
+      );
+      out = out.replace(
+        /<meta\s+property="og:title"\s+content="[^"]*"\s*\/?>/i,
+        `<meta property="og:title" content="${safeTitle}" />`
+      );
+      out = out.replace(
+        /<meta\s+property="og:description"\s+content="[^"]*"\s*\/?>/i,
+        `<meta property="og:description" content="${safeDesc}" />`
+      );
+      out = out.replace(
+        /<meta\s+name="twitter:title"\s+content="[^"]*"\s*\/?>/i,
+        `<meta name="twitter:title" content="${safeTitle}" />`
+      );
+      out = out.replace(
+        /<meta\s+name="twitter:description"\s+content="[^"]*"\s*\/?>/i,
+        `<meta name="twitter:description" content="${safeDesc}" />`
+      );
+      if (productMeta.imageUrl) {
+        const safeImg = escapeHtmlAttr(productMeta.imageUrl);
+        out = out.replace(
+          /<meta\s+property="og:image"\s+content="[^"]*"\s*\/?>/i,
+          `<meta property="og:image" content="${safeImg}" />`
+        );
+        out = out.replace(
+          /<meta\s+property="og:image:alt"\s+content="[^"]*"\s*\/?>/i,
+          `<meta property="og:image:alt" content="${escapeHtmlAttr(productMeta.name)}" />`
+        );
+        out = out.replace(
+          /<meta\s+name="twitter:image"\s+content="[^"]*"\s*\/?>/i,
+          `<meta name="twitter:image" content="${safeImg}" />`
+        );
+        out = out.replace(
+          /<meta\s+name="twitter:image:alt"\s+content="[^"]*"\s*\/?>/i,
+          `<meta name="twitter:image:alt" content="${escapeHtmlAttr(productMeta.name)}" />`
+        );
+      }
     }
     if (priceRangeText) {
       out = out.replace(/"priceRange":\s*"[^"]*"/g, `"priceRange": ${JSON.stringify(priceRangeText)}`);
     }
     out = out.replace('<div id="root"></div>', `<div id="root"></div>\n    ${noscriptHtml}`);
     return out;
+  }
+
+  function resolveProductMetaForPath(
+    geo: { products: Array<{ slug: string; name: string; sku: string; subtitle: string; description: string; discountPrice: number; images: string[] }> },
+    origin: string,
+    pathname: string
+  ): { name: string; description: string; imageUrl?: string } | undefined {
+    const cleanPath = (pathname.split('?')[0].split('#')[0] || '/').replace(/\/+$/, '');
+    if (!cleanPath.startsWith('/product/')) return undefined;
+    let slug = '';
+    try {
+      slug = decodeURIComponent(cleanPath.slice('/product/'.length)).trim();
+    } catch {
+      return undefined;
+    }
+    if (!slug) return undefined;
+    const match = geo.products.find((p) => p.slug === slug);
+    if (!match) return undefined;
+    const rawImg = match.images.find((img) => img && !img.startsWith('data:'));
+    const imageUrl = rawImg
+      ? /^https?:\/\//i.test(rawImg)
+        ? rawImg
+        : `${origin}${rawImg.startsWith('/') ? '' : '/'}${rawImg}`
+      : undefined;
+    const priceLabel = `₹${Math.round(match.discountPrice).toLocaleString('en-IN')}/pc`;
+    const descBase = (match.subtitle || match.description || '').trim();
+    return {
+      name: match.name,
+      description: descBase
+        ? `${priceLabel} · ${match.sku} — ${descBase}`
+        : `${match.name} (${match.sku}) — Wholesale rate ${priceLabel} at SWARGRANI.`,
+      imageUrl,
+    };
   }
 
   // Markdown Negotiation & Discovery Link Header Middleware (Dev + Prod)
@@ -1634,7 +1734,8 @@ async function startServer() {
           origin,
           req.path,
           buildCrawlerNoscriptHtml(geo),
-          priceRangeText
+          priceRangeText,
+          resolveProductMetaForPath(geo, origin, req.path)
         );
         const transformed = await vite.transformIndexHtml(req.originalUrl, injected);
         applyDiscoveryHeaders(res);
@@ -1666,7 +1767,8 @@ async function startServer() {
           origin,
           req.path,
           buildCrawlerNoscriptHtml(geo),
-          priceRangeText
+          priceRangeText,
+          resolveProductMetaForPath(geo, origin, req.path)
         );
         applyDiscoveryHeaders(res);
         res.status(200).set({ 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' }).send(injected);

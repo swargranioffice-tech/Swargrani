@@ -19,9 +19,11 @@ import {
   ImagePlus,
   Link2,
   Loader2,
+  MessageCircle,
   PackageCheck,
   Plus,
   Search,
+  Share2,
   Star,
   Trash2,
   Upload,
@@ -53,6 +55,11 @@ import {
   isSampleSeedProduct,
   isValidIsoDate,
 } from '../../utils/wholesale';
+import {
+  buildProductShareUrl,
+  buildWhatsAppShareUrl,
+  copyTextToClipboard,
+} from '../../utils/shareProduct';
 import { ResilientImage } from '../ui/ResilientImage';
 
 const STITCHED_SIZE_PRESETS = ['XS', 'S', 'M', 'L', 'XL', 'XXL'];
@@ -166,6 +173,7 @@ export const AdminProductsInventoryPanel: React.FC<{
   const [newImageUrl, setNewImageUrl] = useState('');
   const [newColorName, setNewColorName] = useState('');
   const [newColorHex, setNewColorHex] = useState('#5A1424');
+  const [copiedShareId, setCopiedShareId] = useState<string | null>(null);
 
   // --- Bulk Import Modal States ---
   const [bulkOpen, setBulkOpen] = useState(false);
@@ -1505,36 +1513,67 @@ export const AdminProductsInventoryPanel: React.FC<{
                     </td>
 
                     <td className="py-3.5 px-4 text-right whitespace-nowrap">
-                      {canFullProductCrud && (
-                        <div className="inline-flex items-center gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => openEditModal(product)}
-                            aria-label={`Edit ${product.name}`}
-                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md border border-[#E5DACB] hover:border-[#5A1424] text-[#1F1718]"
-                          >
-                            <Edit3 className="w-3.5 h-3.5" />
-                            <span>Edit</span>
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleDuplicateProduct(product)}
-                            title="Duplicate product"
-                            aria-label={`Duplicate ${product.name}`}
-                            className="p-1.5 rounded-md border border-[#E5DACB] hover:border-[#C8A464] text-[#5A1424]"
-                          >
-                            <Copy className="w-3.5 h-3.5" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleDelete(product)}
-                            aria-label={`Delete ${product.name}`}
-                            className="p-1.5 rounded-md border border-[#E5DACB] hover:border-[#8B1E2B] text-[#8B1E2B]"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
-                      )}
+                      <div className="inline-flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            const url = buildProductShareUrl(product.slug);
+                            const ok = await copyTextToClipboard(url);
+                            if (ok) {
+                              setCopiedShareId(product.id);
+                              showToast(`Shareable link copied for "${product.name}".`, 'success');
+                              window.setTimeout(() => {
+                                setCopiedShareId((prev) => (prev === product.id ? null : prev));
+                              }, 1800);
+                            } else {
+                              showToast('Could not copy product link.', 'error');
+                            }
+                          }}
+                          title="Copy shareable product link"
+                          aria-label={`Copy shareable link for ${product.name}`}
+                          className={`p-1.5 rounded-md border ${
+                            copiedShareId === product.id
+                              ? 'border-[#1F5132] bg-[#EAF4EE] text-[#1F5132]'
+                              : 'border-[#E5DACB] hover:border-[#5A1424] text-[#5A1424]'
+                          }`}
+                        >
+                          {copiedShareId === product.id ? (
+                            <Check className="w-3.5 h-3.5" />
+                          ) : (
+                            <Share2 className="w-3.5 h-3.5" />
+                          )}
+                        </button>
+                        {canFullProductCrud && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => openEditModal(product)}
+                              aria-label={`Edit ${product.name}`}
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md border border-[#E5DACB] hover:border-[#5A1424] text-[#1F1718]"
+                            >
+                              <Edit3 className="w-3.5 h-3.5" />
+                              <span>Edit</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleDuplicateProduct(product)}
+                              title="Duplicate product"
+                              aria-label={`Duplicate ${product.name}`}
+                              className="p-1.5 rounded-md border border-[#E5DACB] hover:border-[#C8A464] text-[#5A1424]"
+                            >
+                              <Copy className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleDelete(product)}
+                              aria-label={`Delete ${product.name}`}
+                              className="p-1.5 rounded-md border border-[#E5DACB] hover:border-[#8B1E2B] text-[#8B1E2B]"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </>
+                        )}
+                      </div>
                     </td>
                   </tr>
                 );
@@ -1731,6 +1770,65 @@ export const AdminProductsInventoryPanel: React.FC<{
               onSubmit={handleSaveProduct}
               className="flex-1 overflow-y-auto p-5 space-y-4 text-xs"
             >
+              {!isNewProduct && editingProduct.slug && (
+                <div className="p-3 rounded-lg bg-white border border-[#C8A464]/50 flex flex-col sm:flex-row sm:items-center gap-2">
+                  <div className="flex items-center gap-1.5 text-[11px] font-semibold text-[#5A1424] shrink-0">
+                    <Link2 className="w-3.5 h-3.5" />
+                    <span>Share Link</span>
+                  </div>
+                  <input
+                    type="text"
+                    readOnly
+                    value={buildProductShareUrl(editingProduct.slug)}
+                    onFocus={(e) => e.currentTarget.select()}
+                    aria-label="Shareable product URL"
+                    className="flex-1 min-h-[34px] px-2.5 py-1 bg-[#FAF7F2] border border-[#E5DACB] rounded-md text-[11px] text-[#3B2E30] truncate"
+                  />
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        const url = buildProductShareUrl(editingProduct.slug);
+                        const ok = await copyTextToClipboard(url);
+                        if (ok) {
+                          setCopiedShareId(editingProduct.id);
+                          showToast('Shareable product link copied!', 'success');
+                          window.setTimeout(() => {
+                            setCopiedShareId((prev) =>
+                              prev === editingProduct.id ? null : prev
+                            );
+                          }, 1800);
+                        } else {
+                          showToast('Could not copy link.', 'error');
+                        }
+                      }}
+                      className="inline-flex items-center gap-1 min-h-[34px] px-2.5 py-1 rounded-md bg-[#5A1424] hover:bg-[#440D19] text-[#FAF7F2] text-[11px] font-semibold"
+                    >
+                      {copiedShareId === editingProduct.id ? (
+                        <>
+                          <Check className="w-3.5 h-3.5" />
+                          <span>Copied</span>
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="w-3.5 h-3.5" />
+                          <span>Copy</span>
+                        </>
+                      )}
+                    </button>
+                    <a
+                      href={buildWhatsAppShareUrl(editingProduct)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 min-h-[34px] px-2.5 py-1 rounded-md bg-[#1F5132] hover:bg-[#173F26] text-[#FAF7F2] text-[11px] font-semibold"
+                    >
+                      <MessageCircle className="w-3.5 h-3.5" />
+                      <span>WhatsApp</span>
+                    </a>
+                  </div>
+                </div>
+              )}
+
               {/* 1. Compact Essential Details */}
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div className="sm:col-span-2">
