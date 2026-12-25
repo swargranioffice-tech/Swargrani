@@ -779,9 +779,27 @@ export interface GeoSeoAuditReport {
   };
 }
 
+export type MediaLinkFolder = 'Products' | 'Banners' | 'Catalogues' | 'Blogs' | 'General';
+
+export interface MediaLinkRecord {
+  id: string;
+  fileName: string;
+  mimeType: 'image/jpeg' | 'image/webp' | 'image/png' | 'image/gif';
+  dataUrl: string;
+  sizeBytes: number;
+  width: number;
+  height: number;
+  folder: MediaLinkFolder;
+  createdByEmail: string;
+  createdAtMs: number;
+  relativeUrl: string;
+  fullUrl: string;
+}
+
 export type AdminSection =
   | 'overview'
   | 'products'
+  | 'mediaLinks'
   | 'inventory'
   | 'stockUpdate'
   | 'orders'

@@ -658,6 +658,27 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidMediaLink(data) {
+      return data.keys().hasAll([
+          'fileName', 'mimeType', 'dataUrl', 'sizeBytes',
+          'width', 'height', 'folder', 'createdByEmail', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'fileName', 'mimeType', 'dataUrl', 'sizeBytes',
+          'width', 'height', 'folder', 'createdByEmail', 'createdAt'
+        ])
+        && data.fileName is string && data.fileName.size() >= 1 && data.fileName.size() <= 160
+        && data.mimeType in ['image/jpeg', 'image/webp', 'image/png', 'image/gif']
+        && data.dataUrl is string && data.dataUrl.size() >= 30 && data.dataUrl.size() <= 780000
+        && data.dataUrl.matches('^data:image/(jpeg|webp|png|gif);base64,[A-Za-z0-9+/=]+$')
+        && data.sizeBytes is number && data.sizeBytes >= 1 && data.sizeBytes <= 780000
+        && data.width is number && data.width >= 1 && data.width <= 4000
+        && data.height is number && data.height >= 1 && data.height <= 4000
+        && data.folder in ['Products', 'Banners', 'Catalogues', 'Blogs', 'General']
+        && data.createdByEmail is string && data.createdByEmail.size() >= 3 && data.createdByEmail.size() <= 160
+        && data.createdAt is timestamp;
+    }
+
     // 4. Collection Rules
 
     match /products/{productId} {
@@ -855,6 +876,18 @@ service cloud.firestore {
         && hasAdminRole(['Super Admin', 'Product Manager'])
         && isValidSeoSitemapStatus(incoming())
         && incoming().updatedAt == request.time;
+    }
+
+    match /mediaLinks/{linkId} {
+      allow get: if isStrictDocId(linkId);
+      allow list: if isAdmin();
+      allow create: if hasAdminRole(['Super Admin', 'Product Manager', 'Inventory Manager'])
+        && isStrictDocId(linkId)
+        && isValidMediaLink(incoming())
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if hasAdminRole(['Super Admin', 'Product Manager', 'Inventory Manager'])
+        && isStrictDocId(linkId);
     }
 
     match /socialVideos/{videoId} {

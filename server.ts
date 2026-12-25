@@ -539,6 +539,54 @@ async function startServer() {
     }
   );
 
+  // Persistent image-link serving backed by Firestore mediaLinks/{id} with bounded in-memory cache
+  const mediaLinkCache = new Map<string, { mimeType: string; buffer: Buffer; cachedAt: number }>();
+  const MEDIA_LINK_CACHE_MAX_ENTRIES = 60;
+  app.get('/api/media/link/:id', async (req: Request, res: Response) => {
+    const rawId = String(req.params.id || '').trim();
+    if (!/^[a-zA-Z0-9_-]{4,128}$/.test(rawId)) {
+      res.status(400).json({ ok: false, message: 'Invalid image link ID.' });
+      return;
+    }
+
+    const cached = mediaLinkCache.get(rawId);
+    if (cached) {
+      res.setHeader('Content-Type', cached.mimeType);
+      res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+      res.setHeader('Access-Control-Allow-Origin', '*');
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      res.status(200).send(cached.buffer);
+      return;
+    }
+
+    const docData = await fetchFirestoreDoc(`mediaLinks/${encodeURIComponent(rawId)}`);
+    const dataUrl = typeof docData?.dataUrl === 'string' ? docData.dataUrl : '';
+    const match = /^data:(image\/(?:jpeg|webp|png|gif));base64,([A-Za-z0-9+/=]+)$/.exec(dataUrl);
+    if (!match) {
+      res.status(404).json({ ok: false, message: 'Image link not found or expired.' });
+      return;
+    }
+
+    const mimeType = match[1];
+    const buffer = Buffer.from(match[2], 'base64');
+    if (buffer.length === 0) {
+      res.status(404).json({ ok: false, message: 'Image data is empty.' });
+      return;
+    }
+
+    if (mediaLinkCache.size >= MEDIA_LINK_CACHE_MAX_ENTRIES) {
+      const oldestKey = mediaLinkCache.keys().next().value;
+      if (oldestKey) mediaLinkCache.delete(oldestKey);
+    }
+    mediaLinkCache.set(rawId, { mimeType, buffer, cachedAt: Date.now() });
+
+    res.setHeader('Content-Type', mimeType);
+    res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.status(200).send(buffer);
+  });
+
   // --- PWA Manifest & Service Worker Headers (Dev + Production Safe) ---
   app.get('/manifest.webmanifest', (_req: Request, res: Response, next: NextFunction) => {
     const manifestPath = path.join(

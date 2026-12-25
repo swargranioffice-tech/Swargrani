@@ -10,6 +10,7 @@ import {
   Globe,
   Image as ImageIcon,
   LayoutDashboard,
+  Link2,
   Lock,
   LogOut,
   Menu,
@@ -38,6 +39,7 @@ import {
   SupportTicket,
 } from '../../types/store';
 import { AdminOverviewPanel } from '../admin/AdminOverviewPanel';
+import { AdminImageLinkGeneratorPanel } from '../admin/AdminImageLinkGeneratorPanel';
 import { AdminProductsInventoryPanel } from '../admin/AdminProductsInventoryPanel';
 import { AdminCustomersPanel } from '../admin/AdminCustomersPanel';
 import { AdminMarketingCmsPanel } from '../admin/AdminMarketingCmsPanel';
@@ -69,6 +71,7 @@ const ADMIN_NAV_GROUPS: NavGroup[] = [
     group: 'Catalog & Stock',
     items: [
       { id: 'products', label: 'Products & Bulk Import', icon: Package },
+      { id: 'mediaLinks', label: 'Image Link Generator', icon: Link2 },
       { id: 'inventory', label: 'Inventory & Ledger', icon: Boxes },
       { id: 'stockUpdate', label: 'Stock Update Page', icon: Lock },
     ],
@@ -536,6 +539,8 @@ export const AdminDashboardView: React.FC<{ initialSection?: AdminSection }> = (
               openCreateSignal={quickCreateProductSignal}
             />
           )}
+
+          {effectiveSection === 'mediaLinks' && <AdminImageLinkGeneratorPanel />}
 
           {effectiveSection === 'inventory' && (
             <AdminProductsInventoryPanel mode="inventory" />

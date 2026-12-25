@@ -136,6 +136,7 @@ export const ROLE_PERMISSIONS: Record<AdminRoleType, AdminSection[]> = {
   'Super Admin': [
     'overview',
     'products',
+    'mediaLinks',
     'inventory',
     'stockUpdate',
     'orders',
@@ -153,9 +154,9 @@ export const ROLE_PERMISSIONS: Record<AdminRoleType, AdminSection[]> = {
     'team',
     'logs',
   ],
-  'Product Manager': ['overview', 'products', 'inventory', 'stockUpdate', 'coupons', 'banners', 'videos', 'seo', 'logs'],
+  'Product Manager': ['overview', 'products', 'mediaLinks', 'inventory', 'stockUpdate', 'coupons', 'banners', 'videos', 'seo', 'logs'],
   'Order Manager': ['overview', 'orders', 'shipping', 'customers', 'reports', 'zohoBilling', 'support', 'logs'],
-  'Inventory Manager': ['overview', 'inventory', 'stockUpdate', 'products', 'shipping', 'logs'],
+  'Inventory Manager': ['overview', 'inventory', 'stockUpdate', 'products', 'mediaLinks', 'shipping', 'logs'],
   'Customer Support': ['overview', 'support', 'customers', 'orders', 'logs'],
 };
 

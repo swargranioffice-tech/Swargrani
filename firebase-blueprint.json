@@ -585,6 +585,23 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["title", "description", "platform", "videoUrl", "featured", "published", "sortOrder", "createdAt", "updatedAt"]
+    },
+    "MediaLink": {
+      "title": "MediaLink",
+      "description": "Admin-uploaded optimized image stored for persistent shareable HTTPS image URL generation.",
+      "type": "object",
+      "properties": {
+        "fileName": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "mimeType": { "type": "string", "enum": ["image/jpeg", "image/webp", "image/png", "image/gif"] },
+        "dataUrl": { "type": "string", "minLength": 30, "maxLength": 780000, "pattern": "^data:image\\/(jpeg|webp|png|gif);base64," },
+        "sizeBytes": { "type": "number" },
+        "width": { "type": "number" },
+        "height": { "type": "number" },
+        "folder": { "type": "string", "enum": ["Products", "Banners", "Catalogues", "Blogs", "General"] },
+        "createdByEmail": { "type": "string", "minLength": 3, "maxLength": 160 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["fileName", "mimeType", "dataUrl", "sizeBytes", "width", "height", "folder", "createdByEmail", "createdAt"]
     }
   },
   "firestore": {
@@ -603,6 +620,10 @@
     "/socialVideos/{videoId}": {
       "schema": { "$ref": "#/entities/SocialVideo" },
       "description": "Published Instagram Reels and Facebook videos displayed in the homepage Watch Our Latest Videos section."
+    },
+    "/mediaLinks/{linkId}": {
+      "schema": { "$ref": "#/entities/MediaLink" },
+      "description": "Persistent admin-uploaded images exposed as clean shareable /api/media/link/{linkId} URLs."
     },
     "/inventory/{variantId}": {
       "schema": { "$ref": "#/entities/InventoryVariant" },
