@@ -239,6 +239,7 @@ export const AdminDashboardView: React.FC<{ initialSection?: AdminSection }> = (
             lang="en"
             theme="dark"
             size="sm"
+            logoUrl={storeSettings.logoUrl}
           />
           <p className="text-[10px] uppercase tracking-[0.2em] text-[#C8A464] mt-1">
             Admin Command

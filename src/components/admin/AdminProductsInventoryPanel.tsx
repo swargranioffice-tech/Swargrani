@@ -53,7 +53,7 @@ const STITCHED_SIZE_PRESETS = ['XS', 'S', 'M', 'L', 'XL', 'XXL'];
 const PAGE_SIZE = 12;
 const MAX_PRODUCT_IMAGES = 8;
 const MAX_TOTAL_PRODUCT_IMAGES_CHARS = 740_000;
-const MAX_SINGLE_PRODUCT_IMAGE_CHARS = 95_000;
+const MAX_SINGLE_PRODUCT_IMAGE_CHARS = 190_000;
 
 function createBlankProduct(): Product {
   const randomCode = Math.floor(200 + Math.random() * 799);
@@ -145,6 +145,8 @@ export const AdminProductsInventoryPanel: React.FC<{
   const [originalProductSnapshot, setOriginalProductSnapshot] = useState<Product | null>(null);
   const [isNewProduct, setIsNewProduct] = useState(false);
   const [formError, setFormError] = useState('');
+  const [uploadError, setUploadError] = useState('');
+  const [isDraggingMedia, setIsDraggingMedia] = useState(false);
   const [saving, setSaving] = useState(false);
   const [uploadingImages, setUploadingImages] = useState(false);
   const [uploadingVideo, setUploadingVideo] = useState(false);
@@ -180,6 +182,9 @@ export const AdminProductsInventoryPanel: React.FC<{
       setIsNewProduct(true);
       setOriginalProductSnapshot(null);
       setEditingProduct(createBlankProduct());
+      setNewImageUrl('');
+      setNewColorName('');
+      setUploadError('');
       setFormError('');
     }
   }, [openCreateSignal, canFullProductCrud]);
@@ -235,6 +240,9 @@ export const AdminProductsInventoryPanel: React.FC<{
     setIsNewProduct(true);
     setOriginalProductSnapshot(null);
     setEditingProduct(createBlankProduct());
+    setNewImageUrl('');
+    setNewColorName('');
+    setUploadError('');
     setFormError('');
   };
 
@@ -276,6 +284,7 @@ export const AdminProductsInventoryPanel: React.FC<{
     setEditingProduct(clone);
     setNewImageUrl('');
     setNewColorName('');
+    setUploadError('');
     setFormError('');
   };
 
@@ -295,25 +304,30 @@ export const AdminProductsInventoryPanel: React.FC<{
     setIsNewProduct(true);
     setOriginalProductSnapshot(null);
     setEditingProduct(clone);
+    setNewImageUrl('');
+    setNewColorName('');
+    setUploadError('');
     setFormError('');
   };
 
-  const handleFilesUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const rawFiles = Array.from(e.target.files || []);
-    e.target.value = '';
+  const processProductImageFiles = async (rawFiles: File[]) => {
     if (!editingProduct || rawFiles.length === 0) return;
 
     const existingImages = editingProduct.images.filter((img) => Boolean(img && img.trim()));
     const remainingSlots = Math.max(0, MAX_PRODUCT_IMAGES - existingImages.length);
     if (remainingSlots === 0) {
-      setFormError(`Maximum ${MAX_PRODUCT_IMAGES} product photos reached. Remove one to upload another.`);
+      const msg = `Maximum ${MAX_PRODUCT_IMAGES} product photos reached. Remove one to upload another.`;
+      setUploadError(msg);
+      setFormError(msg);
       return;
     }
 
     const existingChars = existingImages.reduce((sum, img) => sum + img.length, 0);
     let remainingBudget = MAX_TOTAL_PRODUCT_IMAGES_CHARS - existingChars;
     if (remainingBudget < 35_000) {
-      setFormError('Storage limit for this product’s photos is full. Remove a photo before uploading more.');
+      const msg = 'Storage limit for this product’s photos is full. Remove a photo before uploading more.';
+      setUploadError(msg);
+      setFormError(msg);
       return;
     }
 
@@ -321,6 +335,7 @@ export const AdminProductsInventoryPanel: React.FC<{
     const skippedForSlotLimit = rawFiles.length - selectedFiles.length;
 
     setUploadingImages(true);
+    setUploadError('');
     setFormError('');
     try {
       const uploadedUrls: string[] = [];
@@ -337,9 +352,10 @@ export const AdminProductsInventoryPanel: React.FC<{
           failureMessages.push(`${file.name}: product photo storage limit reached`);
           continue;
         }
+        const highDetail = perImageBudget >= 120_000;
         const res = await mediaUploadService.uploadPersistentImage(file, {
-          maxWidth: 900,
-          maxHeight: 1200,
+          maxWidth: highDetail ? 1080 : 900,
+          maxHeight: highDetail ? 1440 : 1200,
           maxDataUrlChars: perImageBudget,
         });
         if (res.ok && res.url) {
@@ -367,30 +383,45 @@ export const AdminProductsInventoryPanel: React.FC<{
         );
       }
       if (failureMessages.length > 0) {
-        setFormError(failureMessages.slice(0, 2).join(' '));
+        const combined = failureMessages.slice(0, 2).join(' ');
+        setUploadError(combined);
+        setFormError(combined);
       }
     } catch {
-      setFormError('Could not process one or more selected image files.');
+      const msg = 'Could not process one or more selected image files.';
+      setUploadError(msg);
+      setFormError(msg);
     } finally {
       setUploadingImages(false);
     }
+  };
+
+  const handleFilesUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const rawFiles = Array.from(e.target.files || []);
+    e.target.value = '';
+    await processProductImageFiles(rawFiles);
   };
 
   const handleVideoFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!editingProduct || !file) return;
     setUploadingVideo(true);
+    setUploadError('');
     setFormError('');
     try {
       const res = await mediaUploadService.uploadRealMediaFile(file);
       if (!res.ok || !res.url) {
-        setFormError(res.message || 'Video upload failed. Use MP4, WebM, or MOV under 50MB.');
+        const msg = res.message || 'Video upload failed. Use MP4, WebM, or MOV under 50MB.';
+        setUploadError(msg);
+        setFormError(msg);
         return;
       }
       setEditingProduct((prev) => (prev ? { ...prev, videoUrl: res.url } : prev));
       showToast('Real product video uploaded successfully!', 'success');
     } catch {
-      setFormError('Unable to upload video file right now.');
+      const msg = 'Unable to upload video file right now.';
+      setUploadError(msg);
+      setFormError(msg);
     } finally {
       setUploadingVideo(false);
       e.target.value = '';
@@ -432,7 +463,7 @@ export const AdminProductsInventoryPanel: React.FC<{
 
     const p = editingProduct;
     const trimmedName = p.name.trim();
-    const trimmedSku = p.sku.trim().toUpperCase();
+    const trimmedSku = p.sku.trim().toUpperCase().replace(/[\s_]+/g, '-');
     const trimmedSubtitle = p.subtitle.trim();
     const trimmedDescription = p.description.trim();
     const trimmedFabric = p.fabric.trim();
@@ -577,19 +608,24 @@ export const AdminProductsInventoryPanel: React.FC<{
     };
 
     setSaving(true);
+    setUploadError('');
     setFormError('');
     try {
       const saveResult = await firestoreService.upsertProduct(payload, isNewProduct);
-      await logAdminActivity({
-        action: isNewProduct ? 'Created Product' : 'Updated Product',
-        module: 'Products',
-        relatedId: payload.id,
-        relatedLabel: `${payload.sku} · ${payload.name}`,
-        previousValue: originalProductSnapshot
-          ? `Price ₹${originalProductSnapshot.discountPrice}, Stock ${originalProductSnapshot.stockQuantity}`
-          : undefined,
-        updatedValue: `Price ₹${payload.discountPrice}, Stock ${payload.stockQuantity}, Active: ${payload.activeStatus}`,
-      });
+      try {
+        await logAdminActivity({
+          action: isNewProduct ? 'Created Product' : 'Updated Product',
+          module: 'Products',
+          relatedId: payload.id,
+          relatedLabel: `${payload.sku} · ${payload.name}`,
+          previousValue: originalProductSnapshot
+            ? `Price ₹${originalProductSnapshot.discountPrice}, Stock ${originalProductSnapshot.stockQuantity}`
+            : undefined,
+          updatedValue: `Price ₹${payload.discountPrice}, Stock ${payload.stockQuantity}, Active: ${payload.activeStatus}`,
+        });
+      } catch (logErr) {
+        console.warn('Product saved, admin log skipped:', logErr);
+      }
       void triggerSitemapRefresh(
         `${isNewProduct ? 'Product Created' : 'Product Updated'}: ${payload.sku}`
       );
@@ -1613,7 +1649,12 @@ export const AdminProductsInventoryPanel: React.FC<{
               {/* Basic Info */}
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
                 <div className="sm:col-span-2">
-                  <label className="font-semibold text-[#1F1718]">Product Name *</label>
+                  <div className="flex items-center justify-between gap-2">
+                    <label className="font-semibold text-[#1F1718]">Product Name *</label>
+                    <span className="text-[10px] text-[#6B5D5F] tabular-nums">
+                      min 3 chars ({editingProduct.name.trim().length}/140)
+                    </span>
+                  </div>
                   <input
                     type="text"
                     value={editingProduct.name}
@@ -1626,7 +1667,10 @@ export const AdminProductsInventoryPanel: React.FC<{
                 </div>
 
                 <div>
-                  <label className="font-semibold text-[#1F1718]">SKU *</label>
+                  <div className="flex items-center justify-between gap-2">
+                    <label className="font-semibold text-[#1F1718]">SKU *</label>
+                    <span className="text-[10px] text-[#6B5D5F]">letters, digits, -</span>
+                  </div>
                   <input
                     type="text"
                     value={editingProduct.sku}
@@ -1639,7 +1683,12 @@ export const AdminProductsInventoryPanel: React.FC<{
                 </div>
 
                 <div className="sm:col-span-3">
-                  <label className="font-semibold text-[#1F1718]">Subtitle *</label>
+                  <div className="flex items-center justify-between gap-2">
+                    <label className="font-semibold text-[#1F1718]">Subtitle *</label>
+                    <span className="text-[10px] text-[#6B5D5F] tabular-nums">
+                      min 3 chars ({editingProduct.subtitle.trim().length}/200)
+                    </span>
+                  </div>
                   <input
                     type="text"
                     value={editingProduct.subtitle}
@@ -1950,7 +1999,12 @@ export const AdminProductsInventoryPanel: React.FC<{
 
               {/* Description */}
               <div>
-                <label className="font-semibold text-[#1F1718]">Description *</label>
+                <div className="flex items-center justify-between gap-2">
+                  <label className="font-semibold text-[#1F1718]">Description *</label>
+                  <span className="text-[10px] text-[#6B5D5F] tabular-nums">
+                    min 10 chars ({editingProduct.description.trim().length}/2500)
+                  </span>
+                </div>
                 <textarea
                   rows={3}
                   value={editingProduct.description}
@@ -1963,14 +2017,44 @@ export const AdminProductsInventoryPanel: React.FC<{
               </div>
 
               {/* Real Product Photos & Real Product Video Upload (No Fake Stock Presets) */}
-              <div className="p-4 rounded-lg bg-[#F3EDE2]/60 border border-[#E5DACB] space-y-4">
+              <div
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  if (!isDraggingMedia) setIsDraggingMedia(true);
+                }}
+                onDragLeave={(e) => {
+                  if (e.currentTarget === e.target) setIsDraggingMedia(false);
+                }}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  setIsDraggingMedia(false);
+                  const dropped = Array.from(e.dataTransfer.files || []).filter((f) =>
+                    f.type.startsWith('image/') || /\.(jpe?g|png|webp|gif|avif|bmp|heic|heif)$/i.test(f.name)
+                  );
+                  if (dropped.length > 0) {
+                    void processProductImageFiles(dropped);
+                  } else {
+                    setUploadError('Please drop JPG, PNG, WebP, or GIF image files.');
+                  }
+                }}
+                className={`p-4 rounded-lg border space-y-4 transition-colors ${
+                  isDraggingMedia
+                    ? 'bg-[#EBD2D4]/40 border-[#5A1424] border-dashed'
+                    : 'bg-[#F3EDE2]/60 border-[#E5DACB]'
+                }`}
+              >
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <label className="font-semibold text-[#1F1718]">
                       Real Product Photos ({editingProduct.images.length}/{MAX_PRODUCT_IMAGES})
+                      {editingProduct.images.length > 0 && (
+                        <span className="ml-2 font-normal text-[11px] text-[#1F5132] tabular-nums">
+                          · {Math.round(editingProduct.images.reduce((s, img) => s + img.length, 0) / 1024)} KB saved size
+                        </span>
+                      )}
                     </label>
                     <p className="text-[11px] text-[#6B5D5F]">
-                      Upload real showroom photos (JPG, PNG, WebP up to 20MB each — auto-optimized for fast loading).
+                      Click Upload or drag &amp; drop showroom photos (JPG, PNG, WebP up to 20MB each — auto-optimized for fast loading).
                     </p>
                   </div>
                   <label
@@ -2002,6 +2086,16 @@ export const AdminProductsInventoryPanel: React.FC<{
                     />
                   </label>
                 </div>
+
+                {uploadError && (
+                  <div
+                    role="alert"
+                    className="flex items-start gap-2 p-2.5 rounded-md bg-[#F6EAEC] border border-[#8B1E2B]/30 text-[#8B1E2B] text-[11px] font-medium"
+                  >
+                    <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                    <span>{uploadError}</span>
+                  </div>
+                )}
 
                 {editingProduct.images.length > 0 ? (
                   <div className="flex flex-wrap gap-3">

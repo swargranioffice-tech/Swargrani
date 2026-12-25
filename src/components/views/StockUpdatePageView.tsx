@@ -120,6 +120,7 @@ export const StockUpdatePageView: React.FC = () => {
                 lang={lang}
                 theme="light"
                 size="sm"
+                logoUrl={storeSettings.logoUrl}
               />
               <span className="text-[10px] uppercase tracking-[0.18em] text-[#8B5E1A] font-semibold mt-1">
                 Wholesale Only

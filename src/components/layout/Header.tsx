@@ -134,6 +134,7 @@ export const Header: React.FC = () => {
               lang={lang}
               theme="light"
               size="md"
+              logoUrl={storeSettings.logoUrl}
             />
           </a>
 

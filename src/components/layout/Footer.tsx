@@ -48,6 +48,7 @@ export const Footer: React.FC = () => {
                 lang={lang}
                 theme="dark"
                 size="lg"
+                logoUrl={storeSettings.logoUrl}
               />
             </a>
             <p className="text-sm text-[#E9DFD0]/85 leading-relaxed max-w-sm">
