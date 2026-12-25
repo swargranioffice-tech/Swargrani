@@ -920,6 +920,41 @@ export const firestoreService = {
     }
   },
 
+  async attachImageToProduct(
+    productId: string,
+    imageUrl: string,
+    setAsCover = false
+  ): Promise<string[]> {
+    const safeId = String(productId ?? '').trim();
+    const safeUrl = String(imageUrl ?? '').trim();
+    if (!safeId || !safeUrl) {
+      throw new Error('Missing product ID or image link.');
+    }
+    const path = `products/${safeId}`;
+    try {
+      const productRef = doc(db, 'products', safeId);
+      const snap = await getDoc(productRef);
+      if (!snap.exists()) {
+        throw new Error('Product not found in Firestore.');
+      }
+      const data = snap.data() as Record<string, unknown>;
+      const existing = Array.isArray(data.images)
+        ? data.images.map((img) => String(img ?? '').trim()).filter(Boolean)
+        : [];
+      const deduped = existing.filter((img) => img !== safeUrl);
+      const nextImages = setAsCover
+        ? [safeUrl, ...deduped].slice(0, 8)
+        : [...deduped.slice(0, 7), safeUrl];
+      await updateDoc(productRef, {
+        images: nextImages,
+        updatedAt: serverTimestamp(),
+      });
+      return nextImages;
+    } catch (error) {
+      handleFirestoreError(error, OperationType.UPDATE, path);
+    }
+  },
+
   async updateVariantStock(variantId: string, stockQuantity: number): Promise<void> {
     const path = `inventory/${variantId}`;
     try {

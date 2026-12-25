@@ -1,10 +1,13 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   AlertTriangle,
   Boxes,
   CalendarClock,
+  Check,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Copy,
   Database,
   Download,
@@ -14,6 +17,7 @@ import {
   FileSpreadsheet,
   History,
   ImagePlus,
+  Link2,
   Loader2,
   PackageCheck,
   Plus,
@@ -29,6 +33,7 @@ import { useStore } from '../../context/StoreContext';
 import { formatFirestoreErrorMessage } from '../../lib/firebase';
 import { adminService } from '../../services/adminService';
 import { firestoreService } from '../../services/firestoreService';
+import { mediaLinkService } from '../../services/mediaLinkService';
 import { mediaUploadService } from '../../services/mediaUploadService';
 import {
   downloadSampleProductTemplateXlsx,
@@ -36,6 +41,7 @@ import {
 } from '../../services/reportExportService';
 import {
   InventoryVariant,
+  MediaLinkRecord,
   Product,
   ProductColor,
   ProductType,
@@ -117,7 +123,9 @@ function toLocalDatetimeInput(ms?: number): string {
 export const AdminProductsInventoryPanel: React.FC<{
   mode: 'products' | 'inventory';
   openCreateSignal?: number;
-}> = ({ mode, openCreateSignal = 0 }) => {
+  initialImageUrl?: string | null;
+  onConsumeInitialImage?: () => void;
+}> = ({ mode, openCreateSignal = 0, initialImageUrl, onConsumeInitialImage }) => {
   const {
     userProfile,
     products,
@@ -147,6 +155,10 @@ export const AdminProductsInventoryPanel: React.FC<{
   const [formError, setFormError] = useState('');
   const [uploadError, setUploadError] = useState('');
   const [isDraggingMedia, setIsDraggingMedia] = useState(false);
+  const [showMoreDetails, setShowMoreDetails] = useState(false);
+  const [showGeneratedPicker, setShowGeneratedPicker] = useState(false);
+  const [generatedLinks, setGeneratedLinks] = useState<MediaLinkRecord[]>([]);
+  const [generatedSearch, setGeneratedSearch] = useState('');
   const [saving, setSaving] = useState(false);
   const [uploadingImages, setUploadingImages] = useState(false);
   const [uploadingVideo, setUploadingVideo] = useState(false);
@@ -177,17 +189,58 @@ export const AdminProductsInventoryPanel: React.FC<{
     return () => unsub();
   }, []);
 
+  const handledCreateSignalRef = useRef<number>(0);
+
   useEffect(() => {
-    if (openCreateSignal > 0 && canFullProductCrud) {
+    if (
+      openCreateSignal > 0 &&
+      openCreateSignal !== handledCreateSignalRef.current &&
+      canFullProductCrud
+    ) {
+      handledCreateSignalRef.current = openCreateSignal;
+      const blank = createBlankProduct();
+      if (initialImageUrl && isSafeMediaUrl(initialImageUrl)) {
+        blank.images = [initialImageUrl.trim()];
+      }
       setIsNewProduct(true);
       setOriginalProductSnapshot(null);
-      setEditingProduct(createBlankProduct());
+      setEditingProduct(blank);
+      setShowMoreDetails(false);
+      setShowGeneratedPicker(false);
+      setGeneratedSearch('');
       setNewImageUrl('');
       setNewColorName('');
       setUploadError('');
       setFormError('');
+      onConsumeInitialImage?.();
     }
-  }, [openCreateSignal, canFullProductCrud]);
+    if (openCreateSignal === 0) {
+      handledCreateSignalRef.current = 0;
+    }
+  }, [openCreateSignal, canFullProductCrud, initialImageUrl, onConsumeInitialImage]);
+
+  const isProductModalOpen = Boolean(editingProduct);
+
+  useEffect(() => {
+    if (!isProductModalOpen) return;
+    const unsub = mediaLinkService.subscribeMediaLinks(
+      (items) => setGeneratedLinks(items),
+      () => {
+        // Non-fatal inside product modal
+      }
+    );
+    return () => unsub();
+  }, [isProductModalOpen]);
+
+  const filteredGeneratedLinks = useMemo(() => {
+    const q = generatedSearch.trim().toLowerCase();
+    if (!q) return generatedLinks;
+    return generatedLinks.filter(
+      (item) =>
+        item.fileName.toLowerCase().includes(q) ||
+        item.folder.toLowerCase().includes(q)
+    );
+  }, [generatedLinks, generatedSearch]);
 
   const productLookup = useMemo(() => new Map(products.map((p) => [p.id, p])), [products]);
 
@@ -240,6 +293,9 @@ export const AdminProductsInventoryPanel: React.FC<{
     setIsNewProduct(true);
     setOriginalProductSnapshot(null);
     setEditingProduct(createBlankProduct());
+    setShowMoreDetails(false);
+    setShowGeneratedPicker(false);
+    setGeneratedSearch('');
     setNewImageUrl('');
     setNewColorName('');
     setUploadError('');
@@ -282,6 +338,9 @@ export const AdminProductsInventoryPanel: React.FC<{
     clone.activeStatus = clone.activeStatus !== false;
     setOriginalProductSnapshot(product);
     setEditingProduct(clone);
+    setShowMoreDetails(false);
+    setShowGeneratedPicker(false);
+    setGeneratedSearch('');
     setNewImageUrl('');
     setNewColorName('');
     setUploadError('');
@@ -304,6 +363,9 @@ export const AdminProductsInventoryPanel: React.FC<{
     setIsNewProduct(true);
     setOriginalProductSnapshot(null);
     setEditingProduct(clone);
+    setShowMoreDetails(false);
+    setShowGeneratedPicker(false);
+    setGeneratedSearch('');
     setNewImageUrl('');
     setNewColorName('');
     setUploadError('');
@@ -460,15 +522,33 @@ export const AdminProductsInventoryPanel: React.FC<{
   const handleSaveProduct = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingProduct) return;
-
     const p = editingProduct;
+
+    const categoryLabelMapQuick: Record<Product['category'], string> = {
+      'stitched-suits': 'Stitched Suits',
+      'unstitched-suits': 'Unstitched Suits',
+      'indo-western': 'Indo-Western',
+      'designer-suits': 'Designer Suits',
+      'party-wear': 'Party Wear',
+      'festive-collection': 'Festive Collection',
+      'casual-wear': 'Casual Wear',
+    };
+    const safeMoqQuick = Math.max(2, Math.min(1000, Math.round(Number(p.minOrderQty || 4))));
+    const safePackQuick = Math.max(2, Math.min(200, Math.round(Number(p.packSize || safeMoqQuick))));
     const trimmedName = p.name.trim();
     const trimmedSku = p.sku.trim().toUpperCase().replace(/[\s_]+/g, '-');
-    const trimmedSubtitle = p.subtitle.trim();
-    const trimmedDescription = p.description.trim();
-    const trimmedFabric = p.fabric.trim();
-    const trimmedOccasion = p.occasion.trim();
-    const trimmedWorkType = p.workType.trim();
+    const trimmedSubtitle =
+      p.subtitle.trim() ||
+      `${p.productType} ${categoryLabelMapQuick[p.category]} Wholesale Set`.slice(0, 200);
+    const trimmedDescription =
+      p.description.trim() ||
+      `${trimmedName} — Wholesale ${safePackQuick}-piece ${p.productType.toLowerCase()} set (MOQ ${safeMoqQuick} pcs). Supplied direct from SWARGRANI, Kolkata.`.slice(
+        0,
+        2500
+      );
+    const trimmedFabric = p.fabric.trim() || 'Assorted Blend';
+    const trimmedOccasion = p.occasion.trim() || 'Festive';
+    const trimmedWorkType = p.workType.trim() || 'Embroidered';
     const trimmedVideo = p.videoUrl?.trim() || '';
 
     if (trimmedName.length < 3 || trimmedName.length > 140) {
@@ -1626,15 +1706,20 @@ export const AdminProductsInventoryPanel: React.FC<{
             aria-label={isNewProduct ? 'Add New Product' : 'Edit Product'}
             className="relative z-10 w-full max-w-4xl max-h-[90vh] bg-[#FAF7F2] border border-[#C8A464]/50 rounded-xl shadow-2xl flex flex-col overflow-hidden"
           >
-            <div className="px-6 py-4 border-b border-[#E5DACB] flex items-center justify-between bg-[#F3EDE2]/60">
-              <h2 className="font-serif text-2xl font-semibold text-[#1F1718]">
-                {isNewProduct ? 'Add New Boutique Ensemble' : `Edit ${editingProduct.name}`}
-              </h2>
+            <div className="px-5 py-3.5 border-b border-[#E5DACB] flex items-center justify-between bg-[#F3EDE2]/60">
+              <div>
+                <h2 className="font-serif text-xl sm:text-2xl font-semibold text-[#1F1718] leading-tight">
+                  {isNewProduct ? 'Quick Add Product' : `Quick Edit · ${editingProduct.sku}`}
+                </h2>
+                <p className="text-[11px] text-[#6B5D5F]">
+                  Only Name, Rate, Stock &amp; 1 photo/link needed — optional details are below.
+                </p>
+              </div>
               <button
                 type="button"
                 onClick={() => setEditingProduct(null)}
                 aria-label="Close product form"
-                className="w-9 h-9 rounded-full flex items-center justify-center hover:bg-[#E5DACB]/60"
+                className="w-8 h-8 rounded-full flex items-center justify-center hover:bg-[#E5DACB]/60"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -1644,33 +1729,24 @@ export const AdminProductsInventoryPanel: React.FC<{
               id="admin-product-form"
               noValidate
               onSubmit={handleSaveProduct}
-              className="flex-1 overflow-y-auto p-6 space-y-6 text-xs"
+              className="flex-1 overflow-y-auto p-5 space-y-4 text-xs"
             >
-              {/* Basic Info */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+              {/* 1. Compact Essential Details */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div className="sm:col-span-2">
-                  <div className="flex items-center justify-between gap-2">
-                    <label className="font-semibold text-[#1F1718]">Product Name *</label>
-                    <span className="text-[10px] text-[#6B5D5F] tabular-nums">
-                      min 3 chars ({editingProduct.name.trim().length}/140)
-                    </span>
-                  </div>
+                  <label className="font-semibold text-[#1F1718]">Product Name *</label>
                   <input
                     type="text"
                     value={editingProduct.name}
                     onChange={(e) =>
                       setEditingProduct({ ...editingProduct, name: e.target.value })
                     }
-                    placeholder="e.g. Zarina Maroon Velvet Sharara Suit"
-                    className="mt-1 w-full min-h-[40px] px-3 py-2 bg-white border border-[#E5DACB] rounded-md"
+                    placeholder="e.g. Zarina Maroon Velvet Sharara"
+                    className="mt-1 w-full min-h-[38px] px-3 py-1.5 bg-white border border-[#E5DACB] rounded-md"
                   />
                 </div>
-
                 <div>
-                  <div className="flex items-center justify-between gap-2">
-                    <label className="font-semibold text-[#1F1718]">SKU *</label>
-                    <span className="text-[10px] text-[#6B5D5F]">letters, digits, -</span>
-                  </div>
+                  <label className="font-semibold text-[#1F1718]">SKU *</label>
                   <input
                     type="text"
                     value={editingProduct.sku}
@@ -1678,31 +1754,12 @@ export const AdminProductsInventoryPanel: React.FC<{
                       setEditingProduct({ ...editingProduct, sku: e.target.value })
                     }
                     placeholder="SWG-ST-201"
-                    className="mt-1 w-full min-h-[40px] px-3 py-2 bg-white border border-[#E5DACB] rounded-md uppercase"
-                  />
-                </div>
-
-                <div className="sm:col-span-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <label className="font-semibold text-[#1F1718]">Subtitle *</label>
-                    <span className="text-[10px] text-[#6B5D5F] tabular-nums">
-                      min 3 chars ({editingProduct.subtitle.trim().length}/200)
-                    </span>
-                  </div>
-                  <input
-                    type="text"
-                    value={editingProduct.subtitle}
-                    onChange={(e) =>
-                      setEditingProduct({ ...editingProduct, subtitle: e.target.value })
-                    }
-                    placeholder="e.g. Ready-made Embroidered Kurti, Flared Sharara & Organza Dupatta"
-                    className="mt-1 w-full min-h-[40px] px-3 py-2 bg-white border border-[#E5DACB] rounded-md"
+                    className="mt-1 w-full min-h-[38px] px-3 py-1.5 bg-white border border-[#E5DACB] rounded-md uppercase"
                   />
                 </div>
               </div>
 
-              {/* Category, Subcategory, Suit Type */}
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
                   <label className="font-semibold text-[#1F1718]">Product Type</label>
                   <select
@@ -1715,19 +1772,18 @@ export const AdminProductsInventoryPanel: React.FC<{
                         sizes:
                           nextType === 'Unstitched'
                             ? ['Unstitched (Free Size)']
-                            : ['XS', 'S', 'M', 'L', 'XL'],
+                            : ['M', 'L', 'XL', 'XXL'],
                       });
                     }}
-                    className="mt-1 w-full min-h-[40px] px-3 py-2 bg-white border border-[#E5DACB] rounded-md"
+                    className="mt-1 w-full min-h-[38px] px-2.5 py-1.5 bg-white border border-[#E5DACB] rounded-md"
                   >
                     <option value="Stitched">Stitched</option>
                     <option value="Unstitched">Unstitched</option>
                     <option value="Indo-Western">Indo-Western</option>
                   </select>
                 </div>
-
                 <div>
-                  <label className="font-semibold text-[#1F1718]">Primary Category</label>
+                  <label className="font-semibold text-[#1F1718]">Category</label>
                   <select
                     value={editingProduct.category}
                     onChange={(e) =>
@@ -1736,7 +1792,7 @@ export const AdminProductsInventoryPanel: React.FC<{
                         category: e.target.value as Product['category'],
                       })
                     }
-                    className="mt-1 w-full min-h-[40px] px-3 py-2 bg-white border border-[#E5DACB] rounded-md"
+                    className="mt-1 w-full min-h-[38px] px-2.5 py-1.5 bg-white border border-[#E5DACB] rounded-md"
                   >
                     <option value="stitched-suits">Stitched Suits</option>
                     <option value="unstitched-suits">Unstitched Suits</option>
@@ -1747,7 +1803,6 @@ export const AdminProductsInventoryPanel: React.FC<{
                     <option value="casual-wear">Casual Wear</option>
                   </select>
                 </div>
-
                 <div>
                   <label className="font-semibold text-[#1F1718]">Subcategory</label>
                   <select
@@ -1755,7 +1810,7 @@ export const AdminProductsInventoryPanel: React.FC<{
                     onChange={(e) =>
                       setEditingProduct({ ...editingProduct, subcategory: e.target.value })
                     }
-                    className="mt-1 w-full min-h-[40px] px-3 py-2 bg-white border border-[#E5DACB] rounded-md"
+                    className="mt-1 w-full min-h-[38px] px-2.5 py-1.5 bg-white border border-[#E5DACB] rounded-md"
                   >
                     {subcatOptions.map((opt) => (
                       <option key={opt} value={opt}>
@@ -1766,10 +1821,10 @@ export const AdminProductsInventoryPanel: React.FC<{
                 </div>
               </div>
 
-              {/* Wholesale Pricing, MOQ, Set Pack Size & Stock */}
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              {/* 2. Quick Wholesale Price, Stock & Set Size */}
+              <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
                 <div>
-                  <label className="font-semibold text-[#1F1718]">Retail MRP / Pc (₹)</label>
+                  <label className="font-semibold text-[#1F1718]">MRP (₹)</label>
                   <input
                     type="number"
                     min={1}
@@ -1777,11 +1832,11 @@ export const AdminProductsInventoryPanel: React.FC<{
                     onChange={(e) =>
                       setEditingProduct({ ...editingProduct, price: Number(e.target.value) })
                     }
-                    className="mt-1 w-full min-h-[40px] px-3 py-2 bg-white border border-[#E5DACB] rounded-md tabular-nums"
+                    className="mt-1 w-full min-h-[38px] px-2.5 py-1.5 bg-white border border-[#E5DACB] rounded-md tabular-nums"
                   />
                 </div>
                 <div>
-                  <label className="font-semibold text-[#1F1718]">Wholesale Rate / Pc (₹) *</label>
+                  <label className="font-semibold text-[#1F1718]">Wholesale (₹) *</label>
                   <input
                     type="number"
                     min={1}
@@ -1792,11 +1847,26 @@ export const AdminProductsInventoryPanel: React.FC<{
                         discountPrice: Number(e.target.value),
                       })
                     }
-                    className="mt-1 w-full min-h-[40px] px-3 py-2 bg-white border border-[#E5DACB] rounded-md tabular-nums"
+                    className="mt-1 w-full min-h-[38px] px-2.5 py-1.5 bg-white border border-[#E5DACB] rounded-md tabular-nums"
                   />
                 </div>
                 <div>
-                  <label className="font-semibold text-[#1F1718]">Min Order Qty (MOQ) *</label>
+                  <label className="font-semibold text-[#1F1718]">Stock (pcs)</label>
+                  <input
+                    type="number"
+                    min={0}
+                    value={editingProduct.stockQuantity}
+                    onChange={(e) =>
+                      setEditingProduct({
+                        ...editingProduct,
+                        stockQuantity: Number(e.target.value),
+                      })
+                    }
+                    className="mt-1 w-full min-h-[38px] px-2.5 py-1.5 bg-white border border-[#E5DACB] rounded-md tabular-nums"
+                  />
+                </div>
+                <div>
+                  <label className="font-semibold text-[#1F1718]">MOQ</label>
                   <input
                     type="number"
                     min={2}
@@ -1808,11 +1878,11 @@ export const AdminProductsInventoryPanel: React.FC<{
                         minOrderQty: Math.max(2, Number(e.target.value) || 2),
                       })
                     }
-                    className="mt-1 w-full min-h-[40px] px-3 py-2 bg-white border border-[#E5DACB] rounded-md tabular-nums"
+                    className="mt-1 w-full min-h-[38px] px-2.5 py-1.5 bg-white border border-[#E5DACB] rounded-md tabular-nums"
                   />
                 </div>
                 <div>
-                  <label className="font-semibold text-[#1F1718]">Set / Pack Size (pcs) *</label>
+                  <label className="font-semibold text-[#1F1718]">Set Size</label>
                   <input
                     type="number"
                     min={2}
@@ -1824,199 +1894,12 @@ export const AdminProductsInventoryPanel: React.FC<{
                         packSize: Math.max(2, Number(e.target.value) || 2),
                       })
                     }
-                    className="mt-1 w-full min-h-[40px] px-3 py-2 bg-white border border-[#E5DACB] rounded-md tabular-nums"
-                  />
-                </div>
-                <div>
-                  <label className="font-semibold text-[#1F1718]">
-                    Cost Price (₹) <span className="font-normal text-[#6B5D5F]">(Optional)</span>
-                  </label>
-                  <input
-                    type="number"
-                    min={0}
-                    value={editingProduct.costPrice ?? ''}
-                    onChange={(e) =>
-                      setEditingProduct({
-                        ...editingProduct,
-                        costPrice: e.target.value === '' ? undefined : Number(e.target.value),
-                      })
-                    }
-                    placeholder="Leave blank if untracked"
-                    className="mt-1 w-full min-h-[40px] px-3 py-2 bg-white border border-[#E5DACB] rounded-md tabular-nums"
-                  />
-                </div>
-                <div>
-                  <label className="font-semibold text-[#1F1718]">Total Stock Qty (pcs)</label>
-                  <input
-                    type="number"
-                    min={0}
-                    value={editingProduct.stockQuantity}
-                    onChange={(e) =>
-                      setEditingProduct({
-                        ...editingProduct,
-                        stockQuantity: Number(e.target.value),
-                      })
-                    }
-                    className="mt-1 w-full min-h-[40px] px-3 py-2 bg-white border border-[#E5DACB] rounded-md tabular-nums"
-                  />
-                </div>
-                <div>
-                  <label className="font-semibold text-[#1F1718]">Fabric</label>
-                  <input
-                    type="text"
-                    value={editingProduct.fabric}
-                    onChange={(e) =>
-                      setEditingProduct({ ...editingProduct, fabric: e.target.value })
-                    }
-                    className="mt-1 w-full min-h-[40px] px-3 py-2 bg-white border border-[#E5DACB] rounded-md"
-                  />
-                </div>
-                <div>
-                  <label className="font-semibold text-[#1F1718]">Occasion</label>
-                  <input
-                    type="text"
-                    value={editingProduct.occasion}
-                    onChange={(e) =>
-                      setEditingProduct({ ...editingProduct, occasion: e.target.value })
-                    }
-                    className="mt-1 w-full min-h-[40px] px-3 py-2 bg-white border border-[#E5DACB] rounded-md"
-                  />
-                </div>
-                <div>
-                  <label className="font-semibold text-[#1F1718]">Work Type</label>
-                  <input
-                    type="text"
-                    value={editingProduct.workType}
-                    onChange={(e) =>
-                      setEditingProduct({ ...editingProduct, workType: e.target.value })
-                    }
-                    className="mt-1 w-full min-h-[40px] px-3 py-2 bg-white border border-[#E5DACB] rounded-md"
-                  />
-                </div>
-                <div>
-                  <label className="font-semibold text-[#1F1718]">Scheduled Go-Live</label>
-                  <input
-                    type="datetime-local"
-                    value={toLocalDatetimeInput(editingProduct.scheduledPublishAtMs)}
-                    onChange={(e) =>
-                      setEditingProduct({
-                        ...editingProduct,
-                        scheduledPublishAtMs: e.target.value
-                          ? new Date(e.target.value).getTime()
-                          : undefined,
-                      })
-                    }
-                    className="mt-1 w-full min-h-[40px] px-2.5 py-2 bg-white border border-[#E5DACB] rounded-md"
+                    className="mt-1 w-full min-h-[38px] px-2.5 py-1.5 bg-white border border-[#E5DACB] rounded-md tabular-nums"
                   />
                 </div>
               </div>
 
-              {/* Launching Date, Stock Ending Date & No Stock – Pre-Order Options */}
-              <div className="p-4 rounded-lg bg-[#F3EDE2]/70 border border-[#C8A464]/50 space-y-3">
-                <div className="flex items-center gap-2">
-                  <CalendarClock className="w-4 h-4 text-[#5A1424]" />
-                  <h4 className="font-semibold text-[#1F1718]">
-                    Launching Date, Stock Ending Date &amp; Pre-Order Options
-                  </h4>
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                  <div>
-                    <label className="font-semibold text-[#1F1718]">
-                      Launching Date <span className="font-normal text-[#6B5D5F]">(Optional)</span>
-                    </label>
-                    <input
-                      type="date"
-                      value={editingProduct.launchDate ?? ''}
-                      onChange={(e) =>
-                        setEditingProduct({
-                          ...editingProduct,
-                          launchDate: e.target.value || undefined,
-                        })
-                      }
-                      className="mt-1 w-full min-h-[40px] px-3 py-2 bg-white border border-[#E5DACB] rounded-md tabular-nums"
-                    />
-                  </div>
-                  <div>
-                    <label className="font-semibold text-[#1F1718]">
-                      Stock Ending Date <span className="font-normal text-[#6B5D5F]">(Optional)</span>
-                    </label>
-                    <input
-                      type="date"
-                      value={editingProduct.stockEndDate ?? ''}
-                      onChange={(e) =>
-                        setEditingProduct({
-                          ...editingProduct,
-                          stockEndDate: e.target.value || undefined,
-                        })
-                      }
-                      className="mt-1 w-full min-h-[40px] px-3 py-2 bg-white border border-[#E5DACB] rounded-md tabular-nums"
-                    />
-                  </div>
-                  <div>
-                    <label className="font-semibold text-[#1F1718]">
-                      Pre-Order Dispatch Note{' '}
-                      <span className="font-normal text-[#6B5D5F]">(Optional)</span>
-                    </label>
-                    <input
-                      type="text"
-                      maxLength={160}
-                      value={editingProduct.preOrderNote ?? ''}
-                      onChange={(e) =>
-                        setEditingProduct({
-                          ...editingProduct,
-                          preOrderNote: e.target.value,
-                        })
-                      }
-                      placeholder="e.g. Fresh lot dispatches in 7–10 days"
-                      className="mt-1 w-full min-h-[40px] px-3 py-2 bg-white border border-[#E5DACB] rounded-md"
-                    />
-                  </div>
-                </div>
-
-                <label className="flex items-start gap-2.5 pt-1 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={Boolean(editingProduct.allowPreOrder)}
-                    onChange={(e) =>
-                      setEditingProduct({
-                        ...editingProduct,
-                        allowPreOrder: e.target.checked,
-                      })
-                    }
-                    className="mt-0.5 w-4 h-4 accent-[#5A1424] rounded"
-                  />
-                  <span>
-                    <strong className="text-[#1F1718] block">
-                      No Stock – Allow Pre-Order
-                    </strong>
-                    <span className="text-[11px] text-[#554749]">
-                      When stock is 0, stock ending date has passed, or before launching date,
-                      wholesale buyers can still place Pre-Orders instead of seeing Out of Stock.
-                    </span>
-                  </span>
-                </label>
-              </div>
-
-              {/* Description */}
-              <div>
-                <div className="flex items-center justify-between gap-2">
-                  <label className="font-semibold text-[#1F1718]">Description *</label>
-                  <span className="text-[10px] text-[#6B5D5F] tabular-nums">
-                    min 10 chars ({editingProduct.description.trim().length}/2500)
-                  </span>
-                </div>
-                <textarea
-                  rows={3}
-                  value={editingProduct.description}
-                  onChange={(e) =>
-                    setEditingProduct({ ...editingProduct, description: e.target.value })
-                  }
-                  placeholder="Describe silhouette, drape, embroidery craft, and styling occasion..."
-                  className="mt-1 w-full p-3 bg-white border border-[#E5DACB] rounded-md"
-                />
-              </div>
-
-              {/* Real Product Photos & Real Product Video Upload (No Fake Stock Presets) */}
+              {/* 3. Photos & Instant Generated Image Link Picker */}
               <div
                 onDragOver={(e) => {
                   e.preventDefault();
@@ -2028,8 +1911,10 @@ export const AdminProductsInventoryPanel: React.FC<{
                 onDrop={(e) => {
                   e.preventDefault();
                   setIsDraggingMedia(false);
-                  const dropped = Array.from(e.dataTransfer.files || []).filter((f) =>
-                    f.type.startsWith('image/') || /\.(jpe?g|png|webp|gif|avif|bmp|heic|heif)$/i.test(f.name)
+                  const dropped = Array.from(e.dataTransfer.files || []).filter(
+                    (f) =>
+                      f.type.startsWith('image/') ||
+                      /\.(jpe?g|png|webp|gif|avif|bmp|heic|heif)$/i.test(f.name)
                   );
                   if (dropped.length > 0) {
                     void processProductImageFiles(dropped);
@@ -2037,7 +1922,7 @@ export const AdminProductsInventoryPanel: React.FC<{
                     setUploadError('Please drop JPG, PNG, WebP, or GIF image files.');
                   }
                 }}
-                className={`p-4 rounded-lg border space-y-4 transition-colors ${
+                className={`p-3.5 rounded-lg border space-y-3 transition-colors ${
                   isDraggingMedia
                     ? 'bg-[#EBD2D4]/40 border-[#5A1424] border-dashed'
                     : 'bg-[#F3EDE2]/60 border-[#E5DACB]'
@@ -2046,46 +1931,150 @@ export const AdminProductsInventoryPanel: React.FC<{
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <label className="font-semibold text-[#1F1718]">
-                      Real Product Photos ({editingProduct.images.length}/{MAX_PRODUCT_IMAGES})
+                      Product Photos ({editingProduct.images.length}/{MAX_PRODUCT_IMAGES})
                       {editingProduct.images.length > 0 && (
                         <span className="ml-2 font-normal text-[11px] text-[#1F5132] tabular-nums">
-                          · {Math.round(editingProduct.images.reduce((s, img) => s + img.length, 0) / 1024)} KB saved size
+                          · {Math.round(editingProduct.images.reduce((s, img) => s + img.length, 0) / 1024)} KB
                         </span>
                       )}
                     </label>
                     <p className="text-[11px] text-[#6B5D5F]">
-                      Click Upload or drag &amp; drop showroom photos (JPG, PNG, WebP up to 20MB each — auto-optimized for fast loading).
+                      Pick an instant Generated Image Link or upload new photos.
                     </p>
                   </div>
-                  <label
-                    className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md bg-[#5A1424] text-[#FAF7F2] font-semibold transition-opacity ${
-                      uploadingImages || editingProduct.images.length >= MAX_PRODUCT_IMAGES
-                        ? 'opacity-60 cursor-not-allowed'
-                        : 'cursor-pointer hover:bg-[#440D19]'
-                    }`}
-                  >
-                    {uploadingImages ? (
-                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                    ) : (
-                      <ImagePlus className="w-3.5 h-3.5" />
-                    )}
-                    <span>
-                      {uploadingImages
-                        ? 'Optimizing...'
-                        : editingProduct.images.length >= MAX_PRODUCT_IMAGES
-                          ? 'Max 8 Photos'
-                          : 'Upload Real Photos'}
-                    </span>
-                    <input
-                      type="file"
-                      multiple
-                      accept="image/jpeg,image/png,image/webp,image/gif,image/avif,image/*"
-                      disabled={uploadingImages || editingProduct.images.length >= MAX_PRODUCT_IMAGES}
-                      onChange={handleFilesUpload}
-                      className="sr-only"
-                    />
-                  </label>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setShowGeneratedPicker((v) => !v)}
+                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border text-xs font-semibold transition-colors ${
+                        showGeneratedPicker
+                          ? 'bg-[#1F1718] text-[#FAF7F2] border-[#1F1718]'
+                          : 'bg-white text-[#5A1424] border-[#5A1424] hover:bg-[#5A1424] hover:text-[#FAF7F2]'
+                      }`}
+                    >
+                      <Link2 className="w-3.5 h-3.5" />
+                      <span>
+                        Pick Generated Link ({generatedLinks.length})
+                      </span>
+                    </button>
+
+                    <label
+                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-[#5A1424] text-[#FAF7F2] font-semibold transition-opacity ${
+                        uploadingImages || editingProduct.images.length >= MAX_PRODUCT_IMAGES
+                          ? 'opacity-60 cursor-not-allowed'
+                          : 'cursor-pointer hover:bg-[#440D19]'
+                      }`}
+                    >
+                      {uploadingImages ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      ) : (
+                        <ImagePlus className="w-3.5 h-3.5" />
+                      )}
+                      <span>
+                        {uploadingImages
+                          ? 'Optimizing...'
+                          : editingProduct.images.length >= MAX_PRODUCT_IMAGES
+                            ? 'Max 8'
+                            : 'Upload Photos'}
+                      </span>
+                      <input
+                        type="file"
+                        multiple
+                        accept="image/jpeg,image/png,image/webp,image/gif,image/avif,image/*"
+                        disabled={uploadingImages || editingProduct.images.length >= MAX_PRODUCT_IMAGES}
+                        onChange={handleFilesUpload}
+                        className="sr-only"
+                      />
+                    </label>
+                  </div>
                 </div>
+
+                {/* Inline Generated Image Link Library Picker */}
+                {showGeneratedPicker && (
+                  <div className="p-3 rounded-lg bg-white border border-[#C8A464]/60 space-y-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-[11px] font-semibold text-[#5A1424]">
+                        Click any generated image to add/remove instantly
+                      </span>
+                      <div className="relative">
+                        <Search className="w-3 h-3 text-[#6B5D5F] absolute left-2.5 top-1/2 -translate-y-1/2" />
+                        <input
+                          type="text"
+                          value={generatedSearch}
+                          onChange={(e) => setGeneratedSearch(e.target.value)}
+                          placeholder="Filter images..."
+                          className="w-44 pl-7 pr-2 py-1 text-[11px] bg-[#FAF7F2] border border-[#E5DACB] rounded-md"
+                        />
+                      </div>
+                    </div>
+
+                    {filteredGeneratedLinks.length === 0 ? (
+                      <p className="text-[11px] text-[#6B5D5F] italic py-3 text-center">
+                        {generatedLinks.length === 0
+                          ? 'No generated image links yet. Upload photos in Admin → Image Link Generator.'
+                          : 'No matching generated images found.'}
+                      </p>
+                    ) : (
+                      <div className="grid grid-cols-3 sm:grid-cols-5 md:grid-cols-6 gap-2 max-h-48 overflow-y-auto">
+                        {filteredGeneratedLinks.map((link) => {
+                          const selected =
+                            editingProduct.images.includes(link.fullUrl) ||
+                            editingProduct.images.includes(link.relativeUrl);
+                          return (
+                            <button
+                              key={link.id}
+                              type="button"
+                              onClick={() => {
+                                setFormError('');
+                                setEditingProduct((prev) => {
+                                  if (!prev) return prev;
+                                  if (selected) {
+                                    return {
+                                      ...prev,
+                                      images: prev.images.filter(
+                                        (img) => img !== link.fullUrl && img !== link.relativeUrl
+                                      ),
+                                    };
+                                  }
+                                  if (prev.images.length >= MAX_PRODUCT_IMAGES) {
+                                    setFormError(`Maximum ${MAX_PRODUCT_IMAGES} photos reached.`);
+                                    return prev;
+                                  }
+                                  return {
+                                    ...prev,
+                                    images: [...prev.images, link.fullUrl],
+                                  };
+                                });
+                              }}
+                              title={link.fileName}
+                              className={`relative aspect-square rounded-md overflow-hidden border transition-all ${
+                                selected
+                                  ? 'border-[#1F5132] ring-2 ring-[#1F5132]/50'
+                                  : 'border-[#E5DACB] hover:border-[#5A1424]'
+                              }`}
+                            >
+                              <img
+                                src={link.dataUrl}
+                                alt={link.fileName}
+                                className="w-full h-full object-cover"
+                              />
+                              {selected && (
+                                <span className="absolute inset-0 bg-[#1F5132]/40 flex items-center justify-center">
+                                  <span className="w-6 h-6 rounded-full bg-[#1F5132] text-white flex items-center justify-center">
+                                    <Check className="w-3.5 h-3.5" />
+                                  </span>
+                                </span>
+                              )}
+                              <span className="absolute bottom-0 inset-x-0 bg-[#1F1718]/70 text-white text-[9px] truncate px-1 py-0.5">
+                                {link.fileName}
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                )}
 
                 {uploadError && (
                   <div
@@ -2098,11 +2087,11 @@ export const AdminProductsInventoryPanel: React.FC<{
                 )}
 
                 {editingProduct.images.length > 0 ? (
-                  <div className="flex flex-wrap gap-3">
+                  <div className="flex flex-wrap gap-2.5">
                     {editingProduct.images.map((imgUrl, idx) => (
                       <div
                         key={`img-${idx}-${imgUrl.length}-${imgUrl.slice(-16)}`}
-                        className={`relative w-20 h-24 rounded-md overflow-hidden border bg-white ${
+                        className={`relative w-16 h-20 rounded-md overflow-hidden border bg-white ${
                           idx === 0 ? 'border-[#5A1424] ring-1 ring-[#5A1424]/40' : 'border-[#C8A464]/50'
                         }`}
                       >
@@ -2112,7 +2101,7 @@ export const AdminProductsInventoryPanel: React.FC<{
                           className="w-full h-full object-cover"
                         />
                         {idx === 0 ? (
-                          <span className="absolute bottom-0 inset-x-0 bg-[#5A1424]/90 text-[#FAF7F2] text-[9px] font-semibold text-center py-0.5 uppercase tracking-wider">
+                          <span className="absolute bottom-0 inset-x-0 bg-[#5A1424]/90 text-[#FAF7F2] text-[8px] font-semibold text-center py-0.5 uppercase tracking-wider">
                             Cover
                           </span>
                         ) : (
@@ -2128,7 +2117,7 @@ export const AdminProductsInventoryPanel: React.FC<{
                                 return { ...prev, images: next };
                               })
                             }
-                            className="absolute bottom-0 inset-x-0 bg-[#1F1718]/75 hover:bg-[#5A1424] text-[#FAF7F2] text-[9px] font-semibold py-0.5 flex items-center justify-center gap-0.5 transition-colors"
+                            className="absolute bottom-0 inset-x-0 bg-[#1F1718]/75 hover:bg-[#5A1424] text-[#FAF7F2] text-[8px] font-semibold py-0.5 flex items-center justify-center gap-0.5 transition-colors"
                           >
                             <Star className="w-2.5 h-2.5" />
                             <span>Cover</span>
@@ -2143,16 +2132,16 @@ export const AdminProductsInventoryPanel: React.FC<{
                               images: editingProduct.images.filter((_, i) => i !== idx),
                             })
                           }
-                          className="absolute top-1 right-1 w-5 h-5 rounded-full bg-[#1F1718]/80 text-[#FAF7F2] flex items-center justify-center"
+                          className="absolute top-0.5 right-0.5 w-4 h-4 rounded-full bg-[#1F1718]/80 text-[#FAF7F2] flex items-center justify-center"
                         >
-                          <X className="w-3 h-3" />
+                          <X className="w-2.5 h-2.5" />
                         </button>
                       </div>
                     ))}
                   </div>
                 ) : (
                   <p className="text-[11px] text-[#6B5D5F] italic">
-                    No photos uploaded yet. Upload your real product photographs above or upload a real video below.
+                    No photo added yet. Click “Pick Generated Link”, “Upload Photos”, or paste a URL below.
                   </p>
                 )}
 
@@ -2162,8 +2151,8 @@ export const AdminProductsInventoryPanel: React.FC<{
                     inputMode="url"
                     value={newImageUrl}
                     onChange={(e) => setNewImageUrl(e.target.value)}
-                    placeholder="Or paste hosted real image https:// URL..."
-                    className="flex-1 min-h-[36px] px-2.5 py-1 bg-white border border-[#E5DACB] rounded-md"
+                    placeholder="Or paste generated / hosted image link..."
+                    className="flex-1 min-h-[34px] px-2.5 py-1 bg-white border border-[#E5DACB] rounded-md"
                   />
                   <button
                     type="button"
@@ -2175,11 +2164,11 @@ export const AdminProductsInventoryPanel: React.FC<{
                         return;
                       }
                       if (!isSafeMediaUrl(trimmed)) {
-                        setFormError('Please paste a valid https:// image URL or upload a photo file above.');
+                        setFormError('Please paste a valid image URL or pick a generated link above.');
                         return;
                       }
                       if (trimmed.startsWith('data:image/') && trimmed.length > 180_000) {
-                        setFormError('That pasted image data is too large. Please use Upload Real Photos instead.');
+                        setFormError('That pasted image data is too large. Please use Upload Photos instead.');
                         return;
                       }
                       if (editingProduct.images.includes(trimmed)) {
@@ -2193,87 +2182,18 @@ export const AdminProductsInventoryPanel: React.FC<{
                       });
                       setNewImageUrl('');
                     }}
-                    className="min-h-[36px] px-3 py-1 bg-[#1F1718] text-[#FAF7F2] rounded-md"
+                    className="min-h-[34px] px-3 py-1 bg-[#1F1718] text-[#FAF7F2] rounded-md font-semibold"
                   >
-                    Add URL
+                    Add Link
                   </button>
-                </div>
-
-                {/* Real Product Video Upload */}
-                <div className="pt-3 border-t border-[#E5DACB] space-y-3">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div>
-                      <label className="font-semibold text-[#1F1718] flex items-center gap-1.5">
-                        <Video className="w-3.5 h-3.5 text-[#5A1424]" />
-                        <span>Real Product Video (MP4 / WebM / MOV)</span>
-                      </label>
-                      <p className="text-[11px] text-[#6B5D5F]">
-                        Upload a real garment video (up to 50MB) or paste a direct MP4/WebM link.
-                      </p>
-                    </div>
-                    <label
-                      className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md border border-[#5A1424] bg-white text-[#5A1424] font-semibold transition-colors ${
-                        uploadingVideo
-                          ? 'opacity-60 cursor-not-allowed'
-                          : 'hover:bg-[#5A1424] hover:text-[#FAF7F2] cursor-pointer'
-                      }`}
-                    >
-                      {uploadingVideo ? (
-                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                      ) : (
-                        <Upload className="w-3.5 h-3.5" />
-                      )}
-                      <span>{uploadingVideo ? 'Uploading Video...' : 'Upload Real Video'}</span>
-                      <input
-                        type="file"
-                        accept="video/mp4,video/webm,video/quicktime"
-                        disabled={uploadingVideo}
-                        onChange={handleVideoFileUpload}
-                        className="sr-only"
-                      />
-                    </label>
-                  </div>
-
-                  <div className="flex items-center gap-2">
-                    <input
-                      type="text"
-                      value={editingProduct.videoUrl || ''}
-                      onChange={(e) =>
-                        setEditingProduct({ ...editingProduct, videoUrl: e.target.value })
-                      }
-                      placeholder="/uploads/video_...mp4 or https://your-cdn.com/suit-video.mp4"
-                      className="flex-1 min-h-[36px] px-2.5 py-1 bg-white border border-[#E5DACB] rounded-md"
-                    />
-                    {editingProduct.videoUrl && (
-                      <button
-                        type="button"
-                        onClick={() => setEditingProduct({ ...editingProduct, videoUrl: '' })}
-                        className="min-h-[36px] px-3 py-1 rounded-md border border-[#8B1E2B]/40 text-[#8B1E2B] font-semibold"
-                      >
-                        Remove
-                      </button>
-                    )}
-                  </div>
-
-                  {editingProduct.videoUrl && (
-                    <div className="rounded-lg overflow-hidden bg-[#1A090E] max-w-sm border border-[#E5DACB]">
-                      <video
-                        src={editingProduct.videoUrl}
-                        controls
-                        playsInline
-                        preload="metadata"
-                        className="w-full max-h-56 object-contain"
-                      />
-                    </div>
-                  )}
                 </div>
               </div>
 
-              {/* Sizes & Colours */}
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div className="p-4 rounded-lg bg-[#F3EDE2]/45 border border-[#E5DACB] space-y-2.5">
+              {/* 4. Compact Sizes & Colours */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                <div className="p-3 rounded-lg bg-[#F3EDE2]/45 border border-[#E5DACB] space-y-2">
                   <p className="font-semibold text-[#1F1718]">Sizes / Yardage</p>
-                  <div className="flex flex-wrap gap-2">
+                  <div className="flex flex-wrap gap-1.5">
                     {[...STITCHED_SIZE_PRESETS, 'Unstitched (Free Size)'].map((sz) => {
                       const active = editingProduct.sizes.includes(sz);
                       return (
@@ -2288,7 +2208,7 @@ export const AdminProductsInventoryPanel: React.FC<{
                                 : [...editingProduct.sizes, sz],
                             })
                           }
-                          className={`px-3 py-1.5 rounded-md border font-semibold ${
+                          className={`px-2.5 py-1 rounded border text-[11px] font-semibold ${
                             active
                               ? 'bg-[#5A1424] text-[#FAF7F2] border-[#5A1424]'
                               : 'bg-white border-[#E5DACB]'
@@ -2301,16 +2221,16 @@ export const AdminProductsInventoryPanel: React.FC<{
                   </div>
                 </div>
 
-                <div className="p-4 rounded-lg bg-[#F3EDE2]/45 border border-[#E5DACB] space-y-2.5">
-                  <p className="font-semibold text-[#1F1718]">Available Colours</p>
-                  <div className="flex flex-wrap gap-2">
+                <div className="p-3 rounded-lg bg-[#F3EDE2]/45 border border-[#E5DACB] space-y-2">
+                  <p className="font-semibold text-[#1F1718]">Colours</p>
+                  <div className="flex flex-wrap gap-1.5">
                     {editingProduct.colors.map((c: ProductColor, idx: number) => (
                       <span
                         key={`${c.name}-${idx}`}
-                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-white border border-[#E5DACB]"
+                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-white border border-[#E5DACB] text-[11px]"
                       >
                         <span
-                          className="w-3 h-3 rounded-full border border-[#C8A464]"
+                          className="w-2.5 h-2.5 rounded-full border border-[#C8A464]"
                           style={{ backgroundColor: c.hex }}
                         />
                         <span>{c.name}</span>
@@ -2329,20 +2249,20 @@ export const AdminProductsInventoryPanel: React.FC<{
                       </span>
                     ))}
                   </div>
-                  <div className="flex items-center gap-2 pt-1">
+                  <div className="flex items-center gap-1.5">
                     <input
                       type="color"
                       value={newColorHex}
                       onChange={(e) => setNewColorHex(e.target.value)}
                       aria-label="Choose colour hex"
-                      className="w-8 h-8 rounded border border-[#E5DACB] cursor-pointer"
+                      className="w-7 h-7 rounded border border-[#E5DACB] cursor-pointer"
                     />
                     <input
                       type="text"
                       value={newColorName}
                       onChange={(e) => setNewColorName(e.target.value)}
-                      placeholder="Colour name (e.g. Champagne Gold)"
-                      className="flex-1 min-h-[34px] px-2.5 py-1 bg-white border border-[#E5DACB] rounded-md"
+                      placeholder="Add colour..."
+                      className="flex-1 min-h-[30px] px-2 py-0.5 bg-white border border-[#E5DACB] rounded-md text-[11px]"
                     />
                     <button
                       type="button"
@@ -2369,15 +2289,12 @@ export const AdminProductsInventoryPanel: React.FC<{
                           ...editingProduct,
                           colors: [
                             ...editingProduct.colors,
-                            {
-                              name: cleanName,
-                              hex: newColorHex,
-                            },
+                            { name: cleanName, hex: newColorHex },
                           ].slice(0, 6),
                         });
                         setNewColorName('');
                       }}
-                      className="min-h-[34px] px-3 py-1 bg-[#1F1718] text-[#FAF7F2] rounded-md"
+                      className="min-h-[30px] px-2.5 py-0.5 bg-[#1F1718] text-[#FAF7F2] rounded-md text-[11px] font-semibold"
                     >
                       Add
                     </button>
@@ -2385,103 +2302,9 @@ export const AdminProductsInventoryPanel: React.FC<{
                 </div>
               </div>
 
-              {/* Unstitched Specs */}
-              {editingProduct.productType === 'Unstitched' && (
-                <div className="p-4 rounded-lg bg-[#EBD2D4]/30 border border-[#E5DACB] space-y-3">
-                  <p className="font-semibold text-[#5A1424]">Unstitched Piece Specifications</p>
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                    <div>
-                      <label className="font-medium">Number of Pieces</label>
-                      <select
-                        value={editingProduct.specifications.piecesCount ?? 3}
-                        onChange={(e) =>
-                          setEditingProduct({
-                            ...editingProduct,
-                            specifications: {
-                              ...editingProduct.specifications,
-                              piecesCount: Number(e.target.value),
-                            },
-                          })
-                        }
-                        className="mt-1 w-full min-h-[36px] px-2.5 bg-white border border-[#E5DACB] rounded-md"
-                      >
-                        <option value={2}>2-Piece</option>
-                        <option value={3}>3-Piece</option>
-                      </select>
-                    </div>
-                    <label className="flex items-center gap-2 pt-5">
-                      <input
-                        type="checkbox"
-                        checked={editingProduct.specifications.dupattaIncluded !== false}
-                        onChange={(e) =>
-                          setEditingProduct({
-                            ...editingProduct,
-                            specifications: {
-                              ...editingProduct.specifications,
-                              dupattaIncluded: e.target.checked,
-                            },
-                          })
-                        }
-                        className="w-4 h-4 accent-[#5A1424]"
-                      />
-                      <span>Dupatta Included</span>
-                    </label>
-                    <label className="flex items-center gap-2 pt-5">
-                      <input
-                        type="checkbox"
-                        checked={editingProduct.specifications.bottomIncluded !== false}
-                        onChange={(e) =>
-                          setEditingProduct({
-                            ...editingProduct,
-                            specifications: {
-                              ...editingProduct.specifications,
-                              bottomIncluded: e.target.checked,
-                            },
-                          })
-                        }
-                        className="w-4 h-4 accent-[#5A1424]"
-                      />
-                      <span>Bottom Fabric Included</span>
-                    </label>
-                  </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <input
-                      type="text"
-                      value={editingProduct.specifications.fabricLength || ''}
-                      onChange={(e) =>
-                        setEditingProduct({
-                          ...editingProduct,
-                          specifications: {
-                            ...editingProduct.specifications,
-                            fabricLength: e.target.value,
-                          },
-                        })
-                      }
-                      placeholder="Fabric Length (e.g. Kurta: 2.5m · Bottom: 2.5m · Dupatta: 2.5m)"
-                      className="min-h-[38px] px-3 bg-white border border-[#E5DACB] rounded-md"
-                    />
-                    <input
-                      type="text"
-                      value={editingProduct.specifications.embroideryDetails || ''}
-                      onChange={(e) =>
-                        setEditingProduct({
-                          ...editingProduct,
-                          specifications: {
-                            ...editingProduct.specifications,
-                            embroideryDetails: e.target.value,
-                          },
-                        })
-                      }
-                      placeholder="Embroidery Details"
-                      className="min-h-[38px] px-3 bg-white border border-[#E5DACB] rounded-md"
-                    />
-                  </div>
-                </div>
-              )}
-
-              {/* Flags */}
-              <div className="flex flex-wrap gap-5 pt-2">
-                <label className="flex items-center gap-2 font-medium text-[#1F1718]">
+              {/* Quick Publish Switch */}
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                <label className="flex items-center gap-2 font-semibold text-[#1F1718] cursor-pointer">
                   <input
                     type="checkbox"
                     checked={editingProduct.activeStatus}
@@ -2490,61 +2313,408 @@ export const AdminProductsInventoryPanel: React.FC<{
                     }
                     className="w-4 h-4 accent-[#5A1424]"
                   />
-                  <span>Publish to Website</span>
+                  <span>Publish to Website Immediately</span>
                 </label>
-                <label className="flex items-center gap-2 font-medium text-[#1F1718]">
-                  <input
-                    type="checkbox"
-                    checked={editingProduct.bestSeller}
-                    onChange={(e) =>
-                      setEditingProduct({ ...editingProduct, bestSeller: e.target.checked })
-                    }
-                    className="w-4 h-4 accent-[#5A1424]"
-                  />
-                  <span>Mark Best Seller</span>
-                </label>
-                <label className="flex items-center gap-2 font-medium text-[#1F1718]">
-                  <input
-                    type="checkbox"
-                    checked={editingProduct.featuredStatus}
-                    onChange={(e) =>
-                      setEditingProduct({ ...editingProduct, featuredStatus: e.target.checked })
-                    }
-                    className="w-4 h-4 accent-[#5A1424]"
-                  />
-                  <span>Featured on Homepage</span>
-                </label>
-                <label className="flex items-center gap-2 font-medium text-[#1F1718]">
-                  <input
-                    type="checkbox"
-                    checked={editingProduct.isNewArrival}
-                    onChange={(e) =>
-                      setEditingProduct({ ...editingProduct, isNewArrival: e.target.checked })
-                    }
-                    className="w-4 h-4 accent-[#5A1424]"
-                  />
-                  <span>New Arrival</span>
-                </label>
-                {editingProduct.productType !== 'Unstitched' && (
-                  <label className="flex items-center gap-2 font-medium text-[#1F1718]">
-                    <input
-                      type="checkbox"
-                      checked={Boolean(editingProduct.specifications.customTailoringSupported)}
-                      onChange={(e) =>
-                        setEditingProduct({
-                          ...editingProduct,
-                          specifications: {
-                            ...editingProduct.specifications,
-                            customTailoringSupported: e.target.checked,
-                          },
-                        })
-                      }
-                      className="w-4 h-4 accent-[#5A1424]"
-                    />
-                    <span>Supports Custom-Size Enquiry</span>
-                  </label>
-                )}
+
+                <button
+                  type="button"
+                  onClick={() => setShowMoreDetails((v) => !v)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-[#C8A464] bg-[#F3EDE2]/70 hover:bg-[#E9DFD0] text-[#5A1424] font-semibold transition-colors"
+                >
+                  {showMoreDetails ? (
+                    <ChevronUp className="w-3.5 h-3.5" />
+                  ) : (
+                    <ChevronDown className="w-3.5 h-3.5" />
+                  )}
+                  <span>
+                    {showMoreDetails ? 'Hide Optional Details' : 'More Details (Optional)'}
+                  </span>
+                </button>
               </div>
+
+              {/* Collapsible Optional / Advanced Details */}
+              {showMoreDetails && (
+                <div className="p-4 rounded-lg bg-white border border-[#E5DACB] space-y-4">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div className="sm:col-span-2">
+                      <label className="font-semibold text-[#1F1718]">
+                        Subtitle <span className="font-normal text-[#6B5D5F]">(auto-filled if blank)</span>
+                      </label>
+                      <input
+                        type="text"
+                        value={editingProduct.subtitle}
+                        onChange={(e) =>
+                          setEditingProduct({ ...editingProduct, subtitle: e.target.value })
+                        }
+                        placeholder="e.g. Ready-made Embroidered Kurti & Sharara"
+                        className="mt-1 w-full min-h-[38px] px-3 py-1.5 bg-[#FAF7F2] border border-[#E5DACB] rounded-md"
+                      />
+                    </div>
+                    <div className="sm:col-span-2">
+                      <label className="font-semibold text-[#1F1718]">
+                        Description <span className="font-normal text-[#6B5D5F]">(auto-filled if blank)</span>
+                      </label>
+                      <textarea
+                        rows={2}
+                        value={editingProduct.description}
+                        onChange={(e) =>
+                          setEditingProduct({ ...editingProduct, description: e.target.value })
+                        }
+                        placeholder="Describe silhouette, drape, embroidery craft..."
+                        className="mt-1 w-full p-2.5 bg-[#FAF7F2] border border-[#E5DACB] rounded-md"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+                    <div>
+                      <label className="font-semibold text-[#1F1718]">Fabric</label>
+                      <input
+                        type="text"
+                        value={editingProduct.fabric}
+                        onChange={(e) =>
+                          setEditingProduct({ ...editingProduct, fabric: e.target.value })
+                        }
+                        className="mt-1 w-full min-h-[36px] px-2.5 bg-[#FAF7F2] border border-[#E5DACB] rounded-md"
+                      />
+                    </div>
+                    <div>
+                      <label className="font-semibold text-[#1F1718]">Occasion</label>
+                      <input
+                        type="text"
+                        value={editingProduct.occasion}
+                        onChange={(e) =>
+                          setEditingProduct({ ...editingProduct, occasion: e.target.value })
+                        }
+                        className="mt-1 w-full min-h-[36px] px-2.5 bg-[#FAF7F2] border border-[#E5DACB] rounded-md"
+                      />
+                    </div>
+                    <div>
+                      <label className="font-semibold text-[#1F1718]">Work Type</label>
+                      <input
+                        type="text"
+                        value={editingProduct.workType}
+                        onChange={(e) =>
+                          setEditingProduct({ ...editingProduct, workType: e.target.value })
+                        }
+                        className="mt-1 w-full min-h-[36px] px-2.5 bg-[#FAF7F2] border border-[#E5DACB] rounded-md"
+                      />
+                    </div>
+                    <div>
+                      <label className="font-semibold text-[#1F1718]">Cost Price (₹)</label>
+                      <input
+                        type="number"
+                        min={0}
+                        value={editingProduct.costPrice ?? ''}
+                        onChange={(e) =>
+                          setEditingProduct({
+                            ...editingProduct,
+                            costPrice: e.target.value === '' ? undefined : Number(e.target.value),
+                          })
+                        }
+                        placeholder="Optional"
+                        className="mt-1 w-full min-h-[36px] px-2.5 bg-[#FAF7F2] border border-[#E5DACB] rounded-md tabular-nums"
+                      />
+                    </div>
+                    <div>
+                      <label className="font-semibold text-[#1F1718]">Scheduled Go-Live</label>
+                      <input
+                        type="datetime-local"
+                        value={toLocalDatetimeInput(editingProduct.scheduledPublishAtMs)}
+                        onChange={(e) =>
+                          setEditingProduct({
+                            ...editingProduct,
+                            scheduledPublishAtMs: e.target.value
+                              ? new Date(e.target.value).getTime()
+                              : undefined,
+                          })
+                        }
+                        className="mt-1 w-full min-h-[36px] px-2 bg-[#FAF7F2] border border-[#E5DACB] rounded-md"
+                      />
+                    </div>
+                  </div>
+
+                  {/* Launching Date, Stock Ending Date & Pre-Order */}
+                  <div className="p-3 rounded-lg bg-[#F3EDE2]/60 border border-[#C8A464]/40 space-y-2.5">
+                    <div className="flex items-center gap-1.5 font-semibold text-[#1F1718]">
+                      <CalendarClock className="w-3.5 h-3.5 text-[#5A1424]" />
+                      <span>Launch Date, Stock Ending Date &amp; Pre-Order</span>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                      <div>
+                        <label className="font-medium text-[#1F1718]">Launching Date</label>
+                        <input
+                          type="date"
+                          value={editingProduct.launchDate ?? ''}
+                          onChange={(e) =>
+                            setEditingProduct({
+                              ...editingProduct,
+                              launchDate: e.target.value || undefined,
+                            })
+                          }
+                          className="mt-1 w-full min-h-[36px] px-2.5 bg-white border border-[#E5DACB] rounded-md tabular-nums"
+                        />
+                      </div>
+                      <div>
+                        <label className="font-medium text-[#1F1718]">Stock Ending Date</label>
+                        <input
+                          type="date"
+                          value={editingProduct.stockEndDate ?? ''}
+                          onChange={(e) =>
+                            setEditingProduct({
+                              ...editingProduct,
+                              stockEndDate: e.target.value || undefined,
+                            })
+                          }
+                          className="mt-1 w-full min-h-[36px] px-2.5 bg-white border border-[#E5DACB] rounded-md tabular-nums"
+                        />
+                      </div>
+                      <div>
+                        <label className="font-medium text-[#1F1718]">Pre-Order Note</label>
+                        <input
+                          type="text"
+                          maxLength={160}
+                          value={editingProduct.preOrderNote ?? ''}
+                          onChange={(e) =>
+                            setEditingProduct({
+                              ...editingProduct,
+                              preOrderNote: e.target.value,
+                            })
+                          }
+                          placeholder="e.g. Dispatches in 7–10 days"
+                          className="mt-1 w-full min-h-[36px] px-2.5 bg-white border border-[#E5DACB] rounded-md"
+                        />
+                      </div>
+                    </div>
+                    <label className="flex items-center gap-2 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={Boolean(editingProduct.allowPreOrder)}
+                        onChange={(e) =>
+                          setEditingProduct({
+                            ...editingProduct,
+                            allowPreOrder: e.target.checked,
+                          })
+                        }
+                        className="w-4 h-4 accent-[#5A1424]"
+                      />
+                      <span className="font-medium text-[#1F1718]">No Stock – Allow Pre-Order</span>
+                    </label>
+                  </div>
+
+                  {/* Real Product Video Upload */}
+                  <div className="p-3 rounded-lg bg-[#FAF7F2] border border-[#E5DACB] space-y-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <label className="font-semibold text-[#1F1718] flex items-center gap-1.5">
+                        <Video className="w-3.5 h-3.5 text-[#5A1424]" />
+                        <span>Product Video (Optional · MP4 / WebM / MOV)</span>
+                      </label>
+                      <label
+                        className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-[#5A1424] bg-white text-[#5A1424] font-semibold transition-colors ${
+                          uploadingVideo
+                            ? 'opacity-60 cursor-not-allowed'
+                            : 'hover:bg-[#5A1424] hover:text-[#FAF7F2] cursor-pointer'
+                        }`}
+                      >
+                        {uploadingVideo ? (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        ) : (
+                          <Upload className="w-3.5 h-3.5" />
+                        )}
+                        <span>{uploadingVideo ? 'Uploading...' : 'Upload Video'}</span>
+                        <input
+                          type="file"
+                          accept="video/mp4,video/webm,video/quicktime"
+                          disabled={uploadingVideo}
+                          onChange={handleVideoFileUpload}
+                          className="sr-only"
+                        />
+                      </label>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="text"
+                        value={editingProduct.videoUrl || ''}
+                        onChange={(e) =>
+                          setEditingProduct({ ...editingProduct, videoUrl: e.target.value })
+                        }
+                        placeholder="https://... or /uploads/video.mp4"
+                        className="flex-1 min-h-[34px] px-2.5 bg-white border border-[#E5DACB] rounded-md"
+                      />
+                      {editingProduct.videoUrl && (
+                        <button
+                          type="button"
+                          onClick={() => setEditingProduct({ ...editingProduct, videoUrl: '' })}
+                          className="min-h-[34px] px-3 rounded-md border border-[#8B1E2B]/40 text-[#8B1E2B] font-semibold"
+                        >
+                          Remove
+                        </button>
+                      )}
+                    </div>
+                    {editingProduct.videoUrl && (
+                      <div className="rounded-lg overflow-hidden bg-[#1A090E] max-w-xs border border-[#E5DACB]">
+                        <video
+                          src={editingProduct.videoUrl}
+                          controls
+                          playsInline
+                          preload="metadata"
+                          className="w-full max-h-44 object-contain"
+                        />
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Unstitched Piece Specs */}
+                  {editingProduct.productType === 'Unstitched' && (
+                    <div className="p-3 rounded-lg bg-[#EBD2D4]/30 border border-[#E5DACB] space-y-2.5">
+                      <p className="font-semibold text-[#5A1424]">Unstitched Piece Specifications</p>
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                        <div>
+                          <label className="font-medium">Number of Pieces</label>
+                          <select
+                            value={editingProduct.specifications.piecesCount ?? 3}
+                            onChange={(e) =>
+                              setEditingProduct({
+                                ...editingProduct,
+                                specifications: {
+                                  ...editingProduct.specifications,
+                                  piecesCount: Number(e.target.value),
+                                },
+                              })
+                            }
+                            className="mt-1 w-full min-h-[34px] px-2 bg-white border border-[#E5DACB] rounded-md"
+                          >
+                            <option value={2}>2-Piece</option>
+                            <option value={3}>3-Piece</option>
+                          </select>
+                        </div>
+                        <label className="flex items-center gap-2 pt-5">
+                          <input
+                            type="checkbox"
+                            checked={editingProduct.specifications.dupattaIncluded !== false}
+                            onChange={(e) =>
+                              setEditingProduct({
+                                ...editingProduct,
+                                specifications: {
+                                  ...editingProduct.specifications,
+                                  dupattaIncluded: e.target.checked,
+                                },
+                              })
+                            }
+                            className="w-4 h-4 accent-[#5A1424]"
+                          />
+                          <span>Dupatta Included</span>
+                        </label>
+                        <label className="flex items-center gap-2 pt-5">
+                          <input
+                            type="checkbox"
+                            checked={editingProduct.specifications.bottomIncluded !== false}
+                            onChange={(e) =>
+                              setEditingProduct({
+                                ...editingProduct,
+                                specifications: {
+                                  ...editingProduct.specifications,
+                                  bottomIncluded: e.target.checked,
+                                },
+                              })
+                            }
+                            className="w-4 h-4 accent-[#5A1424]"
+                          />
+                          <span>Bottom Included</span>
+                        </label>
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                        <input
+                          type="text"
+                          value={editingProduct.specifications.fabricLength || ''}
+                          onChange={(e) =>
+                            setEditingProduct({
+                              ...editingProduct,
+                              specifications: {
+                                ...editingProduct.specifications,
+                                fabricLength: e.target.value,
+                              },
+                            })
+                          }
+                          placeholder="Fabric Length (e.g. Kurta 2.5m · Bottom 2.5m)"
+                          className="min-h-[34px] px-2.5 bg-white border border-[#E5DACB] rounded-md"
+                        />
+                        <input
+                          type="text"
+                          value={editingProduct.specifications.embroideryDetails || ''}
+                          onChange={(e) =>
+                            setEditingProduct({
+                              ...editingProduct,
+                              specifications: {
+                                ...editingProduct.specifications,
+                                embroideryDetails: e.target.value,
+                              },
+                            })
+                          }
+                          placeholder="Embroidery Details"
+                          className="min-h-[34px] px-2.5 bg-white border border-[#E5DACB] rounded-md"
+                        />
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Extra Flags */}
+                  <div className="flex flex-wrap gap-4 pt-1">
+                    <label className="flex items-center gap-2 font-medium text-[#1F1718]">
+                      <input
+                        type="checkbox"
+                        checked={editingProduct.bestSeller}
+                        onChange={(e) =>
+                          setEditingProduct({ ...editingProduct, bestSeller: e.target.checked })
+                        }
+                        className="w-4 h-4 accent-[#5A1424]"
+                      />
+                      <span>Best Seller</span>
+                    </label>
+                    <label className="flex items-center gap-2 font-medium text-[#1F1718]">
+                      <input
+                        type="checkbox"
+                        checked={editingProduct.featuredStatus}
+                        onChange={(e) =>
+                          setEditingProduct({ ...editingProduct, featuredStatus: e.target.checked })
+                        }
+                        className="w-4 h-4 accent-[#5A1424]"
+                      />
+                      <span>Featured on Homepage</span>
+                    </label>
+                    <label className="flex items-center gap-2 font-medium text-[#1F1718]">
+                      <input
+                        type="checkbox"
+                        checked={editingProduct.isNewArrival}
+                        onChange={(e) =>
+                          setEditingProduct({ ...editingProduct, isNewArrival: e.target.checked })
+                        }
+                        className="w-4 h-4 accent-[#5A1424]"
+                      />
+                      <span>New Arrival</span>
+                    </label>
+                    {editingProduct.productType !== 'Unstitched' && (
+                      <label className="flex items-center gap-2 font-medium text-[#1F1718]">
+                        <input
+                          type="checkbox"
+                          checked={Boolean(editingProduct.specifications.customTailoringSupported)}
+                          onChange={(e) =>
+                            setEditingProduct({
+                              ...editingProduct,
+                              specifications: {
+                                ...editingProduct.specifications,
+                                customTailoringSupported: e.target.checked,
+                              },
+                            })
+                          }
+                          className="w-4 h-4 accent-[#5A1424]"
+                        />
+                        <span>Custom-Size Enquiry</span>
+                      </label>
+                    )}
+                  </div>
+                </div>
+              )}
             </form>
 
             <div className="px-6 py-4 border-t border-[#E5DACB] bg-[#F3EDE2]/70 space-y-3">

@@ -9,14 +9,19 @@ import {
   ImagePlus,
   Link2,
   Loader2,
+  PackagePlus,
   Search,
+  Star,
   Trash2,
   Upload,
+  X,
 } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
+import { formatInr } from '../../data/seedCatalog';
 import { formatFirestoreErrorMessage } from '../../lib/firebase';
+import { firestoreService } from '../../services/firestoreService';
 import { ImageLinkQuality, mediaLinkService } from '../../services/mediaLinkService';
-import { MediaLinkFolder, MediaLinkRecord } from '../../types/store';
+import { MediaLinkFolder, MediaLinkRecord, Product } from '../../types/store';
 
 const FOLDERS: MediaLinkFolder[] = ['Products', 'Banners', 'Catalogues', 'Blogs', 'General'];
 
@@ -26,8 +31,10 @@ function formatFileSize(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
 }
 
-export const AdminImageLinkGeneratorPanel: React.FC = () => {
-  const { userProfile, logAdminActivity, showToast } = useStore();
+export const AdminImageLinkGeneratorPanel: React.FC<{
+  onUseInNewProduct?: (imageUrl: string) => void;
+}> = ({ onUseInNewProduct }) => {
+  const { userProfile, products, logAdminActivity, showToast } = useStore();
 
   const [links, setLinks] = useState<MediaLinkRecord[]>([]);
   const [loading, setLoading] = useState(true);
@@ -46,6 +53,10 @@ export const AdminImageLinkGeneratorPanel: React.FC = () => {
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [assigningLink, setAssigningLink] = useState<MediaLinkRecord | null>(null);
+  const [productPickerQuery, setProductPickerQuery] = useState('');
+  const [setAsCover, setSetAsCover] = useState(true);
+  const [attachingProductId, setAttachingProductId] = useState<string | null>(null);
 
   useEffect(() => {
     setLoading(true);
@@ -77,6 +88,50 @@ export const AdminImageLinkGeneratorPanel: React.FC = () => {
       );
     });
   }, [links, searchQuery, filterFolder]);
+
+  const pickerProducts = useMemo(() => {
+    const q = productPickerQuery.trim().toLowerCase();
+    return products.filter((p) => {
+      if (!q) return true;
+      return p.name.toLowerCase().includes(q) || p.sku.toLowerCase().includes(q);
+    });
+  }, [products, productPickerQuery]);
+
+  const handleAttachToProduct = async (product: Product) => {
+    if (!assigningLink) return;
+    setAttachingProductId(product.id);
+    try {
+      await firestoreService.attachImageToProduct(
+        product.id,
+        assigningLink.fullUrl,
+        setAsCover
+      );
+      showToast(
+        `Added image to "${product.name}"${setAsCover ? ' as Cover photo' : ''} instantly!`,
+        'success'
+      );
+      try {
+        await logAdminActivity({
+          action: 'Updated Product Image',
+          module: 'Products',
+          relatedId: product.id,
+          relatedLabel: `${product.sku} · ${product.name}`,
+          updatedValue: assigningLink.fullUrl,
+        });
+      } catch {
+        // Non-fatal
+      }
+      setAssigningLink(null);
+      setProductPickerQuery('');
+    } catch (err) {
+      showToast(
+        formatFirestoreErrorMessage(err, 'Could not update product image right now.'),
+        'error'
+      );
+    } finally {
+      setAttachingProductId(null);
+    }
+  };
 
   const handleCopy = async (key: string, text: string, label: string) => {
     try {
@@ -446,6 +501,18 @@ export const AdminImageLinkGeneratorPanel: React.FC = () => {
                 <div className="flex items-center gap-1.5 shrink-0">
                   <button
                     type="button"
+                    onClick={() => {
+                      setAssigningLink(item);
+                      setProductPickerQuery('');
+                      setSetAsCover(true);
+                    }}
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md bg-white border border-[#5A1424] text-[#5A1424] text-xs font-semibold hover:bg-[#5A1424] hover:text-[#FAF7F2] transition-colors"
+                  >
+                    <PackagePlus className="w-3.5 h-3.5" />
+                    <span>Use in Product</span>
+                  </button>
+                  <button
+                    type="button"
                     onClick={() =>
                       void handleCopy(`recent-${item.id}`, item.fullUrl, 'Image link')
                     }
@@ -575,15 +642,28 @@ export const AdminImageLinkGeneratorPanel: React.FC = () => {
                   <div className="mt-auto flex flex-wrap items-center gap-1.5 pt-1">
                     <button
                       type="button"
+                      onClick={() => {
+                        setAssigningLink(item);
+                        setProductPickerQuery('');
+                        setSetAsCover(true);
+                      }}
+                      className="flex-1 inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-md border border-[#5A1424] bg-white text-[#5A1424] text-[11px] font-semibold hover:bg-[#5A1424] hover:text-[#FAF7F2] transition-colors"
+                    >
+                      <PackagePlus className="w-3.5 h-3.5" />
+                      <span>Use in Product</span>
+                    </button>
+
+                    <button
+                      type="button"
                       onClick={() => void handleCopy(item.id, item.fullUrl, 'Image link')}
-                      className="flex-1 inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-md bg-[#5A1424] text-[#FAF7F2] text-[11px] font-semibold hover:bg-[#440D19]"
+                      className="inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-md bg-[#5A1424] text-[#FAF7F2] text-[11px] font-semibold hover:bg-[#440D19]"
                     >
                       {copiedId === item.id ? (
                         <Check className="w-3.5 h-3.5" />
                       ) : (
                         <Copy className="w-3.5 h-3.5" />
                       )}
-                      <span>{copiedId === item.id ? 'Copied' : 'Copy Link'}</span>
+                      <span>{copiedId === item.id ? 'Copied' : 'Copy'}</span>
                     </button>
 
                     <button
@@ -650,6 +730,139 @@ export const AdminImageLinkGeneratorPanel: React.FC = () => {
           </div>
         )}
       </div>
+
+      {/* Instant Use in Product Modal */}
+      {assigningLink && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div
+            onClick={() => setAssigningLink(null)}
+            className="fixed inset-0 bg-[#1F1718]/55 backdrop-blur-xs"
+          />
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Use image in product"
+            className="relative z-10 w-full max-w-lg max-h-[85vh] bg-[#FAF7F2] border border-[#C8A464]/50 rounded-xl shadow-2xl flex flex-col overflow-hidden"
+          >
+            <div className="px-5 py-3.5 border-b border-[#E5DACB] flex items-center justify-between bg-[#F3EDE2]/70">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <img
+                  src={assigningLink.dataUrl}
+                  alt={assigningLink.fileName}
+                  className="w-10 h-10 rounded object-cover border border-[#C8A464]/50 shrink-0"
+                />
+                <div className="min-w-0">
+                  <h3 className="font-serif text-lg font-semibold text-[#1F1718] leading-tight">
+                    Use Image in Product
+                  </h3>
+                  <p className="text-[11px] text-[#6B5D5F] truncate">{assigningLink.fileName}</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setAssigningLink(null)}
+                aria-label="Close modal"
+                className="w-8 h-8 rounded-full flex items-center justify-center hover:bg-[#E5DACB]/60"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-4 space-y-3 overflow-y-auto flex-1 text-xs">
+              {onUseInNewProduct && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const url = assigningLink.fullUrl;
+                    setAssigningLink(null);
+                    onUseInNewProduct(url);
+                  }}
+                  className="w-full flex items-center justify-center gap-2 py-2.5 px-4 rounded-lg bg-[#5A1424] hover:bg-[#440D19] text-[#FAF7F2] font-semibold transition-colors"
+                >
+                  <PackagePlus className="w-4 h-4" />
+                  <span>Create New Product With This Image</span>
+                </button>
+              )}
+
+              <div className="pt-1 space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="font-semibold text-[#1F1718]">Or Update Existing Product Instantly</p>
+                  <label className="inline-flex items-center gap-1.5 text-[11px] text-[#5A1424] font-semibold cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={setAsCover}
+                      onChange={(e) => setSetAsCover(e.target.checked)}
+                      className="w-3.5 h-3.5 accent-[#5A1424]"
+                    />
+                    <Star className="w-3 h-3" />
+                    <span>Set as Cover Photo</span>
+                  </label>
+                </div>
+
+                <div className="relative">
+                  <Search className="w-3.5 h-3.5 text-[#6B5D5F] absolute left-3 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    value={productPickerQuery}
+                    onChange={(e) => setProductPickerQuery(e.target.value)}
+                    placeholder="Search product by name or SKU..."
+                    className="w-full min-h-[36px] pl-8 pr-3 py-1.5 bg-white border border-[#E5DACB] rounded-md focus:outline-none focus:border-[#5A1424]"
+                  />
+                </div>
+
+                <div className="max-h-64 overflow-y-auto space-y-1.5">
+                  {pickerProducts.length === 0 ? (
+                    <p className="text-center py-6 text-[#6B5D5F] italic">
+                      No products found. Click “Create New Product” above.
+                    </p>
+                  ) : (
+                    pickerProducts.map((p) => {
+                      const alreadyLinked = p.images.includes(assigningLink.fullUrl);
+                      const isBusy = attachingProductId === p.id;
+                      return (
+                        <button
+                          key={p.id}
+                          type="button"
+                          disabled={Boolean(attachingProductId)}
+                          onClick={() => void handleAttachToProduct(p)}
+                          className="w-full flex items-center gap-3 p-2 rounded-lg bg-white border border-[#E5DACB] hover:border-[#5A1424] text-left transition-colors disabled:opacity-60"
+                        >
+                          {p.images[0] ? (
+                            <img
+                              src={p.images[0]}
+                              alt={p.name}
+                              className="w-10 h-12 rounded object-cover border border-[#E5DACB] shrink-0"
+                            />
+                          ) : (
+                            <div className="w-10 h-12 rounded bg-[#F3EDE2] shrink-0" />
+                          )}
+                          <div className="min-w-0 flex-1">
+                            <p className="font-semibold text-[#1F1718] truncate">{p.name}</p>
+                            <p className="text-[11px] text-[#6B5D5F] tabular-nums">
+                              {p.sku} · {formatInr(p.discountPrice)} · {p.images.length}/8 photos
+                            </p>
+                          </div>
+                          <span
+                            className={`px-2.5 py-1 rounded text-[10px] font-semibold shrink-0 ${
+                              isBusy
+                                ? 'bg-[#F3EDE2] text-[#5A1424]'
+                                : alreadyLinked
+                                  ? 'bg-[#EAF4EE] text-[#1F5132]'
+                                  : 'bg-[#5A1424]/10 text-[#5A1424]'
+                            }`}
+                          >
+                            {isBusy ? 'Saving…' : alreadyLinked ? (setAsCover ? 'Make Cover' : 'Added') : 'Attach'}
+                          </span>
+                        </button>
+                      );
+                    })
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

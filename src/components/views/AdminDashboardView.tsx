@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
   BarChart3,
@@ -128,6 +128,11 @@ export const AdminDashboardView: React.FC<{ initialSection?: AdminSection }> = (
   const [activeSection, setActiveSection] = useState<AdminSection>(initialSection);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [quickCreateProductSignal, setQuickCreateProductSignal] = useState(0);
+  const [pendingProductImageUrl, setPendingProductImageUrl] = useState<string | null>(null);
+  const handleConsumeInitialImage = useCallback(() => {
+    setPendingProductImageUrl(null);
+    setQuickCreateProductSignal(0);
+  }, []);
 
   // Live Admin Streams
   const [orders, setOrders] = useState<Order[]>([]);
@@ -537,10 +542,21 @@ export const AdminDashboardView: React.FC<{ initialSection?: AdminSection }> = (
             <AdminProductsInventoryPanel
               mode="products"
               openCreateSignal={quickCreateProductSignal}
+              initialImageUrl={pendingProductImageUrl}
+              onConsumeInitialImage={handleConsumeInitialImage}
             />
           )}
 
-          {effectiveSection === 'mediaLinks' && <AdminImageLinkGeneratorPanel />}
+          {effectiveSection === 'mediaLinks' && (
+            <AdminImageLinkGeneratorPanel
+              onUseInNewProduct={(imageUrl) => {
+                if (!canAccessAdminSection(userProfile.adminRole, 'products')) return;
+                setPendingProductImageUrl(imageUrl);
+                setActiveSection('products');
+                setQuickCreateProductSignal((n) => n + 1);
+              }}
+            />
+          )}
 
           {effectiveSection === 'inventory' && (
             <AdminProductsInventoryPanel mode="inventory" />
