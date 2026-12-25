@@ -31,7 +31,7 @@ import { formatInr } from '../../data/seedCatalog';
 import { catalogService } from '../../services/catalogService';
 import { firestoreService } from '../../services/firestoreService';
 import { useStore } from '../../context/StoreContext';
-import { ProductColor } from '../../types/store';
+import { Product, ProductColor } from '../../types/store';
 import {
   getProductAvailability,
   getProductMoq,
@@ -56,7 +56,9 @@ interface ProductDetailViewProps {
 
 export const ProductDetailView: React.FC<ProductDetailViewProps> = ({ slug }) => {
   const {
+    authReady,
     products,
+    productsLoading,
     publishedProducts,
     navigateToHome,
     navigateToCategory,
@@ -73,8 +75,47 @@ export const ProductDetailView: React.FC<ProductDetailViewProps> = ({ slug }) =>
   } = useStore();
 
   const { t } = useLanguage();
+  const normalizedRouteSlug = slug.trim().toLowerCase();
   const catalogPool = userProfile.isAdmin ? products : publishedProducts;
-  const product = catalogPool.find((p) => p.slug === slug);
+  const streamProduct = catalogPool.find(
+    (p) =>
+      p.slug.trim().toLowerCase() === normalizedRouteSlug ||
+      p.id.trim().toLowerCase() === normalizedRouteSlug
+  );
+
+  const [fallbackProduct, setFallbackProduct] = useState<Product | null>(null);
+  const [fallbackStatus, setFallbackStatus] = useState<'idle' | 'loading' | 'done'>('idle');
+
+  useEffect(() => {
+    setFallbackProduct(null);
+    setFallbackStatus('idle');
+  }, [slug]);
+
+  useEffect(() => {
+    if (!authReady || productsLoading || streamProduct) return;
+    let active = true;
+    setFallbackStatus('loading');
+    firestoreService
+      .fetchProductBySlugOrId(slug, userProfile.isAdmin)
+      .then((found) => {
+        if (!active) return;
+        setFallbackProduct(found);
+        setFallbackStatus('done');
+      })
+      .catch(() => {
+        if (!active) return;
+        setFallbackProduct(null);
+        setFallbackStatus('done');
+      });
+    return () => {
+      active = false;
+    };
+  }, [authReady, productsLoading, streamProduct, slug, userProfile.isAdmin]);
+
+  const product = streamProduct || fallbackProduct;
+  const isResolvingProduct =
+    !product && (!authReady || productsLoading || fallbackStatus === 'loading' || fallbackStatus === 'idle');
+
   const isDraftPreview = Boolean(
     product &&
       (!product.activeStatus ||
@@ -82,10 +123,27 @@ export const ProductDetailView: React.FC<ProductDetailViewProps> = ({ slug }) =>
           product.scheduledPublishAtMs > Date.now()))
   );
 
-  const [selectedColor, setSelectedColor] = useState<ProductColor>(
-    product?.colors[0] || { name: 'Assorted Set', hex: '#5A1424' }
-  );
-  const [selectedSize, setSelectedSize] = useState<string>(product?.sizes[0] || 'Full Set');
+  const safeColors =
+    product && Array.isArray(product.colors) && product.colors.length > 0
+      ? product.colors
+      : [{ name: 'Assorted Set', hex: '#5A1424' }];
+  const safeSizes =
+    product && Array.isArray(product.sizes) && product.sizes.length > 0
+      ? product.sizes
+      : ['Full Set'];
+  const safeProductImages =
+    product && Array.isArray(product.images) ? product.images : [];
+  const safeSpecs =
+    product && product.specifications && typeof product.specifications === 'object'
+      ? product.specifications
+      : {
+          craftsmanship: 'Wholesale factory-direct finished set',
+          care: 'Dry Clean Only',
+          deliveryEstimate: 'Pan-India wholesale dispatch in 2–4 business days',
+        };
+
+  const [selectedColor, setSelectedColor] = useState<ProductColor>(safeColors[0]);
+  const [selectedSize, setSelectedSize] = useState<string>(safeSizes[0]);
   const [quantity, setQuantity] = useState<number>(product ? getProductMoq(product) : 4);
   const [activeImageIdx, setActiveImageIdx] = useState(0);
   const [showVideo, setShowVideo] = useState(false);
@@ -110,11 +168,14 @@ export const ProductDetailView: React.FC<ProductDetailViewProps> = ({ slug }) =>
 
   useEffect(() => {
     if (!product) return;
-    setSelectedColor(product.colors[0] || { name: 'Assorted Set', hex: '#5A1424' });
-    setSelectedSize(product.sizes[0] || 'Full Set');
+    const pColors = Array.isArray(product.colors) ? product.colors : [];
+    const pSizes = Array.isArray(product.sizes) ? product.sizes : [];
+    const pImages = Array.isArray(product.images) ? product.images : [];
+    setSelectedColor(pColors[0] || { name: 'Assorted Set', hex: '#5A1424' });
+    setSelectedSize(pSizes[0] || 'Full Set');
     setQuantity(getProductMoq(product));
     setActiveImageIdx(0);
-    const hasImages = product.images.some((img) => isSafeMediaUrl(img));
+    const hasImages = pImages.some((img) => isSafeMediaUrl(img));
     setShowVideo(!hasImages && isSafeMediaUrl(product.videoUrl));
     setShowSizeGuide(false);
     setShareMenuOpen(false);
@@ -126,13 +187,29 @@ export const ProductDetailView: React.FC<ProductDetailViewProps> = ({ slug }) =>
 
   useEffect(() => {
     if (!product) return;
+    const pColors = Array.isArray(product.colors) ? product.colors : [];
+    const pSizes = Array.isArray(product.sizes) ? product.sizes : [];
+    const pImages = Array.isArray(product.images) ? product.images : [];
     setSelectedColor((prev) => {
-      const matched = product.colors.find((c) => c.name === prev.name);
-      return matched || product.colors[0] || { name: 'Assorted Set', hex: '#5A1424' };
+      const matched = pColors.find((c) => c.name === prev.name);
+      return matched || pColors[0] || { name: 'Assorted Set', hex: '#5A1424' };
     });
-    setSelectedSize((prev) => (product.sizes.includes(prev) ? prev : product.sizes[0] || 'Full Set'));
-    setActiveImageIdx((prev) => (prev >= Math.max(1, product.images.length) ? 0 : prev));
+    setSelectedSize((prev) => (pSizes.includes(prev) ? prev : pSizes[0] || 'Full Set'));
+    setActiveImageIdx((prev) => (prev >= Math.max(1, pImages.length) ? 0 : prev));
   }, [product?.colors, product?.sizes, product?.images]);
+
+  if (isResolvingProduct) {
+    return (
+      <section className="py-24 bg-[#FAF7F2] text-center">
+        <div className="max-w-lg mx-auto px-4 flex flex-col items-center gap-3">
+          <Loader2 className="w-7 h-7 animate-spin text-[#5A1424]" />
+          <p className="font-serif text-xl font-semibold text-[#1F1718]">
+            Loading wholesale product...
+          </p>
+        </div>
+      </section>
+    );
+  }
 
   if (!product) {
     return (
@@ -141,6 +218,9 @@ export const ProductDetailView: React.FC<ProductDetailViewProps> = ({ slug }) =>
           <h1 className="font-serif text-3xl font-semibold text-[#1F1718]">
             Wholesale Lot Not Found
           </h1>
+          <p className="text-sm text-[#6B5D5F]">
+            This product link may be unpublished, moved, or no longer available.
+          </p>
           <button
             type="button"
             onClick={navigateToHome}
@@ -163,10 +243,10 @@ export const ProductDetailView: React.FC<ProductDetailViewProps> = ({ slug }) =>
   const galleryImages = Array.from(
     new Set([
       ...(selectedColor?.image ? [selectedColor.image] : []),
-      ...product.images,
-      ...(product.specifications.frontImage ? [product.specifications.frontImage] : []),
-      ...(product.specifications.backImage ? [product.specifications.backImage] : []),
-      ...(product.specifications.dupattaImage ? [product.specifications.dupattaImage] : []),
+      ...safeProductImages,
+      ...(safeSpecs.frontImage ? [safeSpecs.frontImage] : []),
+      ...(safeSpecs.backImage ? [safeSpecs.backImage] : []),
+      ...(safeSpecs.dupattaImage ? [safeSpecs.dupattaImage] : []),
     ])
   ).filter((img) => isSafeMediaUrl(img));
 
@@ -484,7 +564,7 @@ export const ProductDetailView: React.FC<ProductDetailViewProps> = ({ slug }) =>
               <div className="flex flex-wrap items-center gap-4 pt-1 text-xs">
                 <span className="inline-flex items-center gap-1 font-semibold text-[#1F1718] tabular-nums">
                   <Star className="w-3.5 h-3.5 fill-[#C8A464] text-[#C8A464]" />
-                  <span>{product.rating.toFixed(1)}</span>
+                  <span>{Number(product.rating || 4.8).toFixed(1)}</span>
                   <span className="text-[#6B5D5F] font-normal">
                     ({product.reviewCount} verified reviews)
                   </span>

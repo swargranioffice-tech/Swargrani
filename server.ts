@@ -1644,20 +1644,28 @@ async function startServer() {
   }
 
   function resolveProductMetaForPath(
-    geo: { products: Array<{ slug: string; name: string; sku: string; subtitle: string; description: string; discountPrice: number; images: string[] }> },
+    geo: { products: Array<{ id?: string; slug: string; name: string; sku: string; subtitle: string; description: string; discountPrice: number; images: string[] }> },
     origin: string,
     pathname: string
   ): { name: string; description: string; imageUrl?: string } | undefined {
     const cleanPath = (pathname.split('?')[0].split('#')[0] || '/').replace(/\/+$/, '');
-    if (!cleanPath.startsWith('/product/')) return undefined;
+    const prefix = cleanPath.startsWith('/product/')
+      ? '/product/'
+      : cleanPath.startsWith('/products/')
+        ? '/products/'
+        : '';
+    if (!prefix) return undefined;
     let slug = '';
     try {
-      slug = decodeURIComponent(cleanPath.slice('/product/'.length)).trim();
+      slug = decodeURIComponent(cleanPath.slice(prefix.length).split('/')[0] || '').trim();
     } catch {
       return undefined;
     }
     if (!slug) return undefined;
-    const match = geo.products.find((p) => p.slug === slug);
+    const normalized = slug.toLowerCase();
+    const match = geo.products.find(
+      (p) => p.slug.toLowerCase() === normalized || (p.id && p.id.toLowerCase() === normalized)
+    );
     if (!match) return undefined;
     const rawImg = match.images.find((img) => img && !img.startsWith('data:'));
     const imageUrl = rawImg

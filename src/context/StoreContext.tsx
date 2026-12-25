@@ -413,10 +413,17 @@ function getCanonicalPathForView(view: ActiveView): string {
   }
 }
 
+function safeDecodeSegment(raw: string): string {
+  try {
+    return decodeURIComponent(raw).trim();
+  } catch {
+    return raw.trim();
+  }
+}
+
 function getInitialViewFromLocation(): ActiveView {
   if (typeof window === 'undefined') return { type: 'home' };
   const p = window.location.pathname.replace(/\/+$/, '') || '/';
-  if (p === '/') return { type: 'home' };
   if (p === '/admin/login') return { type: 'adminLogin' };
   if (p === '/admin') return { type: 'admin' };
   if (p === '/wholesale-info' || p === '/wholesale') return { type: 'wholesaleInfo' };
@@ -431,24 +438,45 @@ function getInitialViewFromLocation(): ActiveView {
   if (p === '/dashboard') return { type: 'dashboard' };
   if (p === '/blog') return { type: 'blogs' };
   if (p.startsWith('/blog/')) {
-    const slug = decodeURIComponent(p.slice('/blog/'.length)).trim();
+    const slug = safeDecodeSegment(p.slice('/blog/'.length).split('/')[0] || '');
     if (slug) return { type: 'blogDetail', slug };
   }
   if (p.startsWith('/product/')) {
-    const slug = decodeURIComponent(p.slice('/product/'.length)).trim();
+    const slug = safeDecodeSegment(p.slice('/product/'.length).split('/')[0] || '');
+    if (slug) return { type: 'product', slug };
+  }
+  if (p.startsWith('/products/')) {
+    const slug = safeDecodeSegment(p.slice('/products/'.length).split('/')[0] || '');
     if (slug) return { type: 'product', slug };
   }
   if (p.startsWith('/category/')) {
-    const slug = decodeURIComponent(p.slice('/category/'.length)).trim();
+    const slug = safeDecodeSegment(p.slice('/category/'.length));
     if (VALID_CATEGORY_SLUGS.has(slug)) {
       return { type: 'category', slug: slug as CategorySlug };
     }
   }
   if (p.startsWith('/collections/')) {
-    const slug = decodeURIComponent(p.slice('/collections/'.length)).trim();
+    const slug = safeDecodeSegment(p.slice('/collections/'.length));
     if (VALID_CATEGORY_SLUGS.has(slug)) {
       return { type: 'category', slug: slug as CategorySlug };
     }
+  }
+  // Support query/hash share aliases like /?product=slug or /#/product/slug
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const queryProduct = safeDecodeSegment(params.get('product') || '');
+    if (queryProduct) return { type: 'product', slug: queryProduct };
+  } catch {
+    // ignore malformed search string
+  }
+  const hash = (window.location.hash || '').replace(/^#\/?/, '');
+  if (hash.startsWith('product/')) {
+    const slug = safeDecodeSegment(hash.slice('product/'.length).split(/[/?#]/)[0] || '');
+    if (slug) return { type: 'product', slug };
+  }
+  if (hash.startsWith('products/')) {
+    const slug = safeDecodeSegment(hash.slice('products/'.length).split(/[/?#]/)[0] || '');
+    if (slug) return { type: 'product', slug };
   }
   return { type: 'home' };
 }

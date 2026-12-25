@@ -1771,61 +1771,68 @@ export const AdminProductsInventoryPanel: React.FC<{
               className="flex-1 overflow-y-auto p-5 space-y-4 text-xs"
             >
               {!isNewProduct && editingProduct.slug && (
-                <div className="p-3 rounded-lg bg-white border border-[#C8A464]/50 flex flex-col sm:flex-row sm:items-center gap-2">
-                  <div className="flex items-center gap-1.5 text-[11px] font-semibold text-[#5A1424] shrink-0">
-                    <Link2 className="w-3.5 h-3.5" />
-                    <span>Share Link</span>
+                <div className="p-3 rounded-lg bg-white border border-[#C8A464]/50 space-y-1.5">
+                  <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+                    <div className="flex items-center gap-1.5 text-[11px] font-semibold text-[#5A1424] shrink-0">
+                      <Link2 className="w-3.5 h-3.5" />
+                      <span>Share Link</span>
+                    </div>
+                    <input
+                      type="text"
+                      readOnly
+                      value={buildProductShareUrl(editingProduct.slug)}
+                      onFocus={(e) => e.currentTarget.select()}
+                      aria-label="Shareable product URL"
+                      className="flex-1 min-h-[34px] px-2.5 py-1 bg-[#FAF7F2] border border-[#E5DACB] rounded-md text-[11px] text-[#3B2E30] truncate"
+                    />
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          const url = buildProductShareUrl(editingProduct.slug);
+                          const ok = await copyTextToClipboard(url);
+                          if (ok) {
+                            setCopiedShareId(editingProduct.id);
+                            showToast('Shareable product link copied!', 'success');
+                            window.setTimeout(() => {
+                              setCopiedShareId((prev) =>
+                                prev === editingProduct.id ? null : prev
+                              );
+                            }, 1800);
+                          } else {
+                            showToast('Could not copy link.', 'error');
+                          }
+                        }}
+                        className="inline-flex items-center gap-1 min-h-[34px] px-2.5 py-1 rounded-md bg-[#5A1424] hover:bg-[#440D19] text-[#FAF7F2] text-[11px] font-semibold"
+                      >
+                        {copiedShareId === editingProduct.id ? (
+                          <>
+                            <Check className="w-3.5 h-3.5" />
+                            <span>Copied</span>
+                          </>
+                        ) : (
+                          <>
+                            <Copy className="w-3.5 h-3.5" />
+                            <span>Copy</span>
+                          </>
+                        )}
+                      </button>
+                      <a
+                        href={buildWhatsAppShareUrl(editingProduct)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 min-h-[34px] px-2.5 py-1 rounded-md bg-[#1F5132] hover:bg-[#173F26] text-[#FAF7F2] text-[11px] font-semibold"
+                      >
+                        <MessageCircle className="w-3.5 h-3.5" />
+                        <span>WhatsApp</span>
+                      </a>
+                    </div>
                   </div>
-                  <input
-                    type="text"
-                    readOnly
-                    value={buildProductShareUrl(editingProduct.slug)}
-                    onFocus={(e) => e.currentTarget.select()}
-                    aria-label="Shareable product URL"
-                    className="flex-1 min-h-[34px] px-2.5 py-1 bg-[#FAF7F2] border border-[#E5DACB] rounded-md text-[11px] text-[#3B2E30] truncate"
-                  />
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    <button
-                      type="button"
-                      onClick={async () => {
-                        const url = buildProductShareUrl(editingProduct.slug);
-                        const ok = await copyTextToClipboard(url);
-                        if (ok) {
-                          setCopiedShareId(editingProduct.id);
-                          showToast('Shareable product link copied!', 'success');
-                          window.setTimeout(() => {
-                            setCopiedShareId((prev) =>
-                              prev === editingProduct.id ? null : prev
-                            );
-                          }, 1800);
-                        } else {
-                          showToast('Could not copy link.', 'error');
-                        }
-                      }}
-                      className="inline-flex items-center gap-1 min-h-[34px] px-2.5 py-1 rounded-md bg-[#5A1424] hover:bg-[#440D19] text-[#FAF7F2] text-[11px] font-semibold"
-                    >
-                      {copiedShareId === editingProduct.id ? (
-                        <>
-                          <Check className="w-3.5 h-3.5" />
-                          <span>Copied</span>
-                        </>
-                      ) : (
-                        <>
-                          <Copy className="w-3.5 h-3.5" />
-                          <span>Copy</span>
-                        </>
-                      )}
-                    </button>
-                    <a
-                      href={buildWhatsAppShareUrl(editingProduct)}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1 min-h-[34px] px-2.5 py-1 rounded-md bg-[#1F5132] hover:bg-[#173F26] text-[#FAF7F2] text-[11px] font-semibold"
-                    >
-                      <MessageCircle className="w-3.5 h-3.5" />
-                      <span>WhatsApp</span>
-                    </a>
-                  </div>
+                  {!editingProduct.activeStatus && (
+                    <p className="text-[11px] text-[#8B5E1A] font-medium">
+                      This product is currently a Draft — publish it so buyers can open this link.
+                    </p>
+                  )}
                 </div>
               )}
 

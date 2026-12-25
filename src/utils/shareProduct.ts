@@ -7,13 +7,27 @@ type ShareableProduct = Pick<
   'slug' | 'name' | 'sku' | 'discountPrice' | 'minOrderQty' | 'packSize' | 'fabric'
 >;
 
+export function isPrivateDevPreviewOrigin(): boolean {
+  if (typeof window === 'undefined' || !window.location.origin) return false;
+  return /^https:\/\/ais-dev-/i.test(window.location.origin);
+}
+
+export function getPublicShareOrigin(): string {
+  if (typeof window === 'undefined' || !window.location.origin) {
+    return 'https://swargrani.com';
+  }
+  const origin = window.location.origin.replace(/\/+$/, '');
+  // AI Studio dev preview URLs (ais-dev-*) are private to the owner and fail to open for buyers;
+  // map them to the public shared URL (ais-pre-*) automatically.
+  if (/^https:\/\/ais-dev-/i.test(origin)) {
+    return origin.replace(/^https:\/\/ais-dev-/i, 'https://ais-pre-');
+  }
+  return origin;
+}
+
 export function buildProductShareUrl(slug: string): string {
   const cleanSlug = encodeURIComponent(slug.trim());
-  const origin =
-    typeof window !== 'undefined' && window.location.origin
-      ? window.location.origin
-      : 'https://swargrani.com';
-  return `${origin}/product/${cleanSlug}`;
+  return `${getPublicShareOrigin()}/product/${cleanSlug}`;
 }
 
 export function buildProductShareText(product: ShareableProduct): string {

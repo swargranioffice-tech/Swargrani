@@ -5,6 +5,7 @@ import {
   doc,
   getDoc,
   getDocs,
+  limit,
   onSnapshot,
   query,
   runTransaction,
@@ -526,6 +527,37 @@ export const firestoreService = {
         if (onError) onError(error);
       }
     );
+  },
+
+  async fetchProductBySlugOrId(slugOrId: string, includeDrafts = false): Promise<Product | null> {
+    const clean = slugOrId.trim();
+    if (!clean) return null;
+    try {
+      const slugConstraints = includeDrafts
+        ? [where('slug', '==', clean), limit(1)]
+        : [where('slug', '==', clean), where('activeStatus', '==', true), limit(1)];
+      const snap = await getDocs(query(collection(db, 'products'), ...slugConstraints));
+      if (!snap.empty) {
+        const d = snap.docs[0];
+        return mapProductDoc(d.id, d.data() as Record<string, unknown>);
+      }
+    } catch (err) {
+      console.warn('Direct slug lookup failed:', err);
+    }
+
+    // Fallback: try direct document ID lookup (e.g. /product/swg-...)
+    if (/^[A-Za-z0-9_-]{3,128}$/.test(clean)) {
+      try {
+        const d = await getDoc(doc(db, 'products', clean));
+        if (d.exists()) {
+          const prod = mapProductDoc(d.id, d.data() as Record<string, unknown>);
+          if (includeDrafts || prod.activeStatus) return prod;
+        }
+      } catch {
+        // Non-fatal (e.g. draft product requested by unauthenticated buyer)
+      }
+    }
+    return null;
   },
 
   subscribeInventory(onData: (variants: InventoryVariant[]) => void) {
