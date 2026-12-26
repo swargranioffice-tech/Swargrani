@@ -27,6 +27,7 @@ interface LiveProductGeo {
   sizes: string[];
   colors: string[];
   images: string[];
+  imageCount: number;
   rating: number;
   reviewsCount: number;
   customTailoringSupported: boolean;
@@ -394,6 +395,9 @@ export async function generateDynamicGeoBundle(
       images: Array.isArray(f.images)
         ? f.images.map(String).filter((img) => img && !img.startsWith('data:'))
         : [],
+      imageCount: Array.isArray(f.images)
+        ? f.images.map(String).filter((img) => Boolean(img && img.trim())).length
+        : 0,
       rating: Number(f.rating ?? 4.8),
       reviewsCount: Number(f.reviewCount ?? f.reviewsCount ?? 0),
       customTailoringSupported: Boolean(

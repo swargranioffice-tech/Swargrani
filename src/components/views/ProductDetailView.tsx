@@ -1039,6 +1039,24 @@ export const ProductDetailView: React.FC<ProductDetailViewProps> = ({ slug }) =>
                     </button>
                   </div>
 
+                  <div className="flex items-center gap-3 p-2 rounded-md bg-[#FAF7F2] border border-[#E5DACB]">
+                    {activeImage && (
+                      <div className="w-12 h-14 rounded overflow-hidden bg-[#F3EDE2] shrink-0">
+                        <ResilientImage
+                          src={activeImage}
+                          alt={product.name}
+                          className="w-full h-full object-cover object-top"
+                        />
+                      </div>
+                    )}
+                    <div className="min-w-0 flex-1">
+                      <p className="font-semibold text-[#1F1718] truncate">{product.name}</p>
+                      <p className="text-[11px] text-[#5A1424] font-medium tabular-nums">
+                        {formatInr(product.discountPrice)}/pc · MOQ {moq} pcs
+                      </p>
+                    </div>
+                  </div>
+
                   <div className="flex items-center gap-2">
                     <input
                       type="text"
@@ -1141,7 +1159,7 @@ export const ProductDetailView: React.FC<ProductDetailViewProps> = ({ slug }) =>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-1">
                 <span className="text-xs uppercase tracking-wider text-[#6B5D5F]">Work & Craft</span>
                 <span className="sm:col-span-2 text-[#1F1718]">
-                  {product.workType} · {product.specifications.craftsmanship}
+                  {product.workType} · {safeSpecs.craftsmanship}
                 </span>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-1">
@@ -1150,14 +1168,14 @@ export const ProductDetailView: React.FC<ProductDetailViewProps> = ({ slug }) =>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-1">
                 <span className="text-xs uppercase tracking-wider text-[#6B5D5F]">Care</span>
-                <span className="sm:col-span-2 text-[#1F1718]">{product.specifications.care}</span>
+                <span className="sm:col-span-2 text-[#1F1718]">{safeSpecs.care}</span>
               </div>
             </div>
 
             <div className="p-4 rounded-lg bg-[#F3EDE2]/70 border border-[#E5DACB] space-y-2 text-xs text-[#3B2E30]">
               <div className="flex items-center gap-2.5">
                 <Truck className="w-4 h-4 text-[#5A1424] shrink-0" />
-                <span>{product.specifications.deliveryEstimate}</span>
+                <span>{safeSpecs.deliveryEstimate}</span>
               </div>
               <div className="flex items-center gap-2.5">
                 <ShieldCheck className="w-4 h-4 text-[#5A1424] shrink-0" />

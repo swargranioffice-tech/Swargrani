@@ -226,7 +226,10 @@ export function buildRouteSeoPayload(params: {
   } else if (activeView.type === 'home') {
     const heroProd = publishedProducts[0];
     if (heroProd?.images?.[0]) {
-      ogImage = toAbsoluteUrl(origin, heroProd.images[0]);
+      const heroImg = heroProd.images[0];
+      ogImage = heroImg.startsWith('data:')
+        ? `${origin}/api/product-image/${encodeURIComponent(heroProd.slug)}.jpg`
+        : toAbsoluteUrl(origin, heroImg);
       ogImageAlt = `${heroProd.name} — ${brandName}`;
     }
 
@@ -303,12 +306,22 @@ export function buildRouteSeoPayload(params: {
         `Buy ${prod.name} (${prod.fabric}, ${prod.workType}) for ₹${prod.discountPrice.toLocaleString('en-IN')} at ${brandName}. Pan-India shipping & 7-day returns.`
       ).slice(0, 158);
       ogType = 'product';
-      ogImage = toAbsoluteUrl(origin, prod.images[0]);
+      const primaryImg = prod.images[0] || '';
+      const productProxyImg = `${origin}/api/product-image/${encodeURIComponent(prod.slug)}.jpg`;
+      ogImage = primaryImg.startsWith('data:')
+        ? productProxyImg
+        : primaryImg
+          ? toAbsoluteUrl(origin, primaryImg)
+          : defaultOgImage;
       ogImageAlt = `${prod.name} in ${prod.colors[0]?.name || 'Signature Hue'} — ${brandName}`;
 
       const prodImages = prod.images
-        .filter((img) => img && !img.startsWith('data:'))
-        .map((img) => toAbsoluteUrl(origin, img));
+        .filter((img) => Boolean(img && img.trim()))
+        .map((img, idx) =>
+          img.startsWith('data:')
+            ? `${origin}/api/product-image/${encodeURIComponent(prod.slug)}/${idx}.jpg`
+            : toAbsoluteUrl(origin, img)
+        );
 
       const productNode: Record<string, unknown> = {
         '@type': 'Product',

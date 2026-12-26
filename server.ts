@@ -6,6 +6,7 @@ import dotenv from 'dotenv';
 import express, { NextFunction, Request, Response } from 'express';
 import nodemailer from 'nodemailer';
 import Razorpay from 'razorpay';
+import sharp from 'sharp';
 import {
   clearSitemapCache,
   generateDynamicSitemapBundle,
@@ -586,6 +587,231 @@ async function startServer() {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.status(200).send(buffer);
   });
+
+  // Real binary JPEG preview endpoint for product share links (WhatsApp / Facebook / Telegram / X)
+  interface CachedProductImageEntry {
+    mimeType: string;
+    buffer: Buffer;
+    cachedAt: number;
+  }
+  const productImageCache = new Map<string, CachedProductImageEntry>();
+  const PRODUCT_IMAGE_CACHE_MAX = 40;
+  const PRODUCT_IMAGE_CACHE_TTL_MS = 5 * 60_000;
+
+  async function fetchPublishedProductDocBySlugOrId(
+    slugOrId: string
+  ): Promise<Record<string, unknown> | null> {
+    if (!firebaseAppletConfig.projectId) return null;
+    const dbId = firebaseAppletConfig.firestoreDatabaseId || '(default)';
+    const clean = slugOrId.trim();
+    if (!clean || clean.length > 160) return null;
+
+    const queryBySlug = async (candidate: string): Promise<Record<string, unknown> | null> => {
+      try {
+        const url = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
+          firebaseAppletConfig.projectId!
+        )}/databases/${encodeURIComponent(dbId)}/documents:runQuery`;
+        const res = await fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          signal: AbortSignal.timeout(8000),
+          body: JSON.stringify({
+            structuredQuery: {
+              from: [{ collectionId: 'products' }],
+              where: {
+                compositeFilter: {
+                  op: 'AND',
+                  filters: [
+                    {
+                      fieldFilter: {
+                        field: { fieldPath: 'activeStatus' },
+                        op: 'EQUAL',
+                        value: { booleanValue: true },
+                      },
+                    },
+                    {
+                      fieldFilter: {
+                        field: { fieldPath: 'slug' },
+                        op: 'EQUAL',
+                        value: { stringValue: candidate },
+                      },
+                    },
+                  ],
+                },
+              },
+              limit: 1,
+            },
+          }),
+        });
+        if (!res.ok) return null;
+        const rows = (await res.json()) as Array<{
+          document?: { fields?: Record<string, Record<string, unknown>> };
+        }>;
+        const fields = rows.find((r) => r.document?.fields)?.document?.fields;
+        if (!fields) return null;
+        const decoded: Record<string, unknown> = {};
+        for (const [k, v] of Object.entries(fields)) {
+          decoded[k] = decodeFirestoreValue(v);
+        }
+        return decoded;
+      } catch {
+        return null;
+      }
+    };
+
+    const bySlug =
+      (await queryBySlug(clean)) ||
+      (clean.toLowerCase() !== clean ? await queryBySlug(clean.toLowerCase()) : null);
+    if (bySlug) return bySlug;
+
+    if (/^[A-Za-z0-9_-]{3,128}$/.test(clean)) {
+      const byId = await fetchFirestoreDoc(`products/${encodeURIComponent(clean)}`);
+      if (byId && byId.activeStatus === true) return byId;
+    }
+    return null;
+  }
+
+  async function convertToPreviewJpeg(
+    rawBuffer: Buffer,
+    fallbackMime: string
+  ): Promise<{ buffer: Buffer; mimeType: string }> {
+    try {
+      const converted = await sharp(rawBuffer)
+        .rotate()
+        .resize({ width: 1200, height: 1600, fit: 'inside', withoutEnlargement: true })
+        .flatten({ background: { r: 250, g: 247, b: 242 } })
+        .jpeg({ quality: 84, progressive: true, mozjpeg: true })
+        .toBuffer();
+      if (converted.length > 0) {
+        return { buffer: converted, mimeType: 'image/jpeg' };
+      }
+    } catch {
+      // Fallback to original decoded bytes if sharp cannot transcode
+    }
+    return { buffer: rawBuffer, mimeType: fallbackMime };
+  }
+
+  app.get(
+    /^\/api\/product-image\/([^/]+?)(?:\/(\d+))?(?:\.(?:jpe?g|png|webp))?$/i,
+    async (req: Request, res: Response) => {
+      let slugOrId = '';
+      try {
+        slugOrId = decodeURIComponent(String(req.params[0] || '')).trim();
+      } catch {
+        res.status(400).send('Invalid product identifier');
+        return;
+      }
+      const idx = Math.max(0, Math.min(7, Number(req.params[1] || 0) || 0));
+      if (!slugOrId || slugOrId.length > 160) {
+        res.status(400).send('Invalid product identifier');
+        return;
+      }
+
+      const versionKey = typeof req.query.v === 'string' ? req.query.v.slice(0, 32) : '';
+      const cacheKey = `${slugOrId.toLowerCase()}:${idx}:${versionKey}`;
+      const cached = productImageCache.get(cacheKey);
+      if (cached && Date.now() - cached.cachedAt < PRODUCT_IMAGE_CACHE_TTL_MS) {
+        res.setHeader('Content-Type', cached.mimeType);
+        res.setHeader('Content-Length', String(cached.buffer.length));
+        res.setHeader('Cache-Control', 'public, max-age=300, s-maxage=3600');
+        res.setHeader('Access-Control-Allow-Origin', '*');
+        res.setHeader('X-Content-Type-Options', 'nosniff');
+        res.status(200).send(cached.buffer);
+        return;
+      }
+
+      const productDoc = await fetchPublishedProductDocBySlugOrId(slugOrId);
+      const rawImages = Array.isArray(productDoc?.images)
+        ? (productDoc!.images as unknown[]).map((i) => String(i || '').trim()).filter(Boolean)
+        : [];
+      const chosen = rawImages[idx] || rawImages[0] || '';
+      if (!chosen) {
+        const fallbackPath = path.join(
+          __dirname,
+          process.env.NODE_ENV === 'production' ? 'dist' : 'public',
+          'pwa-512x512.png'
+        );
+        if (fs.existsSync(fallbackPath)) {
+          res.setHeader('Cache-Control', 'public, max-age=300');
+          res.sendFile(fallbackPath);
+          return;
+        }
+        res.status(404).send('Product image not found');
+        return;
+      }
+
+      // Case 1: Inline base64 data URI uploaded directly from Admin
+      const dataMatch = /^data:(image\/(?:jpeg|jpg|png|webp|gif|avif));base64,([A-Za-z0-9+/=]+)$/i.exec(chosen);
+      if (dataMatch) {
+        const rawMime = dataMatch[1].toLowerCase() === 'image/jpg' ? 'image/jpeg' : dataMatch[1].toLowerCase();
+        const rawBuf = Buffer.from(dataMatch[2], 'base64');
+        if (rawBuf.length === 0) {
+          res.status(404).send('Empty image');
+          return;
+        }
+        const finalImg = await convertToPreviewJpeg(rawBuf, rawMime);
+        if (productImageCache.size >= PRODUCT_IMAGE_CACHE_MAX) {
+          const oldest = productImageCache.keys().next().value;
+          if (oldest) productImageCache.delete(oldest);
+        }
+        productImageCache.set(cacheKey, {
+          mimeType: finalImg.mimeType,
+          buffer: finalImg.buffer,
+          cachedAt: Date.now(),
+        });
+        res.setHeader('Content-Type', finalImg.mimeType);
+        res.setHeader('Content-Length', String(finalImg.buffer.length));
+        res.setHeader('Cache-Control', 'public, max-age=300, s-maxage=3600');
+        res.setHeader('Access-Control-Allow-Origin', '*');
+        res.setHeader('X-Content-Type-Options', 'nosniff');
+        res.status(200).send(finalImg.buffer);
+        return;
+      }
+
+      // Case 2: Generated Image Link (/api/media/link/:id or full URL pointing to it)
+      const mediaLinkMatch = /\/api\/media\/link\/([a-zA-Z0-9_-]{4,128})(?:$|[?#])/.exec(chosen);
+      if (mediaLinkMatch) {
+        const linkDoc = await fetchFirestoreDoc(`mediaLinks/${encodeURIComponent(mediaLinkMatch[1])}`);
+        const linkDataUrl = typeof linkDoc?.dataUrl === 'string' ? linkDoc.dataUrl : '';
+        const linkDataMatch = /^data:(image\/(?:jpeg|jpg|png|webp|gif|avif));base64,([A-Za-z0-9+/=]+)$/i.exec(linkDataUrl);
+        if (linkDataMatch) {
+          const rawMime = linkDataMatch[1].toLowerCase() === 'image/jpg' ? 'image/jpeg' : linkDataMatch[1].toLowerCase();
+          const rawBuf = Buffer.from(linkDataMatch[2], 'base64');
+          const finalImg = await convertToPreviewJpeg(rawBuf, rawMime);
+          if (productImageCache.size >= PRODUCT_IMAGE_CACHE_MAX) {
+            const oldest = productImageCache.keys().next().value;
+            if (oldest) productImageCache.delete(oldest);
+          }
+          productImageCache.set(cacheKey, {
+            mimeType: finalImg.mimeType,
+            buffer: finalImg.buffer,
+            cachedAt: Date.now(),
+          });
+          res.setHeader('Content-Type', finalImg.mimeType);
+          res.setHeader('Content-Length', String(finalImg.buffer.length));
+          res.setHeader('Cache-Control', 'public, max-age=300, s-maxage=3600');
+          res.setHeader('Access-Control-Allow-Origin', '*');
+          res.setHeader('X-Content-Type-Options', 'nosniff');
+          res.status(200).send(finalImg.buffer);
+          return;
+        }
+      }
+
+      // Case 3: Local /uploads/ or /assets/ file
+      if (chosen.startsWith('/uploads/') || chosen.startsWith('/assets/')) {
+        res.redirect(302, chosen);
+        return;
+      }
+
+      // Case 4: External HTTPS/HTTP image URL
+      if (/^https?:\/\//i.test(chosen)) {
+        res.redirect(302, chosen);
+        return;
+      }
+
+      res.status(404).send('Product image not found');
+    }
+  );
 
   // --- PWA Manifest & Service Worker Headers (Dev + Production Safe) ---
   app.get('/manifest.webmanifest', (_req: Request, res: Response, next: NextFunction) => {
@@ -1569,6 +1795,7 @@ async function startServer() {
       name: string;
       description: string;
       imageUrl?: string;
+      imageType?: string;
     }
   ): string {
     const cleanPath = (pathname.split('?')[0].split('#')[0] || '/').replace(/\/+$/, '') || '/';
@@ -1588,6 +1815,16 @@ async function startServer() {
     } else {
       out = out.replace('</head>', `    <meta property="og:url" content="${escapeHtmlAttr(canonicalUrl)}" />\n  </head>`);
     }
+    // Always make default og:image / twitter:image absolute HTTPS URLs for social crawlers
+    const absoluteDefaultImg = escapeHtmlAttr(`${origin}/pwa-512x512.png`);
+    out = out.replace(
+      /<meta\s+property="og:image"\s+content="\/pwa-512x512\.png"\s*\/?>/i,
+      `<meta property="og:image" content="${absoluteDefaultImg}" />`
+    );
+    out = out.replace(
+      /<meta\s+name="twitter:image"\s+content="\/pwa-512x512\.png"\s*\/?>/i,
+      `<meta name="twitter:image" content="${absoluteDefaultImg}" />`
+    );
     if (productMeta) {
       const safeTitle = escapeHtmlAttr(`${productMeta.name} | SWARGRANI Wholesale`);
       const safeDesc = escapeHtmlAttr(productMeta.description.slice(0, 200));
@@ -1620,7 +1857,11 @@ async function startServer() {
         const safeImg = escapeHtmlAttr(productMeta.imageUrl);
         out = out.replace(
           /<meta\s+property="og:image"\s+content="[^"]*"\s*\/?>/i,
-          `<meta property="og:image" content="${safeImg}" />`
+          `<meta property="og:image" content="${safeImg}" />\n    <meta property="og:image:secure_url" content="${safeImg}" />${
+            productMeta.imageType
+              ? `\n    <meta property="og:image:type" content="${escapeHtmlAttr(productMeta.imageType)}" />`
+              : ''
+          }`
         );
         out = out.replace(
           /<meta\s+property="og:image:alt"\s+content="[^"]*"\s*\/?>/i,
@@ -1644,10 +1885,23 @@ async function startServer() {
   }
 
   function resolveProductMetaForPath(
-    geo: { products: Array<{ id?: string; slug: string; name: string; sku: string; subtitle: string; description: string; discountPrice: number; images: string[] }> },
+    geo: {
+      products: Array<{
+        id?: string;
+        slug: string;
+        name: string;
+        sku: string;
+        subtitle: string;
+        description: string;
+        discountPrice: number;
+        images: string[];
+        imageCount?: number;
+        updateTimeMs?: number;
+      }>;
+    },
     origin: string,
     pathname: string
-  ): { name: string; description: string; imageUrl?: string } | undefined {
+  ): { name: string; description: string; imageUrl?: string; imageType?: string } | undefined {
     const cleanPath = (pathname.split('?')[0].split('#')[0] || '/').replace(/\/+$/, '');
     const prefix = cleanPath.startsWith('/product/')
       ? '/product/'
@@ -1667,12 +1921,25 @@ async function startServer() {
       (p) => p.slug.toLowerCase() === normalized || (p.id && p.id.toLowerCase() === normalized)
     );
     if (!match) return undefined;
-    const rawImg = match.images.find((img) => img && !img.startsWith('data:'));
-    const imageUrl = rawImg
-      ? /^https?:\/\//i.test(rawImg)
-        ? rawImg
-        : `${origin}${rawImg.startsWith('/') ? '' : '/'}${rawImg}`
-      : undefined;
+    const version = match.updateTimeMs ? `?v=${Math.round(match.updateTimeMs / 1000)}` : '';
+    const firstHostedImg = match.images.find((img) => img && !img.startsWith('data:'));
+    let imageUrl: string | undefined;
+    let imageType: string | undefined;
+    if (match.imageCount && match.imageCount > 0) {
+      // Serve a real JPEG preview from /api/product-image/<slug>.jpg (works for both data:image/webp uploads & generated links!)
+      if (firstHostedImg && /^https?:\/\//i.test(firstHostedImg) && /\.(jpe?g|png)(?:$|[?#])/i.test(firstHostedImg) && !firstHostedImg.includes('/api/media/link/')) {
+        imageUrl = firstHostedImg;
+        imageType = /\.png(?:$|[?#])/i.test(firstHostedImg) ? 'image/png' : 'image/jpeg';
+      } else {
+        imageUrl = `${origin}/api/product-image/${encodeURIComponent(match.slug)}.jpg${version}`;
+        imageType = 'image/jpeg';
+      }
+    } else if (firstHostedImg) {
+      imageUrl = /^https?:\/\//i.test(firstHostedImg)
+        ? firstHostedImg
+        : `${origin}${firstHostedImg.startsWith('/') ? '' : '/'}${firstHostedImg}`;
+      imageType = /\.png(?:$|[?#])/i.test(firstHostedImg) ? 'image/png' : 'image/jpeg';
+    }
     const priceLabel = `₹${Math.round(match.discountPrice).toLocaleString('en-IN')}/pc`;
     const descBase = (match.subtitle || match.description || '').trim();
     return {
@@ -1681,6 +1948,7 @@ async function startServer() {
         ? `${priceLabel} · ${match.sku} — ${descBase}`
         : `${match.name} (${match.sku}) — Wholesale rate ${priceLabel} at SWARGRANI.`,
       imageUrl,
+      imageType,
     };
   }
 

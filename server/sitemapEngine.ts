@@ -110,14 +110,6 @@ export function clearSitemapCache(): void {
 }
 
 export function resolveSiteOrigin(headers: Record<string, string | string[] | undefined>, protocol: string, host?: string): string {
-  const envUrl = (process.env.APP_URL || '').trim();
-  if (envUrl && envUrl !== 'MY_APP_URL' && /^https?:\/\//i.test(envUrl)) {
-    try {
-      return new URL(envUrl).origin;
-    } catch {
-      // fall through to validated request headers
-    }
-  }
   const forwardedProtoRaw = headers['x-forwarded-proto'];
   const forwardedProto = Array.isArray(forwardedProtoRaw)
     ? forwardedProtoRaw[0]
@@ -132,6 +124,27 @@ export function resolveSiteOrigin(headers: Record<string, string | string[] | un
   const candidateHost = (forwardedHost || host || `localhost:${process.env.PORT || 3000}`)
     .split(',')[0]
     .trim();
+  const isLocalHost = /^(localhost|127\.0\.0\.1|0\.0\.0\.0)(:\d+)?$/i.test(candidateHost);
+
+  const envUrl = (process.env.APP_URL || '').trim();
+  if (envUrl && envUrl !== 'MY_APP_URL' && /^https?:\/\//i.test(envUrl)) {
+    try {
+      const envOrigin = new URL(envUrl).origin;
+      const envIsPrivateDev = /^https:\/\/ais-dev-/i.test(envOrigin);
+      const reqIsPublicNonDev =
+        candidateHost &&
+        !isLocalHost &&
+        !/^ais-dev-/i.test(candidateHost) &&
+        /^[a-zA-Z0-9.-]+(?::\d{1,5})?$/.test(candidateHost);
+      // If running behind a public host (ais-pre-* or custom domain), never emit a private ais-dev-* URL
+      if (!envIsPrivateDev || !reqIsPublicNonDev) {
+        return envOrigin;
+      }
+    } catch {
+      // fall through to validated request headers
+    }
+  }
+
   const safeHost = /^[a-zA-Z0-9.-]+(?::\d{1,5})?$/.test(candidateHost)
     ? candidateHost
     : `localhost:${process.env.PORT || 3000}`;
