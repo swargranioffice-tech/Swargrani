@@ -1,5 +1,5 @@
 /* SWARGRANI.com Progressive Web App Service Worker */
-const SW_VERSION = 'swargrani-v1.3.0';
+const SW_VERSION = 'swargrani-v1.4.0';
 const STATIC_CACHE = `${SW_VERSION}-static`;
 const PAGES_CACHE = `${SW_VERSION}-pages`;
 
@@ -7,7 +7,9 @@ const ESSENTIAL_ASSETS = [
   '/',
   '/offline.html',
   '/manifest.webmanifest',
-  '/icon.svg',
+  '/favicon.ico',
+  '/favicon-32x32.png',
+  '/favicon-16x16.png',
   '/pwa-192x192.png',
   '/pwa-512x512.png',
   '/pwa-maskable-512x512.png',
