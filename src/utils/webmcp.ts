@@ -364,6 +364,7 @@ export const WebMCPRegistrar: React.FC = () => {
               s.storeSettings.businessAddress ||
               'Globe Shopping Mall, 7E, Nellie Sen Gupta Sarani, Shop No. 142, 1st Floor, Kolkata - 700087',
             primaryPhone: s.storeSettings.supportPhone || '+91 8479006624',
+            landlinePhone: '033-4643-6130',
             emergencyPhone: '+91 6290465115',
             emergencyPhoneNote: 'Please call on Primary number first, then this number.',
             email: s.storeSettings.supportEmail || 'order@swargrani.com',

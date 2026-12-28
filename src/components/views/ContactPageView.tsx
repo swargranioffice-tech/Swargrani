@@ -108,6 +108,18 @@ export const ContactPageView: React.FC = () => {
                 </div>
               </div>
               <div className="flex items-start gap-3">
+                <Phone className="w-4 h-4 text-[#5A1424] mt-1 shrink-0" />
+                <div>
+                  <p className="font-semibold">Landline</p>
+                  <a
+                    href="tel:+913346436130"
+                    className="text-[#6B5D5F] tabular-nums hover:text-[#5A1424] transition-colors"
+                  >
+                    033-4643-6130
+                  </a>
+                </div>
+              </div>
+              <div className="flex items-start gap-3">
                 <MapPin className="w-4 h-4 text-[#5A1424] mt-1 shrink-0" />
                 <div>
                   <p className="font-semibold">Flagship Boutique</p>

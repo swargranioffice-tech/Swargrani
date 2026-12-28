@@ -249,6 +249,18 @@ export const Footer: React.FC = () => {
               </div>
               <div className="flex items-start gap-2.5">
                 <Phone className="w-4 h-4 text-[#C8A464] shrink-0 mt-0.5" />
+                <div>
+                  <span className="text-[#E2CCA2] font-medium">Landline: </span>
+                  <a
+                    href="tel:+913346436130"
+                    className="tabular-nums font-medium text-[#FAF7F2] hover:text-[#E2CCA2] transition-colors"
+                  >
+                    033-4643-6130
+                  </a>
+                </div>
+              </div>
+              <div className="flex items-start gap-2.5">
+                <Phone className="w-4 h-4 text-[#C8A464] shrink-0 mt-0.5" />
                 <div className="space-y-0.5">
                   <div>
                     <span className="text-[#E2CCA2] font-medium">Emergency Call: </span>
