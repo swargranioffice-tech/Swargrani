@@ -109,6 +109,15 @@ export function clearSitemapCache(): void {
   bundleCache.clear();
 }
 
+function normalizePublicOrigin(origin: string): string {
+  // AI Studio private dev previews (ais-dev-*) are login-gated and unreachable by crawlers;
+  // map them to the public shared preview origin (ais-pre-*) while leaving custom domains untouched.
+  if (/^https:\/\/ais-dev-/i.test(origin)) {
+    return origin.replace(/^https:\/\/ais-dev-/i, 'https://ais-pre-');
+  }
+  return origin;
+}
+
 export function resolveSiteOrigin(headers: Record<string, string | string[] | undefined>, protocol: string, host?: string): string {
   const forwardedProtoRaw = headers['x-forwarded-proto'];
   const forwardedProto = Array.isArray(forwardedProtoRaw)
@@ -136,10 +145,11 @@ export function resolveSiteOrigin(headers: Record<string, string | string[] | un
         !isLocalHost &&
         !/^ais-dev-/i.test(candidateHost) &&
         /^[a-zA-Z0-9.-]+(?::\d{1,5})?$/.test(candidateHost);
-      // If running behind a public host (ais-pre-* or custom domain), never emit a private ais-dev-* URL
-      if (!envIsPrivateDev || !reqIsPublicNonDev) {
-        return envOrigin;
+      // If running behind a public host (ais-pre-* or custom domain), use that exact public host
+      if (envIsPrivateDev && reqIsPublicNonDev) {
+        return `${proto}://${candidateHost}`;
       }
+      return normalizePublicOrigin(envOrigin);
     } catch {
       // fall through to validated request headers
     }
@@ -149,7 +159,7 @@ export function resolveSiteOrigin(headers: Record<string, string | string[] | un
     ? candidateHost
     : `localhost:${process.env.PORT || 3000}`;
 
-  return `${proto}://${safeHost}`;
+  return normalizePublicOrigin(`${proto}://${safeHost}`);
 }
 
 export function isExcludedRoutePath(pathname: string): boolean {
@@ -348,7 +358,7 @@ export function validateSitemapXml(xml: string, kind: 'index' | 'urlset'): { val
 interface UrlEntry {
   loc: string;
   lastmod: string;
-  changefreq: 'always' | 'hourly' | 'daily' | 'weekly' | 'monthly';
+  changefreq: 'always' | 'hourly' | 'daily' | 'weekly' | 'monthly' | 'yearly';
   priority: string;
 }
 
@@ -503,20 +513,20 @@ export async function generateDynamicSitemapBundle(
     },
     {
       loc: normalizeCanonicalUrl(origin, '/blog')!,
-      lastmod: toW3cIso(maxBlogUpdateMs || nowMs),
+      lastmod: toW3cIso(maxBlogUpdateMs || maxContentChangeMs),
       changefreq: 'weekly',
       priority: '0.8',
     },
     {
       loc: normalizeCanonicalUrl(origin, '/privacy')!,
       lastmod: toW3cIso(maxContentChangeMs),
-      changefreq: 'yearly' as 'monthly',
+      changefreq: 'yearly',
       priority: '0.4',
     },
     {
       loc: normalizeCanonicalUrl(origin, '/terms')!,
       lastmod: toW3cIso(maxContentChangeMs),
-      changefreq: 'yearly' as 'monthly',
+      changefreq: 'yearly',
       priority: '0.4',
     },
     {
@@ -622,20 +632,51 @@ export async function generateDynamicSitemapBundle(
     if (!pageLoc || seenProductImageLocs.has(pageLoc)) continue;
     seenProductImageLocs.add(pageLoc);
 
-    const candidateImgs = Array.from(new Set([...p.images, ...p.colorImages]));
+    const seenImgsForProduct = new Set<string>();
     const resolvedHttpImgs: string[] = [];
+    const versionParam = p.updateTimeMs ? `?v=${Math.round(p.updateTimeMs / 1000)}` : '';
 
-    for (const rawImg of candidateImgs) {
+    // Primary product images: map inline data:image/* uploads & /api/media/link/* entries
+    // to our real progressive JPEG endpoint so Googlebot-Image can crawl and index them.
+    for (let idx = 0; idx < p.images.length; idx += 1) {
+      const trimmed = (p.images[idx] || '').trim();
+      if (!trimmed) continue;
+
+      let candidateUrl = '';
+      if (/^data:image\/(?:jpeg|jpg|png|webp|gif|avif);base64,/i.test(trimmed)) {
+        const suffix = idx > 0 ? `/${idx}` : '';
+        candidateUrl = `${origin}/api/product-image/${encodeURIComponent(p.slug)}${suffix}.jpg${versionParam}`;
+      } else if (trimmed.startsWith('data:')) {
+        inlineDataImagesSkipped += 1;
+        continue;
+      } else if (/^https?:\/\//i.test(trimmed)) {
+        candidateUrl = trimmed;
+      } else if (trimmed.startsWith('/')) {
+        candidateUrl = `${origin}${trimmed}`;
+      }
+
+      if (candidateUrl && !seenImgsForProduct.has(candidateUrl)) {
+        seenImgsForProduct.add(candidateUrl);
+        resolvedHttpImgs.push(candidateUrl);
+      }
+    }
+
+    // Include any crawlable HTTP/relative color variant swatch images
+    for (const rawImg of p.colorImages) {
       const trimmed = rawImg.trim();
       if (!trimmed) continue;
       if (trimmed.startsWith('data:')) {
         inlineDataImagesSkipped += 1;
         continue;
       }
-      if (/^https?:\/\//i.test(trimmed)) {
-        resolvedHttpImgs.push(trimmed);
-      } else if (trimmed.startsWith('/')) {
-        resolvedHttpImgs.push(`${origin}${trimmed}`);
+      const candidateUrl = /^https?:\/\//i.test(trimmed)
+        ? trimmed
+        : trimmed.startsWith('/')
+          ? `${origin}${trimmed}`
+          : '';
+      if (candidateUrl && !seenImgsForProduct.has(candidateUrl)) {
+        seenImgsForProduct.add(candidateUrl);
+        resolvedHttpImgs.push(candidateUrl);
       }
     }
 
@@ -725,7 +766,7 @@ export async function generateDynamicSitemapBundle(
       url: `${origin}/sitemap-blogs.xml`,
       xml: blogsBuilt.xml,
       urlCount: blogsBuilt.count,
-      lastmod: toW3cIso(maxBlogUpdateMs || nowMs),
+      lastmod: toW3cIso(maxBlogUpdateMs || maxContentChangeMs),
       xmlValid: blogsValid.valid,
       validationErrors: blogsValid.errors,
     },
@@ -737,14 +778,16 @@ export async function generateDynamicSitemapBundle(
       xml: imagesXml,
       urlCount: imageUrlBlocks.length,
       imageCount: totalImageTags,
-      lastmod: toW3cIso(maxProductUpdateMs || nowMs),
+      lastmod: toW3cIso(maxProductUpdateMs || maxContentChangeMs),
       xmlValid: imagesValid.valid,
       validationErrors: imagesValid.errors,
     },
   };
 
-  // Master Sitemap Index
-  const indexRows = Object.values(childMap)
+  // Master Sitemap Index (omit empty child sitemaps so Search Console never flags empty sitemaps)
+  const nonEmptyChildren = Object.values(childMap).filter((child) => child.urlCount > 0);
+  const indexChildren = nonEmptyChildren.length > 0 ? nonEmptyChildren : [childMap.pages];
+  const indexRows = indexChildren
     .map(
       (child) =>
         `  <sitemap>\n` +
@@ -764,6 +807,8 @@ export async function generateDynamicSitemapBundle(
   const sharedDisallowRules =
     `Content-Signal: search=yes, ai-input=yes, ai-train=yes\n` +
     `Allow: /\n` +
+    `Allow: /api/product-image/\n` +
+    `Allow: /api/media/link/\n` +
     `Disallow: /admin\n` +
     `Disallow: /admin/\n` +
     `Disallow: /auth\n` +

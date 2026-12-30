@@ -468,7 +468,7 @@ export async function generateDynamicGeoBundle(
       productsMissingFabric += 1;
     }
     if (p.sku.length >= 3 && p.discountPrice > 0) score += 20;
-    if (p.images.length > 0) score += 20;
+    if (p.images.length > 0 || p.imageCount > 0) score += 20;
     if (score >= 95) productsWithFullMetadata += 1;
     totalScoreAcc += score;
   }
@@ -939,7 +939,7 @@ export async function buildGeoSeoAudit(
     if (!String(f.fabric || '').trim()) issues.push('Missing fabric attribute');
     if (!String(f.sku || '').trim()) issues.push('Missing SKU');
     const imgs = Array.isArray(f.images)
-      ? f.images.map(String).filter((x) => x && !x.startsWith('data:'))
+      ? f.images.map(String).filter((x) => Boolean(x && x.trim()) && (!x.startsWith('data:') || /^data:image\/(?:jpeg|jpg|png|webp|gif|avif);base64,/i.test(x)))
       : [];
     if (imgs.length === 0) issues.push('No crawlable HTTP product image');
 

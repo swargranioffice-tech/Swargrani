@@ -565,9 +565,12 @@ export const AdminSeoSitemapPanel: React.FC = () => {
                     <td className="px-5 py-3.5 font-mono text-[#5A1424] font-semibold">
                       /sitemap_index.xml
                     </td>
-                    <td className="px-5 py-3.5 text-[#1F1718]">Master Sitemap Index (6 children)</td>
+                    <td className="px-5 py-3.5 text-[#1F1718]">
+                      Master Sitemap Index (
+                      {(diagnostics?.sitemaps || []).filter((c) => c.urlCount > 0).length} indexed)
+                    </td>
                     <td className="px-5 py-3.5 tabular-nums font-bold">
-                      {diagnostics?.sitemaps.length ?? 6} sitemaps
+                      {(diagnostics?.sitemaps || []).filter((c) => c.urlCount > 0).length} sitemaps
                     </td>
                     <td className="px-5 py-3.5 text-[#6B5D5F]">
                       {formatIst(diagnostics?.lastContentChangeIso)}
@@ -614,10 +617,17 @@ export const AdminSeoSitemapPanel: React.FC = () => {
                       <td className="px-5 py-3.5 text-[#6B5D5F]">{formatIst(child.lastmod)}</td>
                       <td className="px-5 py-3.5">
                         {child.xmlValid ? (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 font-semibold">
-                            <CheckCircle2 className="w-3 h-3" />
-                            <span>Valid XML</span>
-                          </span>
+                          child.urlCount > 0 ? (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 font-semibold">
+                              <CheckCircle2 className="w-3 h-3" />
+                              <span>Valid XML</span>
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200 font-semibold">
+                              <CheckCircle2 className="w-3 h-3" />
+                              <span>Empty (Omitted)</span>
+                            </span>
+                          )
                         ) : (
                           <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-red-50 text-red-700 border border-red-200 font-semibold">
                             <AlertTriangle className="w-3 h-3" />

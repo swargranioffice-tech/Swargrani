@@ -405,7 +405,9 @@ async function startServer() {
     res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
     res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
     res.setHeader('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
-    if (isExcludedRoutePath(req.path)) {
+    const isPublicImageApi =
+      req.path.startsWith('/api/product-image/') || req.path.startsWith('/api/media/link/');
+    if (isExcludedRoutePath(req.path) && !isPublicImageApi) {
       res.setHeader('X-Robots-Tag', 'noindex, nofollow');
     }
     next();
@@ -946,7 +948,7 @@ async function startServer() {
       res.setHeader('Content-Type', 'text/plain; charset=utf-8');
       res.setHeader('Content-Signal', CONTENT_SIGNAL_HEADER);
       res.status(200).send(
-        `User-agent: *\nContent-Signal: ${CONTENT_SIGNAL_HEADER}\nAllow: /\nDisallow: /admin\nDisallow: /auth\nDisallow: /login\nDisallow: /cart\nDisallow: /checkout\nDisallow: /dashboard\nDisallow: /api/\nSitemap: ${fallbackOrigin}/sitemap.xml\nSitemap: ${fallbackOrigin}/sitemap_index.xml\n`
+        `User-agent: *\nContent-Signal: ${CONTENT_SIGNAL_HEADER}\nAllow: /\nAllow: /api/product-image/\nAllow: /api/media/link/\nDisallow: /admin\nDisallow: /auth\nDisallow: /login\nDisallow: /cart\nDisallow: /checkout\nDisallow: /dashboard\nDisallow: /api/\nSitemap: ${fallbackOrigin}/sitemap.xml\nSitemap: ${fallbackOrigin}/sitemap_index.xml\n`
       );
     }
   });
