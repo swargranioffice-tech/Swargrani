@@ -1,0 +1,52 @@
+# SWARGRANI.com — Apache / LiteSpeed (Hostinger) Static Hosting & SPA Routing Rules
+
+Options -MultiViews
+
+<IfModule mod_mime.c>
+  AddType application/xml .xml
+  AddType text/plain .txt
+  AddType application/manifest+json .webmanifest
+  AddType image/x-icon .ico
+</IfModule>
+
+<IfModule mod_headers.c>
+  # Ensure crawlers can read XML sitemaps and robots.txt cleanly
+  <FilesMatch "^(sitemap.*\.xml|robots\.txt|llms(-full)?\.txt)$">
+    Header set Cache-Control "public, max-age=300, must-revalidate"
+    Header unset X-Robots-Tag
+  </FilesMatch>
+
+  # Keep service worker fresh
+  <Files "service-worker.js">
+    Header set Cache-Control "no-cache, no-store, must-revalidate"
+  </Files>
+
+  # Security headers
+  Header set X-Content-Type-Options "nosniff"
+  Header set Referrer-Policy "strict-origin-when-cross-origin"
+</IfModule>
+
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+  RewriteBase /
+
+  # Redirect /sitemap to /sitemap.xml
+  RewriteRule ^sitemap/?$ /sitemap.xml [R=301,L]
+
+  # Normalize trailing slashes on sitemap XML endpoints
+  RewriteRule ^(sitemap[a-z0-9_-]*\.xml)/$ /$1 [R=301,L]
+
+  # Mark private transactional/admin routes noindex on static hosting
+  SetEnvIfNoCase Request_URI "^/(admin|auth|login|cart|checkout|dashboard)(/|$)" NOINDEX_ROUTE=1
+  <IfModule mod_headers.c>
+    Header set X-Robots-Tag "noindex, nofollow" env=NOINDEX_ROUTE
+  </IfModule>
+
+  # Serve real static files & directories directly (sitemaps, robots.txt, assets, favicons, llms.txt)
+  RewriteCond %{REQUEST_FILENAME} -f [OR]
+  RewriteCond %{REQUEST_FILENAME} -d
+  RewriteRule ^ - [L]
+
+  # SPA fallback so /about, /contact, /product/*, /category/*, /collections/*, /blog/* never 404
+  RewriteRule ^ index.html [L]
+</IfModule>

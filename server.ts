@@ -977,6 +977,22 @@ async function startServer() {
     }
   });
 
+  app.get('/sitemap-index.xml', async (req: Request, res: Response) => {
+    try {
+      const origin = resolveSiteOrigin(req.headers, req.protocol, req.get('host'));
+      const bundle = await generateDynamicSitemapBundle(firebaseAppletConfig, origin);
+      res.setHeader('Content-Type', 'application/xml; charset=utf-8');
+      res.setHeader('Cache-Control', 'public, max-age=60, must-revalidate');
+      res.status(200).send(bundle.indexXml);
+    } catch (error) {
+      res.status(500).type('text/plain').send(error instanceof Error ? error.message : 'Sitemap error');
+    }
+  });
+
+  app.get('/sitemap', (_req: Request, res: Response) => {
+    res.redirect(301, '/sitemap.xml');
+  });
+
   const childRoutes: Array<{
     route: string;
     key: 'pages' | 'products' | 'categories' | 'collections' | 'blogs' | 'images';

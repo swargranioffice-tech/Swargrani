@@ -400,9 +400,12 @@ function buildStandardUrlsetXml(entries: UrlEntry[]): { xml: string; count: numb
 export async function generateDynamicSitemapBundle(
   config: FirestoreConfigLike,
   origin: string,
-  forceRefresh = false
+  forceRefresh = false,
+  options?: { staticHostMode?: boolean }
 ): Promise<SitemapBundle> {
-  const cached = bundleCache.get(origin);
+  const staticHostMode = Boolean(options?.staticHostMode);
+  const cacheKey = `${origin}|${staticHostMode ? 'static' : 'dynamic'}`;
+  const cached = bundleCache.get(cacheKey);
   if (!forceRefresh && cached && Date.now() - cached.cachedAtMs < CACHE_TTL_MS) {
     return cached.bundle;
   }
@@ -636,14 +639,19 @@ export async function generateDynamicSitemapBundle(
     const resolvedHttpImgs: string[] = [];
     const versionParam = p.updateTimeMs ? `?v=${Math.round(p.updateTimeMs / 1000)}` : '';
 
-    // Primary product images: map inline data:image/* uploads & /api/media/link/* entries
-    // to our real progressive JPEG endpoint so Googlebot-Image can crawl and index them.
+    // Primary product images: on Express (dynamic), map inline data:image/* uploads to
+    // /api/product-image/:slug.jpg. On static hosting (e.g. Hostinger), skip inline data URIs
+    // so sitemap-images.xml never references a missing /api/ endpoint.
     for (let idx = 0; idx < p.images.length; idx += 1) {
       const trimmed = (p.images[idx] || '').trim();
       if (!trimmed) continue;
 
       let candidateUrl = '';
       if (/^data:image\/(?:jpeg|jpg|png|webp|gif|avif);base64,/i.test(trimmed)) {
+        if (staticHostMode) {
+          inlineDataImagesSkipped += 1;
+          continue;
+        }
         const suffix = idx > 0 ? `/${idx}` : '';
         candidateUrl = `${origin}/api/product-image/${encodeURIComponent(p.slug)}${suffix}.jpg${versionParam}`;
       } else if (trimmed.startsWith('data:')) {
@@ -804,11 +812,14 @@ export async function generateDynamicSitemapBundle(
     `</sitemapindex>\n`;
   const indexValid = validateSitemapXml(indexXml, 'index');
 
+  const apiAllowLines = staticHostMode
+    ? ''
+    : `Allow: /api/product-image/\nAllow: /api/media/link/\n`;
+
   const sharedDisallowRules =
     `Content-Signal: search=yes, ai-input=yes, ai-train=yes\n` +
     `Allow: /\n` +
-    `Allow: /api/product-image/\n` +
-    `Allow: /api/media/link/\n` +
+    apiAllowLines +
     `Disallow: /admin\n` +
     `Disallow: /admin/\n` +
     `Disallow: /auth\n` +
@@ -890,6 +901,6 @@ export async function generateDynamicSitemapBundle(
     },
   };
 
-  bundleCache.set(origin, { bundle, cachedAtMs: nowMs });
+  bundleCache.set(cacheKey, { bundle, cachedAtMs: nowMs });
   return bundle;
 }
